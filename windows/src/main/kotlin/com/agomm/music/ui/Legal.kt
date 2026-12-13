@@ -27,7 +27,7 @@ object Legal {
     const val NOTICE = BASE + "aviso-legal.html"
 
     /** Dónde está el código fuente (obligatorio por la GPL). Vacío hasta que se publique el repositorio. */
-    const val SOURCE = ""
+    const val SOURCE = "https://github.com/alvarog167/AgommMusic"
 
     var showLicenses by mutableStateOf(false)
 

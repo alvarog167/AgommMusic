@@ -30,7 +30,7 @@ object Legal {
     const val DELETE = BASE + "borrar-cuenta.html"
 
     /** Dónde está el código fuente (obligatorio por la GPL). Vacío hasta que se publique el repositorio. */
-    const val SOURCE = ""
+    const val SOURCE = "https://github.com/alvarog167/AgommMusic"
 
     fun open(c: Context, url: String) {
         runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
