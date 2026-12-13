@@ -1,0 +1,143 @@
+package com.example.mussicbrave
+
+import android.app.SearchManager
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.example.mussicbrave.playback.PlaybackService
+import com.google.common.util.concurrent.ListenableFuture
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.example.mussicbrave.ui.MussicApp
+import com.example.mussicbrave.ui.theme.SpotifyTheme
+
+class MainActivity : ComponentActivity() {
+
+    /** Conexión con el servicio de reproducción en segundo plano. */
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var mediaController: MediaController? by mutableStateOf(null)
+
+    /** Texto compartido desde otra app (p. ej. el enlace de una playlist de YouTube). */
+    private var sharedText: String? by mutableStateOf(null)
+
+    private val requestPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
+            future.addListener({
+                mediaController = runCatching { future.get() }.getOrNull()
+            }, ContextCompat.getMainExecutor(this))
+        }
+
+        handleShareIntent(getIntent())
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        setContent {
+            SpotifyTheme {
+                val controller = mediaController
+                // Desde la 2.5 hace falta cuenta: lo primero que se ve al abrir es entrar o crearla
+                if (CloudAccount.available && (CloudAccount.email == null || CloudAccount.mustChange)) {
+                    com.example.mussicbrave.ui.AccountGate()
+                } else if (controller != null) {
+                    MussicApp(
+                        mediaController = controller,
+                        sharedLink = sharedText,
+                        onSharedLinkConsumed = { sharedText = null }
+                    )
+                } else {
+                    // Mientras se conecta con el reproductor (un instante) solo se ve el fondo negro
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                    )
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val OPEN_ALARMS_LINK = "agomm://alarms"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val pending = com.example.mussicbrave.playback.NativeAlarmMix.pendingDefault(this) ?: return
+        if (com.example.mussicbrave.playback.NativeAlarmMix.makeDefault(this, pending.first)) {
+            com.example.mussicbrave.playback.NativeAlarmMix.setPendingDefault(this, null, null)
+            android.widget.Toast.makeText(this, "Listo: tu música es el sonido de alarma del móvil", android.widget.Toast.LENGTH_LONG).show()
+            com.example.mussicbrave.playback.NativeAlarm.openClockWithSound(this, pending.first, pending.second)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.getStringExtra(com.example.mussicbrave.playback.AlarmWidgetUpdater.EXTRA_OPEN) == com.example.mussicbrave.playback.AlarmWidgetUpdater.OPEN_ALARMS) {
+            sharedText = OPEN_ALARMS_LINK
+        }
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+        }
+        // Enlace tocado (playlist compartida desde AgommMusic)
+        if (intent?.action == Intent.ACTION_VIEW && intent.dataString != null) {
+            sharedText = intent.dataString
+        }
+        if (intent?.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
+            playFromVoice(intent.getStringExtra(SearchManager.QUERY).orEmpty())
+        }
+    }
+
+    /** "Ok Google, pon … en AgommMusic": el servicio busca la canción y empieza a sonar. */
+    private fun playFromVoice(query: String) {
+        val future = controllerFuture ?: return
+        future.addListener({
+            val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
+            val request = MediaItem.Builder()
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(query).build())
+                .build()
+            controller.setMediaItem(request)
+            controller.prepare()
+            controller.play()
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    override fun onDestroy() {
+        // Soltamos la conexión; si hay música sonando, el servicio sigue en primer plano y no se corta
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaController = null
+        super.onDestroy()
+    }
+}

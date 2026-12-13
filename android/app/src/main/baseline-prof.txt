@@ -1,0 +1,3 @@
+# Precompilar todo el código de la app al instalar (APK instalado a mano: sin perfiles de Google Play)
+HSPLcom/example/mussicbrave/**->**(**)**
+Lcom/example/mussicbrave/**;

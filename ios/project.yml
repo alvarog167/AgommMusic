@@ -1,0 +1,71 @@
+name: AgommMusic
+options:
+  bundleIdPrefix: com.agomm
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  developmentLanguage: es
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.6"
+    CURRENT_PROJECT_VERSION: "7"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_STRICT_CONCURRENCY: minimal
+targets:
+  AgommMusic:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - path: Resources
+        buildPhase: resources
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: AgommMusic
+        CFBundleDevelopmentRegion: es
+        CFBundleLocalizations: [es]
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: { UIColorName: LaunchBg }
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIAppFonts: [figtree_400.ttf, figtree_500.ttf, figtree_600.ttf, figtree_700.ttf, figtree_800.ttf, figtree_900.ttf]
+        NSCameraUsageDescription: Para escanear el código QR de AgommMusic en tu PC.
+        NSLocalNetworkUsageDescription: Para sincronizar tus playlists con AgommMusic en tu PC por la Wi-Fi de casa.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationQueriesSchemes: [sidestore, altstore]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.agomm.music
+            CFBundleURLSchemes: [agomm]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.agomm.music.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: "NO"
+  AgommMusicTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.agomm.music.ios.tests
+    dependencies:
+      - target: AgommMusic
+schemes:
+  AgommMusic:
+    build:
+      targets:
+        AgommMusic: all
+        AgommMusicTests: [test]
+    test:
+      targets: [AgommMusicTests]

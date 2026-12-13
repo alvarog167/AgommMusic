@@ -1,0 +1,294 @@
+import SwiftUI
+
+@main
+struct AgommMusicApp: App {
+    @Environment(\.scenePhase) private var phase
+
+    init() {
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UINavigationBar.appearance().tintColor = .white
+        UITableView.appearance().backgroundColor = .clear
+        Demo.prepare()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .preferredColorScheme(.dark)
+                .tint(.accentGreen)
+                .onOpenURL { url in
+                    if url.scheme == "agomm" { PcLink.shared.asking = url.absoluteString }
+                }
+        }
+        .onChange(of: phase) { p in
+            Presence.shared.scene(p == .active)
+            if p == .active {
+                AccountSync.shared.syncIfDue()
+                PcLink.shared.start()
+                Task { await Updates.shared.check(ask: false, open: true) }
+            } else if p == .background {
+                PcLink.shared.stop()
+                Library.shared.saveNow()
+                // Lo que haya sin mandar al PC, antes de dormirse
+                let app = UIApplication.shared
+                var bg = UIBackgroundTaskIdentifier.invalid
+                bg = app.beginBackgroundTask { app.endBackgroundTask(bg); bg = .invalid }
+                Task {
+                    _ = await PcLink.shared.sync(gap: 15)
+                    if bg != .invalid { app.endBackgroundTask(bg) }
+                }
+            }
+        }
+    }
+}
+
+/// Datos de muestra para las capturas automáticas (solo con la variable AGOMM_DEMO).
+@MainActor
+enum Demo {
+    static let screen = ProcessInfo.processInfo.environment["AGOMM_DEMO"]
+
+    nonisolated static func prepare() {
+        guard ProcessInfo.processInfo.environment["AGOMM_DEMO"] != nil else { return }
+        Task { @MainActor in
+            let lib = Library.shared
+            if let p = lib.playlists.first(where: { $0.name == "Verano" }) {
+                if screen == "player" || screen == "lyrics" || screen == "play" { Player.shared.play(p.songs, source: "Verano") }
+                await Recommender.shared.refresh(force: true)
+                return
+            }
+            let found = await YTMusic.searchSongs("pop 2026", limit: 24).map(\.song)
+            let songs = found.isEmpty ? (1...12).map { Song(id: "demo0000\($0 + 100)", title: "Canción \($0)", artist: "Artista \($0 % 4 + 1)", thumb: Song.thumb("dQw4w9WgXcQ")) } : found
+            lib.create("Para el gimnasio", songs: Array(songs.shuffled().prefix(12)))
+            lib.create("Verano", songs: Array(songs.shuffled().prefix(9)))
+            for s in songs.prefix(6) { lib.setLiked(s, true) }
+            for s in songs.suffix(5) { lib.played(s) }
+            if screen == "player" || screen == "play" { Player.shared.play(songs, source: "Verano") }
+            await Recommender.shared.refresh(force: true)
+        }
+    }
+}
+
+// MARK: - Navegación
+
+enum Route: Hashable {
+    case playlist(Int64)
+    case liked
+    case downloads
+    case history
+    case mix(Mix)
+    case album(Release)
+    case artist(String, String)
+    case songs(String, [Song])
+    case stats
+}
+
+enum Tab: Int, CaseIterable {
+    case home, search, library
+    var title: String { ["Inicio", "Buscar", "Tu biblioteca"][rawValue] }
+    var icon: String { ["house", "magnifyingglass", "books.vertical"][rawValue] }
+    var iconOn: String { ["house.fill", "magnifyingglass", "books.vertical.fill"][rawValue] }
+}
+
+@MainActor
+final class Nav: ObservableObject {
+    static let shared = Nav()
+    @Published var tab: Tab = .home
+    @Published var paths: [Tab: NavigationPath] = [.home: .init(), .search: .init(), .library: .init()]
+    @Published var showPlayer = false
+    @Published var showSettings = false
+    @Published var showImport = false
+    @Published var showRemote = false
+    @Published var importText = ""
+    @Published var addTo: [Song]?
+    @Published var menuSong: MenuSong?
+    @Published var linkResult: String?
+
+    struct MenuSong: Identifiable {
+        let song: Song
+        let playlist: Int64?
+        var id: String { song.id }
+    }
+
+    func open(_ r: Route) {
+        showPlayer = false
+        paths[tab, default: .init()].append(r)
+    }
+
+    func binding(_ t: Tab) -> Binding<NavigationPath> {
+        Binding(get: { self.paths[t] ?? .init() }, set: { if self.paths[t] != $0 { self.paths[t] = $0 } })
+    }
+}
+
+struct RootView: View {
+    @StateObject private var nav = Nav.shared
+    @ObservedObject private var player = Player.shared
+    @ObservedObject private var toast = Toast.shared
+    @ObservedObject private var pc = PcLink.shared
+    @ObservedObject private var updates = Updates.shared
+    @ObservedObject private var account = Account.shared
+    @ObservedObject private var notices = Notices.shared
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.appBg.ignoresSafeArea()
+            ForEach(Tab.allCases, id: \.rawValue) { t in
+                NavigationStack(path: nav.binding(t)) {
+                    Group {
+                        switch t {
+                        case .home: HomeView()
+                        case .search: SearchView()
+                        case .library: LibraryView()
+                        }
+                    }
+                    .navigationDestination(for: Route.self) { destination($0) }
+                }
+                .opacity(nav.tab == t ? 1 : 0)
+                .allowsHitTesting(nav.tab == t)
+                .accessibilityHidden(nav.tab != t)
+            }
+            VStack(spacing: 0) {
+                if let t = toast.text {
+                    Text(t).font(.fig(14, .semibold)).foregroundColor(.black).multilineTextAlignment(.center)
+                        .padding(.horizontal, 18).padding(.vertical, 11).background(Capsule().fill(Color.white))
+                        .padding(.horizontal, 24).padding(.bottom, 10)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if player.current != nil { MiniPlayer().padding(.horizontal, 8).padding(.bottom, 4) }
+                TabBar()
+            }
+            // Sin cuenta (o con contraseña temporal) solo se ve la pantalla de entrar
+            if account.needsGate { AccountGate().transition(.opacity).zIndex(10) }
+        }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .environmentObject(nav)
+        .fullScreenCover(isPresented: $nav.showPlayer) { PlayerView().environmentObject(nav).preferredColorScheme(.dark) }
+        .sheet(isPresented: $nav.showSettings) { SettingsView().environmentObject(nav).preferredColorScheme(.dark) }
+        .sheet(isPresented: $nav.showImport) { ImportView().environmentObject(nav).preferredColorScheme(.dark) }
+        .sheet(isPresented: $nav.showRemote) { RemoteView().preferredColorScheme(.dark) }
+        .sheet(item: $nav.menuSong) { SongMenu(item: $0).environmentObject(nav).preferredColorScheme(.dark) }
+        .sheet(isPresented: Binding(get: { nav.addTo != nil }, set: { if !$0 { nav.addTo = nil } })) { AddToPlaylist(songs: nav.addTo ?? []).environmentObject(nav).preferredColorScheme(.dark) }
+        .alert("AgommMusic \(updates.available?.name ?? "") ya está", isPresented: $updates.asking) {
+            if let s = updates.store { Button("Actualizar") { UIApplication.shared.open(s) } } else if let u = URL(string: updates.ipa) { Button("Descargar el archivo") { UIApplication.shared.open(u) } }
+            if let g = updates.guide { Button("¿Cómo se actualiza?") { UIApplication.shared.open(g) } }
+            Button("Luego", role: .cancel) {}
+        } message: {
+            Text((updates.available?.notes ?? "") + "\n\n" + (updates.store != nil ? "Se abrirá tu tienda de apps para actualizarla. No se pierde nada." : "Apple no deja que se instale sola: descárgala y ponla encima con Sideloadly (o usa SideStore para que sea un toque). No se pierde nada."))
+        }
+        .alert(notices.current?.title ?? "", isPresented: Binding(get: { notices.current != nil && !account.needsGate }, set: { if !$0 { notices.current = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { notices.next() } } })) {
+            if notices.current?.update == true { Button("Actualizar") { Task { await updates.check(ask: true) } } }
+            Button("Vale", role: .cancel) {}
+        } message: {
+            Text(notices.current?.body ?? "")
+        }
+        .alert("¿Vincular con \(pc.asking.flatMap { PcLink.parse($0)?.name } ?? "este PC")?", isPresented: Binding(get: { pc.asking != nil }, set: { if !$0 { pc.asking = nil } })) {
+            Button("Cancelar", role: .cancel) { pc.asking = nil }
+            Button("Vincular") {
+                if let t = pc.asking { Task { toast.show(await pc.pair(t)) } }
+                pc.asking = nil
+            }
+        } message: {
+            Text("Podrás manejar ese PC desde el iPhone y pasar la música de uno a otro. Acepta solo si acabas de escanear el código de tu PC.")
+        }
+        .onAppear {
+            if Demo.screen == "search" { nav.tab = .search }
+            if Demo.screen == "library" { nav.tab = .library }
+            if Demo.screen == "settings" { nav.showSettings = true }
+            if Demo.screen == "player" || Demo.screen == "lyrics" { DispatchQueue.main.asyncAfter(deadline: .now() + 8) { nav.showPlayer = true } }
+            if Demo.screen == "liked" { nav.open(.liked) }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ r: Route) -> some View {
+        switch r {
+        case .playlist(let id): PlaylistScreen(id: id)
+        case .liked: LikedScreen()
+        case .downloads: DownloadsScreen()
+        case .history: HistoryScreen()
+        case .mix(let m): CollectionView(title: m.title, subtitle: m.subtitle, songs: m.songs, cover: .song(m.songs.first), tint: m.color)
+        case .album(let a): AlbumScreen(release: a)
+        case .artist(let id, let name): ArtistScreen(id: id, name: name)
+        case .songs(let t, let s): CollectionView(title: t, subtitle: "", songs: s, cover: .mosaic)
+        case .stats: StatsScreen()
+        }
+    }
+}
+
+struct TabBar: View {
+    @EnvironmentObject var nav: Nav
+    var body: some View {
+        HStack {
+            ForEach(Tab.allCases, id: \.rawValue) { t in
+                Button {
+                    if nav.tab == t { nav.paths[t] = .init() }
+                    nav.tab = t
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: nav.tab == t ? t.iconOn : t.icon).font(.system(size: 21, weight: nav.tab == t ? .bold : .regular)).frame(height: 24)
+                        Text(t.title).font(.fig(11, nav.tab == t ? .bold : .regular))
+                    }
+                    .foregroundColor(nav.tab == t ? .white : .sub)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(Bounce(scale: 0.9))
+            }
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .background(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.92), .black], startPoint: .top, endPoint: .bottom).padding(.top, -60).ignoresSafeArea().allowsHitTesting(false))
+    }
+}
+
+struct MiniPlayer: View {
+    @ObservedObject private var player = Player.shared
+    @ObservedObject private var lib = Library.shared
+    @EnvironmentObject var nav: Nav
+
+    var body: some View {
+        if let s = player.current {
+            HStack(spacing: 12) {
+                Cover(url: s.thumb, corner: 6).frame(width: 42, height: 42)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(s.title).font(.fig(14, .bold)).foregroundColor(.white).lineLimit(1)
+                    Text(s.artist).font(.fig(12)).foregroundColor(.white.opacity(0.75)).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Button { lib.toggleLike(s) } label: {
+                    Image(systemName: lib.isLiked(s.id) ? "heart.fill" : "heart").font(.system(size: 20)).foregroundColor(lib.isLiked(s.id) ? .accentGreen : .white).frame(width: 38, height: 44)
+                }
+                .buttonStyle(Bounce(scale: 0.8)).accessibilityLabel("Me gusta")
+                Button { player.toggle() } label: {
+                    ZStack {
+                        if player.loading { ProgressView().tint(.white) } else { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 22)).foregroundColor(.white) }
+                    }
+                    .frame(width: 40, height: 44)
+                }
+                .buttonStyle(Bounce(scale: 0.8)).accessibilityLabel(player.isPlaying ? "Pausar" : "Reproducir")
+            }
+            .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(player.color).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.25))))
+            .overlay(alignment: .bottom) { MiniProgress().padding(.horizontal, 8) }
+            .contentShape(Rectangle())
+            .onTapGesture { nav.showPlayer = true }
+            .gesture(DragGesture(minimumDistance: 24).onEnded { g in
+                if g.translation.height < -30 { nav.showPlayer = true } else if g.translation.width < -60 { player.next() } else if g.translation.width > 60 { player.previous() }
+            })
+        }
+    }
+}
+
+struct MiniProgress: View {
+    @ObservedObject private var clock = Player.shared.clock
+    var body: some View {
+        GeometryReader { g in
+            let d = Player.shared.duration
+            Capsule().fill(Color.white.opacity(0.25))
+                .overlay(alignment: .leading) { Capsule().fill(Color.white).frame(width: g.size.width * (d > 0 ? min(1, max(0, clock.position / d)) : 0)) }
+        }
+        .frame(height: 2)
+    }
+}

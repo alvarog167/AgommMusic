@@ -1,0 +1,207 @@
+package com.agomm.music
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import coil3.ImageLoader
+import coil3.compose.setSingletonImageLoaderFactory
+import coil3.disk.DiskCache
+import coil3.request.crossfade
+import com.agomm.music.ui.App
+import com.agomm.music.ui.Green
+import com.agomm.music.ui.Nav
+import com.agomm.music.ui.Screen
+import okio.Path.Companion.toOkioPath
+import java.io.File
+
+private var startMinimized = false
+
+fun main(args: Array<String>) {
+    startMinimized = "--minimized" in args
+    // Registro de errores (sin consola no se verían): %LOCALAPPDATA%\AgommMusic\agommmusic.log
+    runCatching {
+        val log = java.io.File(AppDirs.base, "agommmusic.log")
+        if (log.length() > 2_000_000) log.delete()
+        val out = java.io.PrintStream(java.io.FileOutputStream(log, true), true, "UTF-8")
+        out.println("---- " + java.time.LocalDateTime.now() + " ----")
+        System.setErr(out)
+        System.setOut(out)
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> out.println("Error en " + t.name); e.printStackTrace(out) }
+    }
+    // Solo una ventana: si ya está abierta, la mostramos y salimos
+    // Enlace agomm://p/… (botón «Abrir en AgommMusic» de una playlist compartida)
+    val openLink = args.firstOrNull { PlaylistShare.parse(it) != null }
+    if (System.getenv("AGOMM_TEST") == null && LinkServer.focusExisting(openLink)) return
+    YouTubeMusic.init(AppDirs.base)
+    Player.init()
+    LinkServer.start()
+    openLink?.let { LinkServer.openRequest = it }
+    Recommender.start()
+    MediaKeys.start()
+    Followed.migrate()
+    Downloads.migrate()
+    Updater.start()
+    Presence.start()
+
+    application {
+        val state = rememberWindowState(size = DpSize(1320.dp, 860.dp), position = WindowPosition.PlatformDefault)
+        var windowVisible by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+        Window(
+            visible = windowVisible,
+            onCloseRequest = {
+                if (Settings.closeToTray) {
+                    // Sigue sonando; se vuelve a abrir desde el icono junto al reloj
+                    windowVisible = false
+                } else {
+                    LinkServer.stop()
+                    exitApplication()
+                    Runtime.getRuntime().halt(0)
+                }
+            },
+            // Como Spotify: en la barra de tareas se ve lo que suena
+            title = Player.current?.takeIf { Player.isPlaying }?.let { it.title + " · " + it.artist + " — AgommMusic" } ?: "AgommMusic",
+            icon = painterResource("icon.png"),
+            state = state,
+            onKeyEvent = { e ->
+                if (e.type != KeyEventType.KeyDown) return@Window false
+                when {
+                    e.key == Key.Spacebar && !Nav.textFocused && Nav.screen != Screen.Search && Nav.addToPlaylist == null -> { Player.toggle(); true }
+                    e.key == Key.Escape && com.agomm.music.ui.Nav.nowPlaying -> { com.agomm.music.ui.Nav.nowPlaying = false; true }
+                    e.key == Key.MediaPlayPause -> { Player.toggle(); true }
+                    e.key == Key.MediaNext || (e.isCtrlPressed && e.key == Key.DirectionRight) -> { Player.next(); true }
+                    e.key == Key.MediaPrevious || (e.isCtrlPressed && e.key == Key.DirectionLeft) -> { Player.previous(); true }
+                    e.isAltPressed && e.key == Key.DirectionLeft -> { Nav.back(); true }
+                    e.isCtrlPressed && e.key == Key.L -> { Nav.go(Screen.Search); true }
+                    e.isCtrlPressed && e.key == Key.K -> { com.agomm.music.ui.Nav.showSwitcher = !com.agomm.music.ui.Nav.showSwitcher; true }
+                    e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> { com.agomm.music.ui.Nav.showShortcuts = true; true }
+                    e.isCtrlPressed && e.key == Key.DirectionUp -> { Player.changeVolume(Player.volume + 0.05f); true }
+                    e.isCtrlPressed && e.key == Key.DirectionDown -> { Player.changeVolume(Player.volume - 0.05f); true }
+                    e.isCtrlPressed && e.key == Key.S -> { Player.toggleShuffle(); true }
+                    e.isCtrlPressed && e.key == Key.F -> { if (Player.current != null) com.agomm.music.ui.Nav.nowPlaying = true; true }
+                    else -> false
+                }
+            }
+        ) {
+            window.minimumSize = java.awt.Dimension(980, 640)
+            // Barra de título integrada en la app (antes de que se vea la ventana)
+            androidx.compose.runtime.remember(window) { com.agomm.music.ui.WinChrome.install(window); 0 }
+            androidx.compose.runtime.DisposableEffect(window) {
+                val l = object : java.awt.event.WindowFocusListener {
+                    override fun windowGainedFocus(e: java.awt.event.WindowEvent?) { windowFocused = true }
+                    override fun windowLostFocus(e: java.awt.event.WindowEvent?) { windowFocused = false }
+                }
+                window.addWindowFocusListener(l)
+                onDispose { window.removeWindowFocusListener(l) }
+            }
+            // Cada vez que se abre la ventana se busca si hay versión nueva
+            val shown = windowVisible && !state.isMinimized
+            androidx.compose.runtime.LaunchedEffect(shown) { if (shown) { Updater.onOpen(); AccountSync.syncIfDue() } }
+            // Icono junto al reloj de Windows con los controles básicos
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                val tray = runCatching { setupTray { windowVisible = true; state.isMinimized = false; window.toFront() } }.getOrNull()
+                // Al arrancar con Windows se abre minimizada
+                if (startMinimized) state.isMinimized = true
+                onDispose { tray?.let { t -> runCatching { java.awt.SystemTray.getSystemTray().remove(t) } } }
+            }
+            androidx.compose.runtime.LaunchedEffect(LinkServer.openRequest) {
+                LinkServer.openRequest?.let { PlaylistShare.open(it); LinkServer.openRequest = null }
+            }
+            androidx.compose.runtime.LaunchedEffect(LinkServer.focusRequests) {
+                if (LinkServer.focusRequests > 0) {
+                    windowVisible = true
+                    Updater.onOpen()
+                    state.isMinimized = false
+                    window.toFront()
+                    window.requestFocus()
+                }
+            }
+            setSingletonImageLoaderFactory { ctx ->
+                ImageLoader.Builder(ctx)
+                    .crossfade(true)
+                    .diskCache { DiskCache.Builder().directory(File(AppDirs.base, "images").toOkioPath()).maxSizeBytes(150L * 1024 * 1024).build() }
+                    .build()
+            }
+            // Transición suave al cambiar el color de la app
+            val accent by androidx.compose.animation.animateColorAsState(com.agomm.music.ui.Accent.target, androidx.compose.animation.core.tween(500))
+            androidx.compose.runtime.SideEffect { com.agomm.music.ui.Accent.current = accent }
+            com.agomm.music.ui.AgommTheme(accent) {
+                com.agomm.music.ui.AmbientBackground { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    com.agomm.music.ui.WindowTitleBar(windowFocused)
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                        // Sin cuenta (o con contraseña temporal) solo se ve la pantalla de entrar
+                        if (Account.available && (Account.email == null || Account.mustChange)) com.agomm.music.ui.AccountGate() else App()
+                    }
+                } }
+            }
+        }
+        if (Nav.miniPlayer) {
+            val miniState = rememberWindowState(size = DpSize(400.dp, 150.dp), position = WindowPosition(androidx.compose.ui.Alignment.BottomEnd))
+            Window(
+                onCloseRequest = { Nav.miniPlayer = false },
+                title = "AgommMusic",
+                icon = painterResource("icon.png"),
+                state = miniState,
+                alwaysOnTop = true,
+                resizable = false
+            ) {
+                com.agomm.music.ui.AgommTheme(Green) {
+                    com.agomm.music.ui.MiniPlayer {
+                        Nav.miniPlayer = false
+                        state.isMinimized = false
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/** Para avisar de la canción nueva (si está activado y la ventana no está delante). */
+var trayIcon: java.awt.TrayIcon? = null
+var windowFocused by androidx.compose.runtime.mutableStateOf(true)
+
+fun notifySong(song: Song) {
+    if (!Settings.songNotifications || windowFocused) return
+    trayIcon?.let { it.toolTip = "AgommMusic · " + song.title; it.displayMessage(song.title, song.artist, java.awt.TrayIcon.MessageType.NONE) }
+}
+
+/** Icono en la bandeja de Windows: reproducir/pausar, siguiente, abrir y salir. */
+private fun setupTray(onOpen: () -> Unit): java.awt.TrayIcon? {
+    if (!java.awt.SystemTray.isSupported()) return null
+    val img = javax.imageio.ImageIO.read(Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png"))
+    val menu = java.awt.PopupMenu()
+    fun item(label: String, action: () -> Unit) = java.awt.MenuItem(label).also { mi ->
+        mi.addActionListener { javax.swing.SwingUtilities.invokeLater(action) }
+        menu.add(mi)
+    }
+    item("Abrir AgommMusic") { onOpen() }
+    menu.addSeparator()
+    item("Reproducir / Pausa") { Player.toggle() }
+    item("Siguiente") { Player.next() }
+    item("Anterior") { Player.previous() }
+    item("Continuar en el móvil") { if (LinkServer.isLinked) LinkServer.handOffToPhone() }
+    menu.addSeparator()
+    item("Salir") { LinkServer.stop(); Runtime.getRuntime().halt(0) }
+    val icon = java.awt.TrayIcon(img, "AgommMusic", menu)
+    icon.isImageAutoSize = true
+    icon.addActionListener { javax.swing.SwingUtilities.invokeLater { onOpen() } }
+    java.awt.SystemTray.getSystemTray().add(icon)
+    trayIcon = icon
+    return icon
+}

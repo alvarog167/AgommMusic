@@ -1,0 +1,120 @@
+package com.example.mussicbrave.ui
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.mussicbrave.ui.theme.SpotifyGreen
+import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
+
+/** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
+object WhatsNew {
+    const val VERSION = 23
+
+    /** Para volver a verlas desde Ajustes. */
+    var reopen by androidx.compose.runtime.mutableStateOf(false)
+
+    val items = listOf(
+        "🌐" to "Nueva web: music.gomezcloud.es, para descargar AgommMusic en Android, Windows y iPhone",
+        "⚖️" to "AgommMusic es software libre (GPLv3). En Ajustes → Acerca de tienes la privacidad, las condiciones de uso y las licencias",
+        "🗑️" to "Puedes borrar tu cuenta también desde la web, sin la app: music.gomezcloud.es/ayuda/borrar-cuenta",
+        "📄" to "Importar de Spotify: además del enlace (listas enteras, sin límite), ahora puedes importar el archivo .csv que descargas en exportify.app",
+
+        "🎬" to "Modo vídeo: toca el botón de arriba del reproductor y ves el videoclip de la canción sin que se corte la música",
+        "🎧" to "Blend: invita a un amigo y tendréis una playlist con los gustos de los dos que cambia cada día, con vuestro % de coincidencia. Inicio → Blend",
+        "🆕" to "Estrenos: cuando un artista que sigues saca un disco o un sencillo, te avisa y lo pone en tu playlist «Estrenos de tus artistas»",
+        "🔎" to "Al poner una canción desde la búsqueda, después siguen canciones del mismo artista y estilo",
+
+        "✨" to "Nuevo diseño, igual que el del PC: fondo negro que toma el color de la canción, el contenido en un panel redondeado y el reproductor en su propia barra",
+        "🎨" to "Elige el color de la app: verde, morado, azul, rosa, naranja o rojo. Ajustes → Apariencia",
+        "🎵" to "Listas más claras: canciones numeradas, portadas redondeadas, el corazón a la derecha y el botón de reproducir delante, como en el PC",
+        "🔎" to "Buscar, Biblioteca y las páginas de artista estrenan el aspecto del PC, con tus búsquedas recientes en un toque",
+
+        "🔗" to "Comparte tus playlists con un enlace: quien lo toque la abre en AgommMusic (o en una web si no tiene la app) y puede guardarla. Opciones de la playlist → Compartir",
+        "🤝" to "Playlists colaborativas: con «Invitar a colaborar», tus amigos pueden añadir y quitar canciones; lo que cambia uno lo veis todos en segundos",
+        "➕" to "Mete una playlist entera en otra: Opciones de la playlist → «Añadir canciones de otra playlist» o «Añadir a otra playlist»",
+
+        "🎁" to "Llega «Tu 2026»: tu artista y tu canción del año, tus minutos, tu mes más musical y si eres de noches o de mañanas. Entra en Tu resumen",
+        "📲" to "Comparte tu año con una tarjeta para tus historias y escucha «Tus canciones de 2026»",
+
+        "🎧" to "Tus mixes de «Hecho para ti» cambian cada día: otras canciones de tus artistas y nuevas recomendaciones, sin repetir lo de ayer",
+        "📊" to "«Tu resumen» ya no cuenta dos veces las escuchas que llegan del PC y de tu cuenta",
+
+        "👤" to "Ahora entras con tu cuenta: tus playlists, me gusta, artistas y estadísticas son los mismos en el móvil, el PC y el iPhone",
+        "📱" to "Se vincula solo con tu PC al entrar con tu cuenta: ya no hace falta escanear el QR",
+        "🔄" to "Tu biblioteca se sincroniza sola una vez al día, y cuando quieras desde Ajustes → Tu cuenta → «Sincronizar ahora»",
+        "🔔" to "Cada vez que abres la app comprueba si hay versión nueva y te avisa",
+
+        "🆕" to "Al abrir la app te avisa si hay versión nueva: pulsas «Actualizar» y se baja e instala sola. Si la app está cerrada, te llega una notificación",
+        "⏯️" to "Las descargas siguen solas: si cierras la app o reinicias el móvil a mitad de una playlist, se reanudan en segundo plano, con aviso del progreso",
+        "🔁" to "Si alguna canción no se puede descargar, te avisa y puedes reintentarla desde la notificación",
+        "💾" to "Las descargas ya no ocupan el doble: cada canción es un solo archivo en Música/AgommMusic, que es el mismo que suena",
+        "🔄" to "La app se actualiza sola: descarga la versión nueva y te avisa",
+        "📁" to "Las descargas quedan en Música/AgommMusic con el nombre de la canción (ábrela desde Descargas o Ajustes)",
+        "📊" to "Tu resumen cuenta lo que escuchas en el móvil y en el PC, igual en los dos",
+        "⚡" to "Lo que cambias en el PC llega al móvil al momento, también fuera de casa (con la app abierta o con música sonando)",
+        "📡" to "En el mando del PC, fuera de casa, ves de cuándo son los datos y puedes refrescarlos",
+        "💻" to "AgommMusic para Windows: se vincula solo con tu cuenta (o con su QR en Ajustes → Ordenador)",
+        "🌍" to "Funciona también fuera de casa, con datos, sin instalar nada más",
+        "🔒" to "Vincular es más seguro: el código del PC es de un solo uso y la clave se guarda protegida en cada aparato",
+        "🎛️" to "Mando del PC: mira qué suena en el PC, cámbialo, sube el volumen o pon el temporizador",
+        "↪️" to "Toca el ordenador en el reproductor para seguir escuchando en el PC en el mismo segundo (y al revés desde el PC)",
+        "🔄" to "Tus playlists, me gusta y artistas se sincronizan solos, también con la app cerrada",
+        "⚡" to "La app arranca y se mueve más fluida"
+    )
+
+    fun shouldShow(context: Context) =
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("whats_new", 0) < VERSION
+
+    fun markSeen(context: Context) =
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("whats_new", VERSION).apply()
+}
+
+@Composable
+fun WhatsNewDialog(onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Color(0xFF282828),
+        title = { Text("Novedades de AgommMusic", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                WhatsNew.items.forEach { (emoji, text) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(SpotifyGreen.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) { Text(emoji, fontSize = 18.sp) }
+                        Spacer(Modifier.width(12.dp))
+                        Text(text, color = SpotifyTextSecondary, fontSize = 14.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("¡A escuchar!", color = SpotifyGreen, fontWeight = FontWeight.Bold) } }
+    )
+}

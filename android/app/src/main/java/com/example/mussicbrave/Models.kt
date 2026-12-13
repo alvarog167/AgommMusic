@@ -1,0 +1,136 @@
+package com.example.mussicbrave
+
+import androidx.compose.ui.graphics.Color
+
+data class Song(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val thumbnailUrl: String
+)
+
+data class MusicCategory(
+    val title: String,
+    val color: Color,
+    val searchQuery: String,
+    val coverVideoId: String? = null
+) {
+    val coverUrl: String? get() = coverVideoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+}
+
+/** Colecciones navegables (pantalla de detalle estilo playlist de Spotify). */
+sealed class MusicCollection {
+    abstract val key: String
+    abstract val title: String
+
+    data object Liked : MusicCollection() {
+        override val key = "liked"
+        override val title = "Tus me gusta"
+    }
+
+    data object Downloads : MusicCollection() {
+        override val key = "downloads"
+        override val title = "Descargas"
+    }
+
+    data object History : MusicCollection() {
+        override val key = "history"
+        override val title = "Escuchado recientemente"
+    }
+
+    data class UserPlaylist(val id: Long, val name: String) : MusicCollection() {
+        override val key = "playlist-$id"
+        override val title = name
+    }
+
+    data class Mix(val category: MusicCategory) : MusicCollection() {
+        override val key = "mix-${category.searchQuery}"
+        override val title = category.title
+    }
+
+    /** Perfil de artista. Si no se conoce el canal, se busca por nombre. */
+    data class Artist(
+        val name: String,
+        val channelId: String? = null,
+        val summary: ArtistSummary? = null
+    ) : MusicCollection() {
+        override val key = "artist-${channelId ?: name.lowercase()}"
+        override val title = name
+    }
+
+    /** Todas las canciones de un artista (de todos sus discos y sencillos). */
+    data class ArtistAllSongs(val name: String, val channelId: String, val avatarUrl: String?) : MusicCollection() {
+        override val key = "allsongs-$channelId"
+        override val title = "Todo de $name"
+    }
+
+    /** Disco o playlist de YouTube. */
+    data class YtPlaylist(
+        val playlistId: String,
+        val name: String,
+        val thumbnailUrl: String?,
+        val subtitle: String,
+        val artistName: String = ""
+    ) : MusicCollection() {
+        override val key = "ytpl-$playlistId"
+        override val title = name
+    }
+
+    /** Radio basada en una canción (canciones parecidas). */
+    data class Radio(val seed: Song) : MusicCollection() {
+        override val key = "radio-${seed.id}"
+        override val title = "Radio de ${seed.title}"
+    }
+
+    /** Lista ya calculada (recomendaciones). [style] = portada "Hecho para ti" (Daily Mix, Descubrimiento…). */
+    data class Curated(
+        override val key: String,
+        override val title: String,
+        val subtitle: String,
+        val songs: List<Song>,
+        val style: CoverStyle? = null
+    ) : MusicCollection()
+}
+
+/** Portada de las listas "Hecho para ti": imagen, texto grande y color de marca, como en Spotify. */
+data class CoverStyle(val label: String, val sublabel: String = "", val imageUrl: String? = null, val color: Color)
+
+private val featuringRegex = Regex("""\s*(,|\s+ft\.?\s|\s+feat\.?\s|\s+x\s)\s*""", RegexOption.IGNORE_CASE)
+
+/** "Bad Bunny ft. Chencho, Jhay Cortez" -> "Bad Bunny" */
+fun primaryArtist(artist: String): String =
+    artist.split(featuringRegex).firstOrNull()?.trim()?.ifBlank { null } ?: artist.trim()
+
+/** "1 canción", "5 canciones" */
+fun songsLabel(count: Int) = if (count == 1) "1 canción" else "$count canciones"
+
+fun formatTime(seconds: Float): String {
+    if (seconds.isNaN() || seconds < 0f) return "0:00"
+    val totalSecs = seconds.toInt()
+    val mins = totalSecs / 60
+    val secs = totalSecs % 60
+    return String.format(java.util.Locale.US, "%d:%02d", mins, secs)
+}
+
+val SampleSongs = listOf(
+    Song("dQw4w9WgXcQ", "Never Gonna Give You Up", "Rick Astley", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"),
+    Song("3JZ_D3ELwOQ", "Radioactive", "Imagine Dragons", "https://i.ytimg.com/vi/3JZ_D3ELwOQ/hqdefault.jpg"),
+    Song("fJ9rUzIMcZQ", "Bohemian Rhapsody", "Queen", "https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg"),
+    Song("kJQP7kiw5Fk", "Despacito", "Luis Fonsi ft. Daddy Yankee", "https://i.ytimg.com/vi/kJQP7kiw5Fk/hqdefault.jpg"),
+    Song("09R8_2nJtjg", "Sugar", "Maroon 5", "https://i.ytimg.com/vi/09R8_2nJtjg/hqdefault.jpg")
+)
+
+val Categories = listOf(
+    MusicCategory("Pop Latino", Color(0xFFE8115B), "Pop Latino Exitos", "kJQP7kiw5Fk"),
+    MusicCategory("Reggaeton", Color(0xFFE1118C), "Reggaeton 2024"),
+    MusicCategory("Rock Clásico", Color(0xFFBA5D07), "Rock Clasicos", "fJ9rUzIMcZQ"),
+    MusicCategory("Chill", Color(0xFF477D95), "Lo Fi Beats Chill"),
+    MusicCategory("Electrónica", Color(0xFF7358FF), "EDM Music Festival", "3JZ_D3ELwOQ"),
+    MusicCategory("Entrenamiento", Color(0xFF1E3264), "Gym Workout Music", "btPJPFnesV4"),
+    MusicCategory("Pop", Color(0xFF148A08), "Pop Hits", "09R8_2nJtjg"),
+    MusicCategory("Años 80", Color(0xFFD84000), "80s Hits", "dQw4w9WgXcQ"),
+    MusicCategory("Hip Hop", Color(0xFFBC5900), "Hip Hop Hits"),
+    MusicCategory("Indie", Color(0xFF608108), "Indie Hits"),
+    MusicCategory("Jazz", Color(0xFF8D67AB), "Jazz Classics"),
+    MusicCategory("Para dormir", Color(0xFF1E3264), "Sleep Music Relaxing")
+)

@@ -1,0 +1,141 @@
+package com.agomm.music.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private const val VERSION = 23
+
+private val news = listOf(
+    "🌐" to "Nueva web: music.gomezcloud.es, para descargar AgommMusic en Android, Windows y iPhone",
+    "⚖️" to "AgommMusic es software libre (GPLv3). En Ajustes tienes la privacidad, las condiciones de uso y las licencias",
+    "🗑️" to "Puedes borrar tu cuenta también desde la web: music.gomezcloud.es/ayuda/borrar-cuenta",
+    "📄" to "Importar de Spotify: además del enlace (listas enteras, sin límite), ahora puedes importar el archivo .csv que descargas en exportify.app",
+    "🔗" to "Comparte tus playlists con un enlace: quien lo abra la ve en AgommMusic (o en una web si no tiene la app) y puede guardarla. Botón de compartir en la cabecera de la playlist",
+    "🤝" to "Playlists colaborativas: con «Invitar a colaborar», tus amigos pueden añadir y quitar canciones; lo que cambia uno lo veis todos en segundos",
+    "➕" to "Mete una playlist entera en otra: iconos «Añadir a otra playlist» y «Añadir canciones de otra playlist» en la cabecera",
+    "🎁" to "Llega «Tu 2026»: tu artista y tu canción del año, tus minutos, tu mes más musical y más. Entra en Tu resumen",
+    "🖱️" to "El scroll ahora es suave: la rueda desliza con inercia y las filas aparecen con una animación",
+    "🔊" to "Igualar volumen: todas las canciones suenan parecido, sin saltos de una a otra (Ajustes)",
+    "🎧" to "Tus mixes de «Hecho para ti» cambian cada día: otras canciones de tus artistas y nuevas recomendaciones, sin repetir lo de ayer",
+    "📊" to "«Tu resumen» ya no cuenta dos veces las escuchas que llegan del móvil y de tu cuenta",
+    "👤" to "Ahora entras con tu cuenta: tus playlists, me gusta, artistas y estadísticas son los mismos en el PC, el móvil y el iPhone",
+    "📱" to "El móvil y el iPhone se vinculan solos con el PC al entrar con tu cuenta: ya no hace falta escanear el QR",
+    "🔄" to "Tu biblioteca se sincroniza sola una vez al día, y cuando quieras desde Ajustes → Tu cuenta → «Sincronizar ahora»",
+    "🆕" to "Cada vez que abres la app te avisa si hay versión nueva: pulsas «Actualizar» y se pone sola (si la app está en segundo plano, sale un aviso junto al reloj)",
+    "🪟" to "En el Administrador de tareas ahora sale «AgommMusic» con su icono, en vez de Java",
+    "🌐" to "AgommMusic tiene dirección propia: las actualizaciones llegan ahora desde music.gomezcloud.es",
+    "📂" to "Elige dónde guardar las descargas: Ajustes → Carpeta de descargas (las que ya tenías se mueven solas)",
+    "🔄" to "Se actualiza sola: descarga la versión nueva y la pone al volver a abrir",
+    "📁" to "Las descargas están en Música\\AgommMusic con el nombre de la canción, y puedes abrir la carpeta desde la app",
+    "📊" to "Tu resumen cuenta lo que escuchas en el PC y en el móvil",
+    "🔍" to "Busca dentro de tu biblioteca (también por las canciones de cada playlist), flechas en las estanterías y barras de desplazamiento",
+    "✨" to "Aspecto nuevo: la letra del móvil, luz del color de la portada, paneles redondeados y más sitio para la música",
+    "🔒" to "Vincular es más seguro: código de un solo uso y claves protegidas",
+    "🪟" to "Nueva barra de la ventana integrada en la app, con inicio y buscador arriba como en Spotify",
+    "▶️" to "Los mismos botones que en el móvil: play redondo animado, rebote al pulsar y el aleatorio del móvil",
+    "🌍" to "El móvil se conecta también fuera de casa, sin instalar nada, y ahora todo va cifrado (también en casa)",
+    "🎛️" to "Pantalla completa con visualizador, letra, cola y artista (pulsa la portada o Ctrl+F)",
+    "⌨️" to "Ctrl+K para ir rápido a cualquier playlist, canción o artista · F1 para ver todos los atajos",
+    "🎵" to "Las teclas multimedia del teclado funcionan aunque la ventana no esté delante",
+    "📱" to "Desde el móvil: mando del PC, «Escuchar en el PC» en el mismo segundo y temporizador",
+    "↕️" to "Ordena tus playlists y la cola arrastrando (se aplica también en el móvil)",
+    "🎨" to "Elige el color de la app y pliega la barra lateral para tener más espacio",
+    "🔎" to "Búsqueda con artistas, álbumes, sugerencias y portadas en «Explorar todo»",
+    "⬇️" to "Importa de Spotify o YouTube, descarga para escuchar sin conexión y comparte"
+)
+
+/** "Novedades": se enseña una vez después de cada actualización grande. */
+@Composable
+fun WhatsNewDialog() {
+    val prefs = remember { java.util.prefs.Preferences.userRoot().node("agommmusic") }
+    var show by remember { mutableStateOf(prefs.getInt("whats_new", 0) < VERSION) }
+    androidx.compose.runtime.SideEffect { whatsNewOpen = show }
+    if (!show) return
+    val close = { show = false; prefs.putInt("whats_new", VERSION) }
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = Elevated,
+        title = { Text("Novedades de AgommMusic", color = TextMain, fontWeight = FontWeight.Black, fontSize = 24.sp) },
+        text = {
+            Column(Modifier.width(560.dp).heightIn(max = 480.dp).smoothVerticalScroll(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                news.forEach { (emoji, text) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Green.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                            Text(emoji, fontSize = 18.sp)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text(text, color = TextMain, fontSize = 15.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text("¡A escuchar!", color = Green, fontWeight = FontWeight.Bold) } }
+    )
+}
+
+/** «Novedades» está abierto (el aviso de versión nueva espera a que se cierre). */
+private var whatsNewOpen by mutableStateOf(false)
+
+/** Aviso de versión nueva: sale al abrir la app (o cuando se encuentra) y con «Actualizar» se pone sola. */
+@Composable
+fun UpdateDialog() {
+    val up = com.agomm.music.Updater
+    val name = up.available ?: return
+    if (up.dismissed || !up.canInstall || whatsNewOpen) return
+    val p = up.progress
+    AlertDialog(
+        onDismissRequest = { if (!up.installing) up.dismissed = true },
+        containerColor = Elevated,
+        title = { Text("AgommMusic $name ya está aquí", color = TextMain, fontWeight = FontWeight.Black, fontSize = 22.sp) },
+        text = {
+            Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(up.notes.ifBlank { "Mejoras y arreglos." }, color = TextMain, fontSize = 15.sp)
+                when {
+                    up.installing && up.ready != null -> Text("Reiniciando para ponerla…", color = Green, fontSize = 14.sp)
+                    up.installing -> {
+                        Text("Descargando… " + ((p ?: 0f) * 100).toInt() + " %", color = Green, fontSize = 14.sp)
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { p ?: 0f }, modifier = Modifier.width(480.dp), color = Green, trackColor = TextMain.copy(alpha = 0.12f)
+                        )
+                    }
+                    else -> Text("La app se cerrará un momento y se volverá a abrir. No se pierde nada.", color = TextSub, fontSize = 13.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { up.updateNow() }, enabled = !up.installing) {
+                Text(if (up.installing) "Actualizando…" else "Actualizar", color = Green, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            if (!up.installing) TextButton(onClick = { up.dismissed = true }) { Text("Luego", color = TextMain) }
+        }
+    )
+}
+
+@Suppress("unused") private val keepPadding = Modifier.padding(0.dp)

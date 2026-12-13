@@ -1,0 +1,11 @@
+build/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+*.apk
+*.ipa
+*.keystore
+*.jks
+*.xcodeproj/
+DerivedData/

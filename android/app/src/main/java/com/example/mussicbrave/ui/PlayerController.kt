@@ -1,0 +1,370 @@
+package com.example.mussicbrave.ui
+
+import android.os.Bundle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import com.example.mussicbrave.Song
+import com.example.mussicbrave.playback.PlaybackService
+import com.example.mussicbrave.playback.PlaybackStore
+import com.example.mussicbrave.playback.toMediaItem
+import com.example.mussicbrave.playback.toSong
+import kotlinx.coroutines.launch
+
+/**
+ * Puente entre la interfaz (Compose) y el servicio de reproducción en segundo plano.
+ * Todo lo que se hace aquí (play, siguiente, cola…) lo ejecuta el servicio, así que sigue
+ * funcionando aunque la app se cierre; aquí solo reflejamos su estado para pintarlo.
+ */
+class PlayerController(
+    private val player: MediaController,
+    private val store: PlaybackStore,
+    private val onLibraryChanged: () -> Unit,
+    private val onError: (String) -> Unit,
+    private val scope: kotlinx.coroutines.CoroutineScope? = null,
+    /** Recomendaciones parecidas a una lista (para el aleatorio inteligente). */
+    private val suggest: (suspend (songs: List<Song>, count: Int) -> List<Song>)? = null,
+    private val settings: android.content.SharedPreferences? = null
+) {
+    // ---- Fundido entre canciones (segundos; 0 = desactivado)
+    var crossfadeSeconds by mutableIntStateOf(settings?.getInt(PlaybackService.KEY_CROSSFADE_SECONDS, 0) ?: 0)
+        private set
+
+    fun updateCrossfade(seconds: Int) {
+        crossfadeSeconds = seconds
+        settings?.edit()?.putInt(PlaybackService.KEY_CROSSFADE_SECONDS, seconds)?.apply()
+        player.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_SET_CROSSFADE, Bundle.EMPTY),
+            Bundle().apply { putInt(PlaybackService.KEY_CROSSFADE_SECONDS, seconds) }
+        )
+    }
+
+    // ---- Sesión privada (como en Spotify): lo que escuches no cuenta para el historial ni las recomendaciones
+    var privateSession by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_PRIVATE_SESSION, false) ?: false)
+        private set
+
+    fun updatePrivateSession(enabled: Boolean) {
+        privateSession = enabled
+        settings?.edit()?.putBoolean(PlaybackService.KEY_PRIVATE_SESSION, enabled)?.apply()
+        player.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_SET_PRIVATE, Bundle.EMPTY),
+            Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, enabled) }
+        )
+    }
+
+    // ---- Calidad de audio: 0 = baja (ahorra datos), 1 = normal, 2 = alta
+    var audioQuality by mutableIntStateOf(settings?.getInt(PlaybackService.KEY_AUDIO_QUALITY, 2) ?: 2)
+        private set
+
+    fun updateAudioQuality(value: Int) {
+        audioQuality = value
+        settings?.edit()?.putInt(PlaybackService.KEY_AUDIO_QUALITY, value)?.apply()
+        player.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_SET_QUALITY, Bundle.EMPTY),
+            Bundle().apply { putInt(PlaybackService.KEY_AUDIO_QUALITY, value) }
+        )
+    }
+
+    /** Igualar el volumen entre canciones (activado por defecto). */
+    var levelVolume by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_LEVEL_VOLUME, true) ?: true)
+        private set
+
+    fun updateLevelVolume(value: Boolean) {
+        levelVolume = value
+        settings?.edit()?.putBoolean(PlaybackService.KEY_LEVEL_VOLUME, value)?.apply()
+        player.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_SET_LEVEL_VOLUME, Bundle.EMPTY),
+            Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, value) }
+        )
+    }
+
+    /** Pide al servicio el id de sesión de audio (para abrir el ecualizador del sistema). */
+    fun requestAudioSession(onResult: (Int) -> Unit) {
+        val future = player.sendCustomCommand(SessionCommand(PlaybackService.COMMAND_GET_AUDIO_SESSION, Bundle.EMPTY), Bundle.EMPTY)
+        future.addListener({
+            runCatching { future.get().extras.getInt(PlaybackService.KEY_AUDIO_SESSION) }.getOrNull()?.let(onResult)
+        }, { it.run() })
+    }
+
+    var queue by mutableStateOf<List<Song>>(emptyList())
+        private set
+    var currentIndex by mutableIntStateOf(0)
+        private set
+    var currentSong by mutableStateOf<Song?>(null)
+        private set
+
+    /** "Quiere sonar" (incluye mientras carga), que es lo que debe reflejar el botón de play. */
+    var isPlaying by mutableStateOf(false)
+        private set
+    var isBuffering by mutableStateOf(false)
+        private set
+    var duration by mutableFloatStateOf(0f)
+        private set
+    var source by mutableStateOf("")
+        private set
+
+    /** 1 = hacia delante, -1 = hacia atrás. Se usa para animar el cambio de portada. */
+    var direction by mutableIntStateOf(1)
+        private set
+
+    private var shuffleState by mutableStateOf(false)
+    var shuffle: Boolean
+        get() = shuffleState
+        set(value) {
+            player.shuffleModeEnabled = value
+        }
+
+    // ---- Aleatorio inteligente (como Spotify): mezcla tus canciones con recomendaciones parecidas
+    var smartShuffle by mutableStateOf(false)
+        private set
+    /** Canciones añadidas por el aleatorio inteligente (se marcan con ✨ en la cola). */
+    var smartIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    private var smartJob: kotlinx.coroutines.Job? = null
+
+    /** Botón de aleatorio: apagado → aleatorio → aleatorio inteligente → apagado. */
+    fun cycleShuffle() {
+        when {
+            !shuffle -> shuffle = true
+            !smartShuffle && suggest != null -> enableSmartShuffle()
+            else -> {
+                disableSmartShuffle()
+                shuffle = false
+            }
+        }
+    }
+
+    private fun enableSmartShuffle() {
+        smartShuffle = true
+        player.shuffleModeEnabled = true
+        addSmartSongs()
+    }
+
+    private fun addSmartSongs() {
+        val suggest = suggest ?: return
+        val base = queue.filter { it.id !in smartIds }
+        if (base.isEmpty()) return
+        smartJob?.cancel()
+        smartJob = scope?.launch {
+            val count = (base.size / 3).coerceIn(3, 30)
+            val known = queue.map { it.id }.toSet()
+            val extra = runCatching { suggest(base, count) }.getOrDefault(emptyList())
+                .filter { it.id !in known }.take(count)
+            if (!smartShuffle || extra.isEmpty()) return@launch
+            smartIds = smartIds + extra.map { it.id }
+            // Con el aleatorio activo, el reproductor reparte las nuevas al azar por la cola
+            player.addMediaItems(extra.map { it.toMediaItem() })
+        }
+    }
+
+    private fun disableSmartShuffle() {
+        smartShuffle = false
+        smartJob?.cancel()
+        val ids = smartIds
+        smartIds = emptySet()
+        for (i in player.mediaItemCount - 1 downTo 0) {
+            if (i != player.currentMediaItemIndex && player.getMediaItemAt(i).mediaId in ids) player.removeMediaItem(i)
+        }
+    }
+
+    private var repeatState by mutableStateOf(false)
+    var repeat: Boolean
+        get() = repeatState
+        set(value) {
+            player.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
+
+    private var autoplayState by mutableStateOf(true)
+    var autoplay: Boolean
+        get() = autoplayState
+        set(value) {
+            autoplayState = value
+            player.sendCustomCommand(
+                SessionCommand(PlaybackService.COMMAND_SET_AUTOPLAY, Bundle.EMPTY),
+                Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, value) }
+            )
+        }
+
+    private val listener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) = syncQueue()
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val newIndex = player.currentMediaItemIndex
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                direction = if (newIndex >= currentIndex) 1 else -1
+            }
+            syncCurrent()
+            // El servicio guarda la canción en el historial: refrescamos la biblioteca
+            onLibraryChanged()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            isPlaying = playWhenReady
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            isBuffering = playbackState == Player.STATE_BUFFERING
+            syncDuration()
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            shuffleState = shuffleModeEnabled
+            // Si se quita el aleatorio desde fuera (notificación, coche…), también el inteligente
+            if (!shuffleModeEnabled && smartShuffle) disableSmartShuffle()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            repeatState = repeatMode == Player.REPEAT_MODE_ONE
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            onError("No se ha podido reproducir ${currentSong?.title ?: "la canción"}")
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) {
+                syncDuration()
+            }
+        }
+    }
+
+    init {
+        player.addListener(listener)
+        // Si el servicio ya estaba sonando (p. ej. al volver a abrir la app), recuperamos su estado
+        syncQueue()
+        isPlaying = player.playWhenReady
+        shuffleState = player.shuffleModeEnabled
+        repeatState = player.repeatMode == Player.REPEAT_MODE_ONE
+        syncDuration()
+        if (currentSong != null) source = store.loadSource().ifBlank { "Tu música" }
+    }
+
+    fun release() {
+        player.removeListener(listener)
+    }
+
+    private fun syncQueue() {
+        queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
+        syncCurrent()
+    }
+
+    private fun syncCurrent() {
+        currentIndex = player.currentMediaItemIndex.coerceAtLeast(0)
+        currentSong = player.currentMediaItem?.toSong()
+        syncDuration()
+    }
+
+    private fun syncDuration() {
+        val d = player.duration
+        duration = if (d == C.TIME_UNSET || d <= 0) 0f else d / 1000f
+    }
+
+    // ------------------------------------------------------------------ Acciones
+
+    fun playFrom(songs: List<Song>, index: Int, sourceName: String, startMs: Long = 0L) {
+        if (songs.isEmpty() || index !in songs.indices) return
+        direction = 1
+        source = sourceName
+        store.saveSource(sourceName)
+        player.setMediaItems(songs.map { it.toMediaItem() }, index, startMs.coerceAtLeast(0L))
+        player.prepare()
+        player.play()
+        // Lista nueva: si el aleatorio inteligente está activo, le busca sus recomendaciones
+        smartIds = emptySet()
+        if (smartShuffle) scope?.launch { kotlinx.coroutines.delay(300); addSmartSongs() }
+    }
+
+    /** Para pasar la música al PC: dónde va la canción actual (ms) y pausar aquí. */
+    val currentPositionMs: Long get() = player.currentPosition.coerceAtLeast(0)
+
+    fun pause() {
+        player.pause()
+    }
+
+    fun togglePlayPause() {
+        if (player.mediaItemCount == 0) return
+        if (player.playWhenReady) {
+            player.pause()
+        } else {
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+            player.play()
+        }
+    }
+
+    fun next() {
+        direction = 1
+        if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+    }
+
+    /** Si la canción lleva más de 3 s, vuelve al principio; si no, va a la anterior (como Spotify). */
+    fun previous() {
+        direction = -1
+        player.seekToPrevious()
+    }
+
+    fun jumpTo(index: Int) {
+        if (index !in 0 until player.mediaItemCount) return
+        direction = if (index >= currentIndex) 1 else -1
+        player.seekToDefaultPosition(index)
+        player.play()
+    }
+
+    fun playNext(song: Song) {
+        if (player.mediaItemCount == 0) {
+            playFrom(listOf(song), 0, song.title)
+            return
+        }
+        player.addMediaItem(player.currentMediaItemIndex + 1, song.toMediaItem())
+    }
+
+    /** "Añadir a la cola": al final de lo que tengas pendiente. */
+    fun addToQueue(song: Song) {
+        if (player.mediaItemCount == 0) {
+            playFrom(listOf(song), 0, song.title)
+            return
+        }
+        player.addMediaItem(song.toMediaItem())
+    }
+
+    /** Mover una canción de la cola (arrastrándola). */
+    fun moveInQueue(from: Int, to: Int) {
+        if (from in 0 until player.mediaItemCount && to in 0 until player.mediaItemCount && from != to) {
+            player.moveMediaItem(from, to)
+        }
+    }
+
+    fun removeFromQueue(index: Int) {
+        if (index in 0 until player.mediaItemCount && index != player.currentMediaItemIndex) {
+            player.removeMediaItem(index)
+        }
+    }
+
+    /** Reproduce una lista en orden aleatorio. */
+    fun playShuffled(songs: List<Song>, sourceName: String) {
+        if (songs.isEmpty()) return
+        player.shuffleModeEnabled = true
+        playFrom(songs, songs.indices.random(), sourceName)
+    }
+
+    fun seek(seconds: Float) {
+        player.seekTo((seconds * 1000).toLong())
+    }
+
+    /** Posición actual en segundos. MediaController la extrapola sola, así que la barra avanza suave. */
+    fun estimatedPosition(): Float = player.currentPosition.coerceAtLeast(0L) / 1000f
+
+    /** Pide al servicio que actualice el corazón de la notificación (tras dar "me gusta" desde la app). */
+    fun refreshNotificationLike() {
+        player.sendCustomCommand(SessionCommand(PlaybackService.COMMAND_REFRESH_LIKE, Bundle.EMPTY), Bundle.EMPTY)
+    }
+}

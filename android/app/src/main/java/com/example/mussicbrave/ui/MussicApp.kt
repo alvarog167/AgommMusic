@@ -1,0 +1,1325 @@
+package com.example.mussicbrave.ui
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Close
+import androidx.activity.compose.BackHandler
+import android.content.Intent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
+import com.example.mussicbrave.playback.AudioCache
+import com.example.mussicbrave.songsLabel
+import com.example.mussicbrave.playback.OfflineDownloads
+import com.example.mussicbrave.ui.components.LocalDownloadedIds
+import com.example.mussicbrave.ui.components.LocalDownloadedSongs
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.mussicbrave.playback.PlaybackStore
+import com.example.mussicbrave.playback.SleepTimer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.media3.session.MediaController
+import com.example.mussicbrave.playback.PlaybackEvents
+import androidx.compose.runtime.DisposableEffect
+import com.example.mussicbrave.MusicCollection
+import com.example.mussicbrave.Playlist
+import com.example.mussicbrave.PlaylistDatabaseHelper
+import com.example.mussicbrave.PlaylistImportResult
+import com.example.mussicbrave.SpotifyImporter
+import com.example.mussicbrave.Song
+import com.example.mussicbrave.primaryArtist
+import com.example.mussicbrave.YouTubeRepository
+import com.example.mussicbrave.ui.components.bounceClick
+import com.example.mussicbrave.ui.player.MiniPlayer
+import com.example.mussicbrave.ui.player.MiniPlayerHeight
+import com.example.mussicbrave.ui.player.NowPlayingEnter
+import com.example.mussicbrave.ui.player.NowPlayingExit
+import com.example.mussicbrave.ui.player.NowPlayingScreen
+import com.example.mussicbrave.ui.screens.CollectionScreen
+import com.example.mussicbrave.ui.screens.ArtistScreen
+import com.example.mussicbrave.ui.screens.HomeScreen
+import com.example.mussicbrave.ui.screens.LibraryScreen
+import com.example.mussicbrave.ui.screens.SearchScreen
+import com.example.mussicbrave.ui.theme.SpotifyBackground
+import com.example.mussicbrave.ui.theme.SpotifyGreen
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.statusBarsPadding
+import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Home("Inicio", com.example.mussicbrave.ui.components.AppIcons.Home, com.example.mussicbrave.ui.components.AppIcons.HomeFilled),
+    Search("Buscar", com.example.mussicbrave.ui.components.AppIcons.Search, com.example.mussicbrave.ui.components.AppIcons.SearchFilled),
+    Library("Tu biblioteca", com.example.mussicbrave.ui.components.AppIcons.Library, com.example.mussicbrave.ui.components.AppIcons.LibraryFilled)
+}
+
+private data class NavState(val tab: Tab, val stack: List<MusicCollection>)
+
+private val BottomBarHeight = 62.dp
+
+@Composable
+fun MussicApp(
+    mediaController: MediaController,
+    sharedLink: String? = null,
+    onSharedLinkConsumed: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val library = remember { LibraryState(PlaylistDatabaseHelper(context)) }
+    val appScope = rememberCoroutineScope()
+    val toast = remember { ToastState() }
+    val controller = remember(mediaController) {
+        PlayerController(
+            player = mediaController,
+            store = PlaybackStore(context),
+            onLibraryChanged = { library.refresh() },
+            onError = { toast.show(it) },
+            scope = appScope,
+            settings = context.getSharedPreferences(com.example.mussicbrave.playback.PlaybackService.SETTINGS_PREFS, android.content.Context.MODE_PRIVATE),
+            suggest = { songs, count ->
+                // Varias tandas de "canciones recomendadas" con semillas distintas hasta tener las que hacen falta
+                val out = LinkedHashMap<String, Song>()
+                val firstPage = (0..1000).random()
+                for (page in firstPage until firstPage + 4) {
+                    if (out.size >= count) break
+                    val batch = com.example.mussicbrave.recommend.TasteEngine.playlistSuggestions(
+                        context, library.db, songs, page, out.keys
+                    )
+                    if (batch.isEmpty()) break
+                    batch.forEach { out.putIfAbsent(it.id, it) }
+                }
+                out.values.take(count)
+            }
+        )
+    }
+    DisposableEffect(controller) { onDispose { controller.release() } }
+    val recommendations = remember { RecommendationState(context, library.db) }
+    val searchState = remember { SearchState(context) }
+    val followed = remember { FollowedArtists(context) }
+    LaunchedEffect(com.example.mussicbrave.PcLink.libraryVersion) { if (com.example.mussicbrave.PcLink.libraryVersion > 0) library.refresh() }
+    LaunchedEffect(com.example.mussicbrave.PcLink.followedVersion) { if (com.example.mussicbrave.PcLink.followedVersion > 0) followed.reload() }
+    // Llegan cambios de tus otros dispositivos (por la cuenta): se refresca todo
+    LaunchedEffect(com.example.mussicbrave.AccountSync.version) {
+        if (com.example.mussicbrave.AccountSync.version > 0) { library.refresh(); followed.reload() }
+    }
+    val importState = remember { ImportState() }
+
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val backStack = remember { mutableStateListOf<MusicCollection>() }
+    var isPlayerOpen by rememberSaveable { mutableStateOf(false) }
+
+    var songOptions by remember { mutableStateOf<Pair<Song, MusicCollection?>?>(null) }
+    var addToPlaylistSong by remember { mutableStateOf<Song?>(null) }
+    var playlistOptions by remember { mutableStateOf<Playlist?>(null) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var pendingSongForNewPlaylist by remember { mutableStateOf<Song?>(null) }
+    var showQueue by remember { mutableStateOf(false) }
+    var showCreateMenu by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
+    var showBlend by remember { mutableStateOf(false) }
+    var blendCode by remember { mutableStateOf<String?>(null) }
+    var showEqualizer by remember { mutableStateOf(false) }
+    var askWriteSettings by remember { mutableStateOf(false) }
+    var showPcRemote by remember { mutableStateOf(false) }
+    // Despertador: null = cerrado; con preset = abierto ya con una playlist/canción elegida
+    var alarmSheet by remember { mutableStateOf<AlarmSheetRequest?>(null) }
+    var clipboardPlaylist by remember { mutableStateOf<com.example.mussicbrave.SharedPlaylist.Parsed?>(null) }
+    var sharingPlaylist by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
+    var sharingPlaylistId by remember { mutableStateOf<Long?>(null) }
+    // Meter en esta playlist todas las canciones de otra
+    var addingInto by remember { mutableStateOf<com.example.mussicbrave.Playlist?>(null) }
+    // Enlace para colaborar abierto: (id, clave, nombre) — se pregunta antes de unirse
+    var joinAsk by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var lastClipboardPlaylist by rememberSaveable { mutableStateOf<String?>(null) }
+    var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var savingSongs by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
+    var creatingFromSongs by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
+    val sleepState by SleepTimer.state.collectAsState()
+    remember { OfflineDownloads.init(context) }
+    val downloadedMap by OfflineDownloads.downloaded.collectAsState()
+
+    // Compartir como Spotify: tarjeta con la portada + enlace
+    fun shareSong(song: Song) {
+        toast.show("Preparando la tarjeta…")
+        appScope.launch { ShareCard.share(context, song) }
+    }
+
+    // Enlace compartido desde la app de YouTube ("Compartir → AgommMusic")
+    // ---- Playlists compartidas desde AgommMusic (enlace "watch_videos" con las canciones)
+    fun openSharedPlaylist(parsed: com.example.mussicbrave.SharedPlaylist.Parsed) {
+        toast.show("Abriendo «${parsed.name}»…")
+        appScope.launch {
+            // Enlace de AgommMusic (music.gomezcloud.es/p/…): la playlist viene del servidor
+            parsed.shareId?.let { id ->
+                val got = com.example.mussicbrave.AccountSync.fetchShared(id)
+                if (got == null) { toast.show("Esta playlist ya no está compartida o no hay conexión"); return@launch }
+                val (name, list) = got
+                isPlayerOpen = false
+                tab = Tab.Home
+                backStack.clear()
+                backStack.add(MusicCollection.Curated(
+                    key = "share-$id", title = name,
+                    subtitle = (if (parsed.key != null) "Te invitan a colaborar" else "Playlist compartida contigo") + " · ${songsLabel(list.size)}." + (if (parsed.key == null) " Pulsa + para guardarla." else ""),
+                    songs = list
+                ))
+                if (parsed.key != null) joinAsk = Triple(id, parsed.key, name)
+                return@launch
+            }
+            val songs = YouTubeRepository.songsForIds(parsed.ids)
+            if (songs.isEmpty()) {
+                toast.show("No se ha podido abrir la playlist. Comprueba tu conexión.")
+                return@launch
+            }
+            isPlayerOpen = false
+            tab = Tab.Home
+            backStack.clear()
+            backStack.add(
+                MusicCollection.Curated(
+                    key = "shared-${parsed.ids.hashCode()}",
+                    title = parsed.name,
+                    subtitle = "Playlist compartida contigo · ${songsLabel(songs.size)}. Pulsa + para guardarla.",
+                    songs = songs
+                )
+            )
+        }
+    }
+
+    // Al volver a la app: si has copiado un enlace de playlist compartida, te ofrecemos abrirla
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    // PC vinculado: mientras la app está en pantalla, la biblioteca se mantiene igual en los dos
+    // El PC nos pasa lo que sonaba para seguir aquí en el mismo segundo
+    DisposableEffect(Unit) {
+        com.example.mussicbrave.PcLink.onHandoff = { songs, pos, source ->
+            controller.playFrom(songs, 0, source.ifBlank { "Desde el PC" }, pos)
+            toast.show("Sigues escuchando en el móvil")
+        }
+        onDispose { com.example.mussicbrave.PcLink.onHandoff = null }
+    }
+    LaunchedEffect(lifecycleOwner) {
+        com.example.mussicbrave.PcLink.init(context)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            com.example.mussicbrave.PcLink.live(context, "ui", true)
+            try {
+                com.example.mussicbrave.PcLink.runWhileVisible(context, library)
+            } finally {
+                com.example.mussicbrave.PcLink.live(context, "ui", false)
+            }
+        }
+    }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            delay(400) // Android solo deja leer el portapapeles con la app ya en primer plano
+            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+            // Miramos primero el tipo (no avisa al usuario) y solo leemos si es texto
+            val isText = clipboard?.primaryClipDescription?.hasMimeType("text/*") == true
+            if (!isText) return@repeatOnLifecycle
+            val text = runCatching { clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
+            val parsed = com.example.mussicbrave.SharedPlaylist.parse(text)
+            if (parsed != null && text != lastClipboardPlaylist) {
+                lastClipboardPlaylist = text
+                clipboardPlaylist = parsed
+            }
+        }
+    }
+
+    // Vincular con el PC: se hace solo con tu cuenta (sin QR); aquí solo se busca ya
+    val linkByAccount: () -> Unit = {
+        toast.show("Buscando tu PC…")
+        appScope.launch {
+            com.example.mussicbrave.PcLink.linkWithAccount(context, force = true)
+            toast.show(com.example.mussicbrave.PcLink.linkedName?.let { "Vinculado con $it" } ?: "No encuentro tu PC: ábrelo con la misma cuenta y en la misma Wi-Fi")
+        }
+    }
+    // Android 17+: permiso para hablar con aparatos de tu red (el PC). Se pide antes de vincular.
+    val localNetworkPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) toast.show("Sin el permiso de «dispositivos cercanos» el móvil no puede hablar con el PC") else linkByAccount()
+    }
+    val needsLocalNetwork: () -> Boolean = {
+        val perm = "android.permission.ACCESS_LOCAL_NETWORK"
+        runCatching { context.packageManager.getPermissionInfo(perm, 0) }.isSuccess &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, perm) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    val startPcLink: () -> Unit = {
+        if (needsLocalNetwork()) localNetworkPermission.launch("android.permission.ACCESS_LOCAL_NETWORK") else linkByAccount()
+    }
+
+    // Cada vez que abres la app (también al volver desde segundo plano) se busca si hay versión nueva,
+    // y el aviso vuelve a salir aunque antes pulsaras «Luego»
+    androidx.compose.runtime.LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            com.example.mussicbrave.Updater.dismissed = false
+            com.example.mussicbrave.Updater.clearNotification(context)
+            com.example.mussicbrave.Updater.checkOnOpen(context)
+            // Biblioteca de la cuenta: una vez al día (y la primera vez, lo de este móvil se sube)
+            com.example.mussicbrave.AccountSync.syncIfDue(context)
+            kotlinx.coroutines.awaitCancellation()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        // Copia en la nube diaria (si hay cuenta y ha cambiado algo)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.mussicbrave.CloudAccount.autoBackupIfDue(context) }
+    }
+    // Versión nueva: aviso en pantalla con «Actualizar» («Luego» lo oculta hasta la próxima vez que abras la app)
+    val newVersion = com.example.mussicbrave.Updater.available ?: com.example.mussicbrave.Updater.ready
+    // (espera a que cierres «Novedades», para no salir uno encima del otro)
+    if (newVersion != null && !com.example.mussicbrave.Updater.dismissed &&
+        !WhatsNew.reopen && !WhatsNew.shouldShow(context)) {
+        val up = com.example.mussicbrave.Updater
+        val p = up.progress
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (!up.installing) up.dismissed = true },
+            containerColor = Color(0xFF282828),
+            title = { Text("AgommMusic $newVersion ya está aquí", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(up.notes.ifBlank { "Mejoras y arreglos." }, color = SpotifyTextSecondary)
+                    when {
+                        up.installing && p != null -> {
+                            Text("Descargando… ${(p * 100).toInt()} %", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontSize = 13.sp)
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { p }, modifier = Modifier.fillMaxWidth(),
+                                color = com.example.mussicbrave.ui.theme.SpotifyGreen, trackColor = Color.White.copy(alpha = 0.12f)
+                            )
+                        }
+                        up.installing -> Text("Instalando…", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontSize = 13.sp)
+                        up.needsPermission(context) -> Text("Android te pedirá una vez permiso para que AgommMusic se actualice: actívalo, vuelve aquí y pulsa Actualizar.", color = SpotifyTextSecondary, fontSize = 13.sp)
+                        else -> Text("No se pierde nada: tus playlists y descargas siguen igual.", color = SpotifyTextSecondary, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(enabled = !up.installing, onClick = {
+                    if (up.needsPermission(context)) up.askPermission(context) else up.updateNow(context)
+                }) { Text(if (up.installing) "Actualizando…" else "Actualizar", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { if (!up.installing) androidx.compose.material3.TextButton(onClick = { up.dismissed = true }) { Text("Luego", color = Color.White) } }
+        )
+    }
+    joinAsk?.let { (id, key, name) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { joinAsk = null },
+            containerColor = Color(0xFF282828),
+            title = { Text("¿Colaborar en «$name»?", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text("Se añadirá a tu biblioteca y podrás añadir y quitar canciones. Los cambios los verán todos los que la tengan.", color = Color.White.copy(alpha = 0.8f)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    joinAsk = null
+                    toast.show("Uniéndote…")
+                    appScope.launch {
+                        val err = com.example.mussicbrave.AccountSync.joinShared(context, id, key)
+                        if (err != null) toast.show(err) else {
+                            library.refresh()
+                            backStack.removeAll { it is MusicCollection.Curated && it.key == "share-$id" }
+                            toast.show("«$name» ya está en tu biblioteca: añade lo que quieras")
+                        }
+                    }
+                }) { Text("Unirme", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { joinAsk = null }) { Text("Solo mirar", color = Color.White) } }
+        )
+    }
+
+    // Al abrir una playlist compartida, se trae lo que hayan añadido los demás
+    val topCollection = backStack.lastOrNull()
+    LaunchedEffect(topCollection) {
+        val pl = topCollection as? MusicCollection.UserPlaylist ?: return@LaunchedEffect
+        com.example.mussicbrave.AccountSync.refreshShared(context, pl.id)
+    }
+
+    LaunchedEffect(sharedLink) {
+        val link = sharedLink ?: return@LaunchedEffect
+        val shared = com.example.mussicbrave.SharedPlaylist.parse(link)
+        if (link == com.example.mussicbrave.MainActivity.OPEN_ALARMS_LINK) {
+            alarmSheet = AlarmSheetRequest()
+        } else if (com.example.mussicbrave.Blend.codeFromLink(link) != null) {
+            blendCode = com.example.mussicbrave.Blend.codeFromLink(link)
+            showBlend = true
+        } else if (link.startsWith("agomm://link")) {
+            toast.show("Ya no hace falta el código QR: el móvil se vincula solo con tu cuenta")
+        } else if (shared != null) {
+            openSharedPlaylist(shared)
+        } else if (YouTubeRepository.extractPlaylistId(link) != null || SpotifyImporter.isSpotifyLink(link)) {
+            importState.open(link)
+        } else {
+            toast.show("Comparte el enlace de una playlist para importarla")
+        }
+        onSharedLinkConsumed()
+    }
+
+    val runImport: () -> Unit = {
+        if (!importState.isLoading) {
+            importState.isLoading = true
+            importState.error = null
+            importState.progress = 0
+            importState.total = 0
+            appScope.launch {
+                val link = importState.link
+                val csv = importState.csv
+                val result = if (csv != null) {
+                    SpotifyImporter.importCsv(csv, importState.csvName) { done, total, reading ->
+                        appScope.launch {
+                            importState.readingSpotify = reading
+                            importState.progress = done
+                            importState.total = total
+                        }
+                    }
+                } else if (SpotifyImporter.isSpotifyLink(link)) {
+                    SpotifyImporter.import(link) { done, total, reading ->
+                        appScope.launch {
+                            importState.readingSpotify = reading
+                            importState.progress = done
+                            importState.total = total
+                        }
+                    }
+                } else {
+                    YouTubeRepository.importPlaylist(link) { count ->
+                        appScope.launch { importState.progress = count }
+                    }
+                }
+                importState.isLoading = false
+                when (result) {
+                    is PlaylistImportResult.Failure -> importState.error = result.message
+                    is PlaylistImportResult.Success -> {
+                        val id = library.importPlaylist(result.title, result.songs)
+                        importState.visible = false
+                        toast.show(
+                            "Importadas ${songsLabel(result.songs.size)}" + (result.note?.let { " ($it)" } ?: "")
+                        )
+                        isPlayerOpen = false
+                        backStack.clear()
+                        tab = Tab.Library
+                        backStack.add(MusicCollection.UserPlaylist(id, result.title))
+                    }
+                }
+            }
+        }
+    }
+
+    // Copia de seguridad semanal (una sola, se sustituye) y restaurar desde un archivo
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences(com.example.mussicbrave.playback.PlaybackService.SETTINGS_PREFS, android.content.Context.MODE_PRIVATE)
+        val changed = withContext(Dispatchers.IO) {
+            // Una sola vez: títulos "ARTISTA - Canción (Video Oficial)" guardados → "Canción" + artista.
+            // Antes, copia de seguridad (por si acaso) para poder volver atrás.
+            if (!prefs.getBoolean("titles_cleaned_v2", false)) {
+                com.example.mussicbrave.Backup.autoBackupIfDue(context, force = true)
+                val n = runCatching { library.db.cleanStoredTitles() }.getOrDefault(0)
+                prefs.edit().putBoolean("titles_cleaned_v2", true).apply()
+                n
+            } else {
+                com.example.mussicbrave.Backup.autoBackupIfDue(context)
+                0
+            }
+        }
+        if (changed > 0) library.refresh()
+    }
+    val restoreFrom: (android.net.Uri) -> Unit = { uri ->
+        appScope.launch {
+            runCatching { com.example.mussicbrave.Backup.restore(context, uri) }
+                .onSuccess {
+                    toast.show("Biblioteca restaurada: ${it.playlists} playlists y ${it.liked} me gusta")
+                    PlaybackEvents.notifyCarLibraryChanged()
+                    // Recargamos la pantalla para que todo (biblioteca, artistas, recomendaciones) salga de la copia
+                    kotlinx.coroutines.delay(600)
+                    (context as? android.app.Activity)?.recreate()
+                }
+                .onFailure { toast.show(it.message?.takeIf { m -> m.contains("copia") } ?: "No se ha podido restaurar la copia") }
+        }
+    }
+    val restoreBackup = androidx.activity.compose.rememberLauncherForActivityResult(com.example.mussicbrave.Backup.PickBackup()) { uri ->
+        if (uri != null) restoreFrom(uri)
+    }
+    // Restaurar: primero la copia en su sitio (Descargas/AgommMusic); si no está, elegir el archivo
+    val startRestore: () -> Unit = {
+        appScope.launch {
+            val found = withContext(Dispatchers.IO) { com.example.mussicbrave.Backup.findDefault(context) }
+            if (found != null) {
+                toast.show("Restaurando la copia de Descargas/AgommMusic…")
+                restoreFrom(found)
+            } else {
+                toast.show("No hay copia en Descargas/AgommMusic: selecciona el archivo")
+                restoreBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
+            }
+        }
+    }
+
+    // Playlist como melodía del Reloj del móvil (Samsung…): un sonido de ~30 min que cambia cada día
+    val useInClock: (com.example.mussicbrave.playback.NativeAlarmMix.Source) -> Unit = { source ->
+        alarmSheet = null // cerramos Alarmas para que se vean los avisos de progreso
+        toast.show("Preparando «" + source.title + "» para el Reloj… (1-2 min)")
+        appScope.launch {
+            var lastShown = -1
+            val uri = com.example.mussicbrave.playback.NativeAlarmMix.build(context, source) { done, total ->
+                val step = if (total > 0) done * 100 / total / 25 else 0
+                if (step != lastShown && done in 1 until total) {
+                    lastShown = step
+                    appScope.launch { toast.show("Preparando el sonido… " + (done * 100 / total) + " %") }
+                }
+            }
+            if (uri == null) {
+                toast.show("No se ha podido preparar (¿sin conexión o playlist vacía?)")
+            } else if (com.example.mussicbrave.playback.NativeAlarmMix.makeDefault(context, uri)) {
+                toast.show("Listo: «AgommMusic · " + source.title + "» es ya el sonido de alarma del móvil")
+                com.example.mussicbrave.playback.NativeAlarm.openClockWithSound(context, uri, source.title)
+            } else {
+                // Falta el permiso: lo pedimos y, al volver, se aplica solo (MainActivity.onResume)
+                com.example.mussicbrave.playback.NativeAlarmMix.setPendingDefault(context, uri, source.title)
+                askWriteSettings = true
+            }
+        }
+    }
+
+    if (showPcRemote) PcRemoteSheet { showPcRemote = false }
+
+    // Novedades (una vez por versión; también desde Ajustes)
+    var showNews by remember { mutableStateOf(WhatsNew.shouldShow(context)) }
+    if (showNews || WhatsNew.reopen) {
+        WhatsNewDialog {
+            showNews = false
+            WhatsNew.reopen = false
+            WhatsNew.markSeen(context)
+        }
+    }
+
+    if (askWriteSettings) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askWriteSettings = false },
+            containerColor = Color(0xFF282828),
+            title = { Text("Que se elija sola", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Para poner tu música como sonido de alarma del móvil, activa «Permitir modificar ajustes del sistema» para AgommMusic en la siguiente pantalla y vuelve atrás.",
+                    color = SpotifyTextSecondary
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    askWriteSettings = false
+                    runCatching {
+                        context.startActivity(
+                            Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+                        )
+                    }
+                }) { Text("Permitir", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    askWriteSettings = false
+                    // Sin permiso: al menos abrimos el Reloj con el sonido para crear la alarma
+                    com.example.mussicbrave.playback.NativeAlarmMix.pendingDefault(context)?.let { (u, t) ->
+                        com.example.mussicbrave.playback.NativeAlarmMix.setPendingDefault(context, null, null)
+                        com.example.mussicbrave.playback.NativeAlarm.openClockWithSound(context, u, t)
+                    }
+                }) { Text("Ahora no", color = Color.White) }
+            }
+        )
+    }
+
+    // Primera vez con la biblioteca vacía (móvil nuevo o reinstalada): ofrecer recuperar la copia
+    val firstRunPrefs = remember { context.getSharedPreferences("first_run", android.content.Context.MODE_PRIVATE) }
+    var offerRestore by remember {
+        mutableStateOf(
+            library.playlists.isEmpty() && library.liked.isEmpty() && library.history.isEmpty() &&
+                !firstRunPrefs.getBoolean("restore_offered", false)
+        )
+    }
+    if (offerRestore) {
+        val close = { offerRestore = false; firstRunPrefs.edit().putBoolean("restore_offered", true).apply() }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = close,
+            containerColor = Color(0xFF282828),
+            title = { Text("¿Vienes de otro móvil?", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Si tienes una copia de AgommMusic (Descargas/AgommMusic/AgommMusic-copia.json), recupera tus playlists, me gusta y gustos en un momento.",
+                    color = SpotifyTextSecondary
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    close()
+                    startRestore()
+                }) { Text("Restaurar copia", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = close) { Text("Empezar de cero", color = Color.White) } }
+        )
+    }
+
+    val homeListState = rememberLazyListState()
+    val libraryGridState = rememberLazyGridState()
+
+    // "Me gusta" pulsado en la notificación: el servicio avisa y refrescamos la biblioteca
+    LaunchedEffect(Unit) {
+        PlaybackEvents.libraryChanged.collect { library.refresh() }
+    }
+
+    // "Me gusta" pulsado en la app: actualizamos el corazón de la notificación
+    LaunchedEffect(library.likedIds) {
+        controller.refreshNotificationLike()
+    }
+
+    // Recomendaciones: primero lo guardado (instantáneo) y luego se recalculan en segundo plano
+    // cuando cambia lo que has escuchado o tus me gusta (el propio estado limita la frecuencia)
+    LaunchedEffect(Unit) { recommendations.loadCached() }
+    LaunchedEffect(library.history.firstOrNull()?.id, library.liked.size) {
+        recommendations.loadCached()
+        // Con algo ya en pantalla no hay prisa: dejamos que la app termine de arrancar antes de pedir más
+        if (!recommendations.home.isEmpty) delay(2500)
+        recommendations.refresh()
+    }
+
+    LaunchedEffect(toast.id) {
+        if (toast.message != null) {
+            delay(2200)
+            toast.dismiss()
+        }
+    }
+
+    // Atrás predictivo (Android 14+): mientras deslizas desde el borde, la pantalla (o el reproductor)
+    // se encoge siguiendo el dedo; al soltar vuelve atrás y, si te arrepientes, se recoloca suave.
+    val backProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var backFromPlayer by remember { mutableStateOf(false) }
+    androidx.activity.compose.PredictiveBackHandler(enabled = isPlayerOpen || backStack.isNotEmpty() || tab != Tab.Home) { events ->
+        backFromPlayer = isPlayerOpen
+        try {
+            events.collect { e -> backProgress.snapTo(e.progress) }
+            when {
+                isPlayerOpen -> isPlayerOpen = false
+                backStack.isNotEmpty() -> backStack.removeAt(backStack.lastIndex)
+                else -> tab = Tab.Home
+            }
+            backProgress.animateTo(0f, tween(250))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            backProgress.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.75f))
+            throw e
+        }
+    }
+
+    val actions = remember {
+        AppActions(
+            play = { songs, index, source -> controller.playFrom(songs, index, source) },
+            openCollection = { backStack.add(it) },
+            showSongOptions = { song, from -> songOptions = song to from },
+            showPlaylistOptions = { playlistOptions = it },
+            toggleLike = { song ->
+                val liked = library.toggleLike(song)
+                toast.show(if (liked) "Añadida a Tus me gusta" else "Eliminada de Tus me gusta")
+            },
+            createPlaylist = { showCreateMenu = true },
+            openSettings = { showSettings = true },
+            download = { songs ->
+                OfflineDownloads.enqueue(songs)
+                toast.show(
+                    if (OfflineDownloads.wifiOnly && !OfflineDownloads.isOnWifi()) "Se descargará cuando tengas Wi-Fi (sin gastar datos)"
+                    else if (songs.size == 1) "Descargando…" else "Descargando ${songsLabel(songs.size)}"
+                )
+            },
+            removeDownload = { songs ->
+                OfflineDownloads.remove(songs)
+                toast.show("Descarga eliminada")
+            },
+            saveSongs = { title, songs -> savingSongs = title to songs },
+            goToSearch = {
+                backStack.clear()
+                tab = Tab.Search
+            },
+            back = { if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex) },
+            openStats = { showStats = true },
+            openAlarms = { alarmSheet = AlarmSheetRequest() },
+            openPcRemote = { showPcRemote = true },
+            openBlend = { showBlend = true }
+        )
+    }
+
+    // El panel del contenido acaba encima del minirreproductor y las pestañas: solo hace falta un poco de aire
+    val bottomPadding = 24.dp
+
+    CompositionLocalProvider(
+        LocalDownloadedIds provides downloadedMap.keys,
+        LocalDownloadedSongs provides downloadedMap.values.toList().asReversed(),
+        com.example.mussicbrave.ui.components.LocalAddToQueue provides { song ->
+            controller.addToQueue(song)
+            toast.show("Añadida a la cola")
+        }
+    ) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+      // Como en el PC: fondo negro con un resplandor suave del color de la portada que suena
+      val glow = com.example.mussicbrave.ui.components.rememberDominantColor(controller.currentSong?.thumbnailUrl, Color(0xFF1E3264))
+      Box(
+          Modifier
+              .fillMaxSize()
+              .background(
+                  Brush.verticalGradient(
+                      0f to androidx.compose.ui.graphics.lerp(Color.Black, glow, 0.42f),
+                      0.3f to androidx.compose.ui.graphics.lerp(Color.Black, glow, 0.12f),
+                      0.7f to Color.Black,
+                      1f to androidx.compose.ui.graphics.lerp(Color.Black, glow, 0.2f)
+                  )
+              )
+      )
+      Column(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = if (backFromPlayer) 0f else backProgress.value
+                val scale = 1f - 0.08f * p
+                scaleX = scale
+                scaleY = scale
+                translationX = p * 24.dp.toPx()
+                shape = RoundedCornerShape((28 * p).dp)
+                clip = p > 0f
+            }
+      ) {
+        // El contenido va en un panel redondeado con borde fino, como en el PC
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(start = 8.dp, end = 8.dp, top = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(com.example.mussicbrave.ui.theme.PanelColor)
+                .border(1.dp, com.example.mussicbrave.ui.theme.PanelBorder, RoundedCornerShape(16.dp))
+        ) {
+        // Contenido con transiciones animadas
+        AnimatedContent(
+            targetState = NavState(tab, backStack.toList()),
+            transitionSpec = {
+                val push = targetState.stack.size > initialState.stack.size
+                val pop = targetState.stack.size < initialState.stack.size
+                when {
+                    targetState.tab != initialState.tab ->
+                        (fadeIn(tween(240)) + scaleIn(tween(260), initialScale = 0.97f)) togetherWith
+                            (fadeOut(tween(140)) + scaleOut(tween(200), targetScale = 1.01f))
+                    push ->
+                        (slideInHorizontally(tween(350)) { it / 3 } + fadeIn(tween(300))) togetherWith
+                            (slideOutHorizontally(tween(350)) { -it / 6 } + fadeOut(tween(200)))
+                    pop ->
+                        (slideInHorizontally(tween(350)) { -it / 6 } + fadeIn(tween(300))) togetherWith
+                            (slideOutHorizontally(tween(350)) { it / 3 } + fadeOut(tween(200)))
+                    else -> fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+                }.using(SizeTransform(clip = false))
+            },
+            contentKey = { it.tab to it.stack.lastOrNull()?.key },
+            label = "nav"
+        ) { state ->
+            val top = state.stack.lastOrNull()
+            if (top is MusicCollection.Artist) {
+                ArtistScreen(top, controller, library, actions, followed, bottomPadding)
+            } else if (top != null) {
+                CollectionScreen(top, controller, library, actions, bottomPadding)
+            } else {
+                when (state.tab) {
+                    Tab.Home -> HomeScreen(controller, library, actions, recommendations, followed, homeListState, bottomPadding)
+                    Tab.Search -> SearchScreen(controller, library, actions, searchState, bottomPadding)
+                    Tab.Library -> LibraryScreen(controller, library, actions, followed, libraryGridState, bottomPadding)
+                }
+            }
+        }
+
+
+        // Avisos: encima del borde inferior del panel
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)) {
+            // Playlist compartida copiada en el portapapeles: ofrecemos abrirla
+            AnimatedVisibility(
+                visible = clipboardPlaylist != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                val parsed = clipboardPlaylist
+                Row(
+                    Modifier
+                        .padding(bottom = 10.dp)
+                        .fillMaxWidth()
+                        .shadow(10.dp, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF2E77D0))
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Playlist copiada", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            parsed?.name.orEmpty(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    androidx.compose.material3.TextButton(onClick = {
+                        parsed?.let { openSharedPlaylist(it) }
+                        clipboardPlaylist = null
+                    }) { Text("Abrir", color = Color.White, fontWeight = FontWeight.Black) }
+                    IconButton(onClick = { clipboardPlaylist = null }) {
+                        Icon(Icons.Default.Close, "Cerrar", tint = Color.White)
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = toast.message != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text(
+                    toast.message.orEmpty(),
+                    color = Color.Black,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .padding(bottom = 10.dp)
+                        .shadow(8.dp, RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+        }
+        }
+
+        // Debajo del panel: el minirreproductor (su propio panel) y las pestañas
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+        ) {
+                AnimatedVisibility(
+                    visible = controller.currentSong != null,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut()
+                ) {
+                    MiniPlayer(
+                        controller = controller,
+                        library = library,
+                        onOpen = { isPlayerOpen = true },
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                BottomNavBar(
+                    selected = tab,
+                    onSelect = { selected ->
+                        if (selected == tab) backStack.clear()
+                        else {
+                            backStack.clear()
+                            tab = selected
+                        }
+                    }
+                )
+        }
+      }
+        // Reproductor a pantalla completa
+        AnimatedVisibility(
+            visible = isPlayerOpen && controller.currentSong != null,
+            enter = NowPlayingEnter,
+            exit = NowPlayingExit
+        ) {
+            Box(Modifier.graphicsLayer {
+                val p = if (backFromPlayer) backProgress.value else 0f
+                val scale = 1f - 0.1f * p
+                scaleX = scale
+                scaleY = scale
+                translationY = p * 60.dp.toPx()
+                shape = RoundedCornerShape((32 * p).dp)
+                clip = p > 0f
+            }) {
+            NowPlayingScreen(
+                controller = controller,
+                library = library,
+                onClose = { isPlayerOpen = false },
+                onOpenQueue = { showQueue = true },
+                onOpenSleepTimer = { showSleepTimer = true },
+                onGoToArtist = { song ->
+                    isPlayerOpen = false
+                    actions.openCollection(MusicCollection.Artist(primaryArtist(song.artist)))
+                },
+                onMore = { song -> songOptions = song to null },
+                onShare = { song -> shareSong(song) }
+            )
+            }
+        }
+    }
+    }
+
+    // ---------- Menús y diálogos ----------
+
+    songOptions?.let { (song, from) ->
+        SongOptionsSheet(
+            song = song,
+            from = from,
+            isLiked = library.isLiked(song.id),
+            onDismiss = { songOptions = null },
+            onToggleLike = { actions.toggleLike(song) },
+            onPlayOnPc = if (com.example.mussicbrave.PcLink.linkedName == null) null else ({
+                appScope.launch {
+                    toast.show(if (com.example.mussicbrave.PcLink.playOnPc(context, listOf(song), 0, song.title)) "Sonando en el PC" else "No llego al PC: ¿está AgommMusic abierta en el PC?")
+                }
+            }),
+            onUseAsAlarm = {
+                // Alarma NATIVA del móvil: guardamos la canción como sonido y abrimos el Reloj con ella
+                toast.show("Preparando «${song.title}» para tu alarma…")
+                appScope.launch {
+                    val uri = com.example.mussicbrave.playback.NativeAlarmMix.buildSingle(context, song)
+                    if (uri == null) {
+                        toast.show("No se ha podido preparar la canción (¿sin conexión?)")
+                    } else if (!com.example.mussicbrave.playback.NativeAlarm.openClockWithSound(context, uri, song.title)) {
+                        toast.show("Guardada en los sonidos de alarma: elígela en el Reloj")
+                    }
+                }
+            },
+            onAddToPlaylist = { addToPlaylistSong = song },
+            onPlayNext = {
+                controller.playNext(song)
+                toast.show("Se reproducirá a continuación")
+            },
+            onGoToArtist = {
+                isPlayerOpen = false
+                actions.openCollection(MusicCollection.Artist(primaryArtist(song.artist)))
+            },
+            onStartRadio = {
+                isPlayerOpen = false
+                actions.openCollection(MusicCollection.Radio(song))
+            },
+            onShare = { shareSong(song) },
+            isDownloaded = song.id in downloadedMap,
+            onToggleDownload = {
+                if (song.id in downloadedMap) actions.removeDownload(listOf(song)) else actions.download(listOf(song))
+            },
+            onRemoveFromPlaylist = (from as? MusicCollection.UserPlaylist)?.let { pl ->
+                {
+                    library.removeFromPlaylist(pl.id, song.id)
+                    toast.show("Eliminada de ${pl.name}")
+                }
+            },
+            onAddToQueue = {
+                controller.addToQueue(song)
+                toast.show("Añadida a la cola")
+            },
+            onNotInterested = {
+                appScope.launch {
+                    withContext(Dispatchers.IO) { library.hideSong(song) }
+                    toast.show("Vale, no te recomendaremos esta canción")
+                    recommendations.refresh(force = true)
+                }
+            },
+            onHideArtist = {
+                appScope.launch {
+                    withContext(Dispatchers.IO) { library.hideArtist(song.artist) }
+                    toast.show("Vale, no te recomendaremos a ${primaryArtist(song.artist)}")
+                    recommendations.refresh(force = true)
+                }
+            }
+        )
+    }
+
+    addToPlaylistSong?.let { song ->
+        AddToPlaylistSheet(
+            song = song,
+            playlists = library.playlists,
+            covers = library.covers,
+            onDismiss = { addToPlaylistSong = null },
+            onSelect = { playlist ->
+                library.addToPlaylist(playlist.id, song)
+                toast.show("Añadida a ${playlist.name}")
+            },
+            onNewPlaylist = {
+                pendingSongForNewPlaylist = song
+                showCreatePlaylist = true
+            }
+        )
+    }
+
+    playlistOptions?.let { playlist ->
+        PlaylistOptionsSheet(
+            playlist = playlist,
+            covers = library.covers[playlist.id].orEmpty(),
+            onDismiss = { playlistOptions = null },
+            onPlay = {
+                val songs = library.songsOf(playlist.id)
+                if (songs.isNotEmpty()) controller.playFrom(songs, 0, playlist.name)
+            },
+            onShuffle = { controller.playShuffled(library.songsOf(playlist.id), playlist.name) },
+            onPlayOnPc = if (com.example.mussicbrave.PcLink.linkedName == null) null else ({
+                appScope.launch {
+                    val songs = library.songsOf(playlist.id)
+                    toast.show(if (com.example.mussicbrave.PcLink.playOnPc(context, songs, 0, playlist.name)) "«" + playlist.name + "» suena en el PC" else "No llego al PC: ¿está AgommMusic abierta en el PC?")
+                    if (songs.isNotEmpty()) showPcRemote = true
+                }
+            }),
+            onUseAsAlarm = {
+                alarmSheet = AlarmSheetRequest(com.example.mussicbrave.playback.MusicAlarm.Alarm(kind = "playlist", playlistId = playlist.id, title = playlist.name))
+            },
+            onUseInClock = { useInClock(com.example.mussicbrave.playback.NativeAlarmMix.Source("playlist:" + playlist.id, playlist.name)) },
+            onRename = { renamingPlaylist = playlist },
+            onAddToOther = {
+                val songs = library.songsOf(playlist.id)
+                if (songs.isEmpty()) toast.show("La playlist está vacía") else savingSongs = playlist.name to songs
+            },
+            onAddFromOther = { addingInto = playlist },
+            onShare = {
+                val songs = library.songsOf(playlist.id)
+                if (songs.isEmpty()) toast.show("La playlist está vacía")
+                else { sharingPlaylistId = playlist.id; sharingPlaylist = playlist.name to songs }
+            },
+            onDelete = {
+                backStack.removeAll { it is MusicCollection.UserPlaylist && it.id == playlist.id }
+                library.deletePlaylist(playlist.id)
+                toast.show("Playlist eliminada")
+            }
+        )
+    }
+
+    if (showSleepTimer) {
+        SleepTimerSheet(state = sleepState, onDismiss = { showSleepTimer = false })
+    }
+
+    addingInto?.let { target ->
+        PickPlaylistSheet(
+            title = "¿Qué playlist quieres añadir a «${target.name}»?",
+            playlists = library.playlists.filter { it.id != target.id },
+            covers = library.covers,
+            onDismiss = { addingInto = null },
+            onPick = { src ->
+                val added = library.addSongsToPlaylist(target.id, library.songsOf(src.id))
+                toast.show(if (added == 0) "Ya estaban todas en ${target.name}" else "Añadidas ${songsLabel(added)} de ${src.name} a ${target.name}")
+            }
+        )
+    }
+
+    savingSongs?.let { (title, songs) ->
+        SaveSongsSheet(
+            title = title,
+            songs = songs,
+            playlists = library.playlists,
+            covers = library.covers,
+            onDismiss = { savingSongs = null },
+            onCreateNew = { creatingFromSongs = title to songs },
+            onAddTo = { playlist ->
+                val added = library.addSongsToPlaylist(playlist.id, songs)
+                toast.show(
+                    if (added == 0) "Ya estaban todas en ${playlist.name}"
+                    else "Añadidas ${songsLabel(added)} a ${playlist.name}"
+                )
+            }
+        )
+    }
+
+    creatingFromSongs?.let { (title, songs) ->
+        CreatePlaylistDialog(
+            onDismiss = { creatingFromSongs = null },
+            onCreate = { name ->
+                val id = library.importPlaylist(name, songs)
+                creatingFromSongs = null
+                toast.show("Playlist \"$name\" creada con ${songsLabel(songs.distinctBy { it.id }.size)}")
+                isPlayerOpen = false
+                backStack.add(MusicCollection.UserPlaylist(id, name))
+            },
+            title = "Nueva playlist",
+            initialName = title.take(60),
+            confirmLabel = "Crear"
+        )
+    }
+
+    renamingPlaylist?.let { playlist ->
+        CreatePlaylistDialog(
+            onDismiss = { renamingPlaylist = null },
+            onCreate = { name ->
+                library.renamePlaylist(playlist.id, name)
+                // Actualizamos la pantalla abierta de esa playlist con el nombre nuevo
+                val index = backStack.indexOfFirst { it is MusicCollection.UserPlaylist && it.id == playlist.id }
+                if (index >= 0) backStack[index] = MusicCollection.UserPlaylist(playlist.id, name)
+                renamingPlaylist = null
+                toast.show("Playlist renombrada")
+            },
+            title = "Cambiar nombre",
+            initialName = playlist.name,
+            confirmLabel = "Guardar"
+        )
+    }
+
+    sharingPlaylist?.let { (name, songs) ->
+        SharePlaylistSheet(
+            name = name,
+            songs = songs,
+            playlistId = sharingPlaylistId,
+            // Lo que copias tú no debe saltar luego como "Playlist copiada"
+            onCopied = { lastClipboardPlaylist = it },
+            onDismiss = { sharingPlaylist = null }
+        )
+    }
+
+    alarmSheet?.let { request ->
+        AlarmSheet(library = library, request = request, onDismiss = { alarmSheet = null; library.refresh() }, onUseInClock = useInClock)
+    }
+
+    if (showBlend) {
+        BlendSheet(
+            initialCode = blendCode,
+            onPlay = { songs, index, source -> controller.playFrom(songs, index, source) },
+            onSave = { title, songs -> savingSongs = title to songs },
+            onDismiss = { showBlend = false; blendCode = null }
+        )
+    }
+
+    if (showStats) {
+        StatsSheet(
+            db = library.db,
+            onPlay = { songs, index, source -> controller.playFrom(songs, index, source) },
+            onDismiss = { showStats = false }
+        )
+    }
+
+    if (showSettings) {
+        val cacheBytes by produceState(0L) {
+            value = withContext(Dispatchers.IO) { AudioCache.usedBytes(context) }
+        }
+        val downloadBytes by produceState(0L) {
+            value = withContext(Dispatchers.IO) { AudioCache.downloadedBytes(context) }
+        }
+        SettingsSheet(
+            controller = controller,
+            cacheBytes = cacheBytes,
+            downloadBytes = downloadBytes,
+            onClearDownloads = {
+                OfflineDownloads.remove(downloadedMap.values.toList())
+                toast.show("Descargas borradas")
+            },
+            onClearCache = {
+                appScope.launch {
+                    withContext(Dispatchers.IO) { AudioCache.clear(context) }
+                    toast.show("Caché borrada")
+                }
+            },
+            onClearHistory = {
+                library.clearHistory()
+                toast.show("Historial borrado")
+            },
+            onOpenEqualizer = { showEqualizer = true },
+            onOpenStats = { showStats = true },
+            onOpenAlarm = { alarmSheet = AlarmSheetRequest() },
+            onExportBackup = {
+                appScope.launch {
+                    withContext(Dispatchers.IO) { com.example.mussicbrave.Backup.autoBackupIfDue(context, force = true) }
+                    toast.show("Copia guardada en Descargas/AgommMusic")
+                }
+            },
+            onRestoreBackup = { startRestore() },
+            onLinkPc = startPcLink,
+            onPcRemote = { showPcRemote = true },
+            onSyncPc = {
+                appScope.launch {
+                    toast.show(if (com.example.mussicbrave.PcLink.sync(context, library)) "Sincronizado con el PC" else "No llego al PC: ¿está AgommMusic abierta en el PC?")
+                }
+            },
+            onDismiss = { showSettings = false }
+        )
+    }
+
+    if (com.example.mussicbrave.CloudAccount.showSheet) {
+        CloudSheet(
+            onDismiss = { com.example.mussicbrave.CloudAccount.showSheet = false },
+            onRestored = { s ->
+                toast.show("Biblioteca restaurada de la nube: ${s.playlists} playlists y ${s.liked} me gusta")
+                PlaybackEvents.notifyCarLibraryChanged()
+                appScope.launch {
+                    // Recargamos la pantalla para que todo salga de la copia
+                    kotlinx.coroutines.delay(600)
+                    com.example.mussicbrave.CloudAccount.showSheet = false
+                    (context as? android.app.Activity)?.recreate()
+                }
+            }
+        )
+    }
+
+    if (showEqualizer) {
+        EqualizerSheet(
+            onDismiss = { showEqualizer = false },
+            onOpenSystemEqualizer = {
+                controller.requestAudioSession { sessionId ->
+                    val intent = Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                        .putExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+                        .putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                        .putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
+                    runCatching { (context as? android.app.Activity)?.startActivityForResult(intent, 0) ?: context.startActivity(intent) }
+                        .onFailure { toast.show("Tu móvil no tiene ecualizador del sistema") }
+                }
+            },
+        )
+    }
+
+    if (showCreateMenu) {
+        CreateMenuSheet(
+            onDismiss = { showCreateMenu = false },
+            onCreatePlaylist = { showCreatePlaylist = true },
+            onImport = { importState.open() }
+        )
+    }
+
+    if (importState.visible) {
+        ImportPlaylistDialog(
+            state = importState,
+            onDismiss = { importState.visible = false },
+            onImport = runImport
+        )
+    }
+
+    if (showQueue) {
+        QueueSheet(controller = controller, onDismiss = { showQueue = false })
+    }
+
+    if (showCreatePlaylist) {
+        CreatePlaylistDialog(
+            onDismiss = {
+                showCreatePlaylist = false
+                pendingSongForNewPlaylist = null
+            },
+            onCreate = { name ->
+                val id = library.createPlaylist(name)
+                pendingSongForNewPlaylist?.let { library.addToPlaylist(id, it) }
+                showCreatePlaylist = false
+                pendingSongForNewPlaylist = null
+                toast.show("Playlist \"$name\" creada")
+                backStack.add(MusicCollection.UserPlaylist(id, name))
+            }
+        )
+    }
+}
+
+@Composable
+private fun BottomNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(BottomBarHeight),
+        horizontalArrangement = Arrangement.SpaceAround
+    ) {
+        Tab.entries.forEach { tab ->
+            val isSelected = tab == selected
+            val color by animateColorAsState(if (isSelected) Color.White else SpotifyTextSecondary, label = "navColor")
+            // El icono de la pestaña elegida da un pequeño salto
+            val iconScale = remember { androidx.compose.animation.core.Animatable(1f) }
+            LaunchedEffect(isSelected) {
+                if (isSelected) {
+                    iconScale.animateTo(0.8f, tween(90))
+                    iconScale.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 600f))
+                }
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .bounceClick(0.85f) { onSelect(tab) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    if (isSelected) tab.selectedIcon else tab.icon,
+                    contentDescription = tab.label,
+                    tint = color,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale.value
+                            scaleY = iconScale.value
+                        }
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(tab.label, color = color, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
+                // Punto del color de la app bajo la pestaña elegida, como los iconos activos del PC
+                val dot by animateFloatAsState(if (isSelected) 1f else 0f, tween(220), label = "navDot")
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier
+                        .size(4.dp)
+                        .graphicsLayer { scaleX = dot; scaleY = dot; alpha = dot }
+                        .clip(RoundedCornerShape(50))
+                        .background(SpotifyGreen)
+                )
+            }
+        }
+    }
+}

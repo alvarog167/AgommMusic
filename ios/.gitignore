@@ -1,0 +1,7 @@
+*.xcodeproj
+Generated/
+build*/
+out/
+Payload/
+.DS_Store
+graphify-out/

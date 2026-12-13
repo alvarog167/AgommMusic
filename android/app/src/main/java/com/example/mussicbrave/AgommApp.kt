@@ -1,0 +1,45 @@
+package com.example.mussicbrave
+
+import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
+
+/**
+ * Cargador de portadas de toda la app (Coil):
+ *  - aparecen con un fundido suave en vez de "de golpe" (como en Spotify),
+ *  - caché en memoria y en disco grande: al volver a una pantalla, las portadas salen al instante
+ *    sin gastar datos (las miniaturas de YouTube no cambian, así que no preguntamos si han cambiado).
+ */
+class AgommApp : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        runCatching { com.example.mussicbrave.ui.theme.Accent.init(this) }
+        runCatching { Updater.init(this) }
+        runCatching { CloudAccount.init(this) }
+        runCatching { AccountSync.init(this) }
+        // Tras actualizar la app Android borra sus tareas: volvemos a programar la sincronización con el PC
+        if (PcLink.current(this) != null) runCatching { PcSyncJob.schedule(this) }
+        // Reanuda las descargas que quedaron a medias y reprograma su tarea de fondo
+        runCatching {
+            com.example.mussicbrave.playback.OfflineDownloads.init(this)
+            com.example.mussicbrave.playback.DownloadJob.schedule(this)
+        }
+        runCatching { com.example.mussicbrave.playback.NewReleasesJob.schedule(this) }
+    }
+
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .crossfade(220)
+        .respectCacheHeaders(false)
+        .memoryCache {
+            MemoryCache.Builder(this).maxSizePercent(0.22).build()
+        }
+        .diskCache {
+            DiskCache.Builder()
+                .directory(cacheDir.resolve("image_cache"))
+                .maxSizeBytes(150L * 1024 * 1024)
+                .build()
+        }
+        .build()
+}

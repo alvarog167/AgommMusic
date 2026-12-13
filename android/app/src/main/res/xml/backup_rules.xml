@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="downloads" />
+    <exclude domain="file" path="home_recs.json" />
+    <!-- La clave del PC no sale del móvil -->
+    <exclude domain="sharedpref" path="pc_link.xml" />
+</full-backup-content>

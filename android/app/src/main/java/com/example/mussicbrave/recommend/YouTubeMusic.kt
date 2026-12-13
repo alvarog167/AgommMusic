@@ -1,0 +1,395 @@
+package com.example.mussicbrave.recommend
+
+import android.content.Context
+import com.example.mussicbrave.Song
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+
+/** Canción de YouTube Music con los IDs de sus artistas (para agrupar por artista sin depender del nombre). */
+data class MusicTrack(val song: Song, val artistIds: List<String>, val durationSec: Int = 0)
+
+data class RelatedArtist(val channelId: String, val name: String, val thumbnailUrl: String?, val subtitle: String)
+
+/** Disco o sencillo de un artista. [year] = null si no se conoce. */
+data class Release(val browseId: String, val title: String, val year: Int?, val isSingle: Boolean, val thumbnailUrl: String?)
+
+data class ArtistReleases(
+    val channelId: String,
+    val name: String,
+    val singles: List<Release>,
+    val albums: List<Release>,
+    val similar: List<RelatedArtist>
+)
+
+/**
+ * Cliente de la API interna de YouTube Music (la misma que usa music.youtube.com).
+ * A diferencia de YouTube normal, solo devuelve música: canciones con su artista real,
+ * radios automáticas, artistas parecidos y discografías.
+ *
+ * Optimización: cada respuesta ya procesada se guarda en memoria y en disco con caducidad,
+ * y nunca hay más de [MAX_PARALLEL] peticiones a la vez.
+ */
+object YouTubeMusic {
+
+    private const val CLIENT_VERSION = "1.20241023.01.00"
+    private const val MAX_PARALLEL = 6
+    private const val HOUR = 60 * 60 * 1000L
+
+    private val limiter = Semaphore(MAX_PARALLEL)
+    private val memory = ConcurrentHashMap<String, Pair<Long, String>>()
+    @Volatile private var cacheDir: File? = null
+
+    fun init(context: Context) {
+        if (cacheDir != null) return
+        val dir = File(context.applicationContext.cacheDir, "ytmusic").apply { mkdirs() }
+        cacheDir = dir
+        // Que la caché no crezca sin fin: fuera lo de hace más de una semana
+        Thread {
+            val cutoff = System.currentTimeMillis() - 7 * 24 * HOUR
+            dir.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+        }.start()
+    }
+
+    // ------------------------------------------------------------------ API pública
+
+    /** Radio automática de una canción: ~50 canciones parecidas (la primera es la propia semilla). */
+    suspend fun radio(videoId: String): List<MusicTrack> =
+        cached("radio_$videoId", 3 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
+            val data = post("next", JSONObject()
+                .put("videoId", videoId)
+                .put("playlistId", "RDAMVM$videoId")
+                .put("isAudioOnly", true)) ?: return@cached null
+            findAll(data, "playlistPanelVideoRenderer").mapNotNull(::parsePanelVideo).distinctBy { it.song.id }
+                .takeIf { it.isNotEmpty() }
+        }.orEmpty()
+
+    /** "También te puede interesar" y "Artistas similares" de una canción. */
+    suspend fun related(videoId: String): Pair<List<MusicTrack>, List<RelatedArtist>> {
+        val tracks = cached("alsolike_$videoId", 3 * 24 * HOUR, ::encodeTracks, ::decodeTracks) { loadRelated(videoId)?.first }
+        val artists = cached("simartists_$videoId", 7 * 24 * HOUR, ::encodeArtists, ::decodeArtists) { loadRelated(videoId)?.second }
+        return tracks.orEmpty() to artists.orEmpty()
+    }
+
+    /** Sencillos y discos de un artista (los más nuevos primero) y artistas parecidos. */
+    suspend fun artistReleases(channelId: String, maxAgeMs: Long = 2 * 24 * HOUR): ArtistReleases? =
+        cached("artist_$channelId", maxAgeMs, ::encodeArtist, ::decodeArtist) {
+            val data = post("browse", JSONObject().put("browseId", channelId)) ?: return@cached null
+            val name = (findAll(data, "musicImmersiveHeaderRenderer").firstOrNull()
+                ?: findAll(data, "musicVisualHeaderRenderer").firstOrNull())
+                ?.optJSONObject("title")?.let(::text).orEmpty()
+            var singles = emptyList<Release>()
+            var albums = emptyList<Release>()
+            var similar = emptyList<RelatedArtist>()
+            findAll(data, "musicCarouselShelfRenderer").forEach { shelf ->
+                val title = shelf.optJSONObject("header")?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
+                    ?.optJSONObject("title")?.let(::text).orEmpty().lowercase()
+                val items = shelf.optJSONArray("contents").objects().mapNotNull { it.optJSONObject("musicTwoRowItemRenderer") }
+                when {
+                    title.startsWith("singles") || title.startsWith("sencillos") ->
+                        singles = items.mapNotNull { parseRelease(it, isSingle = true) }
+                    title.startsWith("álbumes") || title.startsWith("albums") ->
+                        albums = items.mapNotNull { parseRelease(it, isSingle = false) }
+                    title.contains("también te guste") || title.contains("fans") ->
+                        similar = items.mapNotNull(::parseArtistItem)
+                }
+            }
+            ArtistReleases(channelId, name, singles, albums, similar)
+        }
+
+    /** Canciones de un disco o sencillo, con su portada cuadrada. */
+    suspend fun albumTracks(browseId: String): List<MusicTrack> =
+        cached("album_$browseId", 7 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
+            val data = post("browse", JSONObject().put("browseId", browseId)) ?: return@cached null
+            val header = findAll(data, "musicResponsiveHeaderRenderer").firstOrNull()
+            val cover = header?.let { lastThumbnail(it) }
+            val albumArtist = header?.optJSONObject("straplineTextOne")?.let(::text).orEmpty()
+            findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+                val videoId = row.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val columns = row.optJSONArray("flexColumns").objects()
+                    .mapNotNull { it.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text") }
+                val title = columns.getOrNull(0)?.let(::text).orEmpty()
+                val artistRuns = columns.getOrNull(1)?.optJSONArray("runs").objects()
+                val artists = artistRuns.filter { it.browseIdOrNull()?.startsWith("UC") == true }
+                val artistName = artists.joinToString(", ") { it.optString("text") }.ifBlank { albumArtist }
+                MusicTrack(
+                    song = Song(videoId, title, artistName.ifBlank { "Desconocido" }, cover ?: thumbFor(videoId)),
+                    artistIds = artists.mapNotNull { it.browseIdOrNull() }
+                )
+            }.takeIf { it.isNotEmpty() }
+        }.orEmpty()
+
+    /**
+     * Búsqueda solo de canciones (filtro "Canciones" de YouTube Music): respuestas pequeñas y con
+     * el audio oficial, artista real, duración y portada cuadrada. Mucho más rápida que buscar en YouTube.
+     */
+    suspend fun searchSongs(query: String): List<MusicTrack> =
+        cached("search_" + query.lowercase().hashCode(), 7 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
+            val data = post("search", JSONObject()
+                .put("query", query)
+                .put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF")) ?: return@cached null
+            findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+                val track = parseListTrack(row) ?: return@mapNotNull null
+                val runs = row.optJSONArray("flexColumns").objects()
+                    .mapNotNull { it.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text") }
+                    .getOrNull(1)?.optJSONArray("runs").objects()
+                val duration = runs.map { it.optString("text").trim() }.lastOrNull { it.matches(Regex("""\d+:\d{2}(:\d{2})?""")) }
+                track.copy(
+                    song = track.song.copy(thumbnailUrl = lastThumbnail(row) ?: track.song.thumbnailUrl),
+                    durationSec = duration?.let(::parseDuration) ?: 0
+                )
+            }.distinctBy { it.song.id }.take(6).takeIf { it.isNotEmpty() }
+        }.orEmpty()
+
+    // ------------------------------------------------------------------ Caché en memoria + disco
+
+    private suspend fun <T> cached(
+        key: String,
+        maxAgeMs: Long,
+        encode: (T) -> String,
+        decode: (String) -> T?,
+        load: suspend () -> T?
+    ): T? = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        memory[key]?.let { (time, raw) -> if (now - time < maxAgeMs) decode(raw)?.let { return@withContext it } }
+        val file = cacheDir?.let { File(it, "$key.json") }
+        if (file != null && file.exists() && now - file.lastModified() < maxAgeMs) {
+            runCatching { file.readText() }.getOrNull()?.let { raw ->
+                decode(raw)?.let {
+                    memory[key] = file.lastModified() to raw
+                    return@withContext it
+                }
+            }
+        }
+        val fresh = runCatching { load() }.getOrNull()
+        if (fresh != null) {
+            val raw = encode(fresh)
+            memory[key] = now to raw
+            file?.let { runCatching { it.writeText(raw) } }
+            return@withContext fresh
+        }
+        // Sin conexión: mejor algo antiguo que nada
+        file?.takeIf { it.exists() }?.let { runCatching { decode(it.readText()) }.getOrNull() }
+    }
+
+    private val relatedPages = ConcurrentHashMap<String, Pair<List<MusicTrack>, List<RelatedArtist>>>()
+
+    private suspend fun loadRelated(videoId: String): Pair<List<MusicTrack>, List<RelatedArtist>>? {
+        relatedPages[videoId]?.let { return it }
+        val next = post("next", JSONObject().put("videoId", videoId).put("isAudioOnly", true)) ?: return null
+        val browseId = findAll(next, "tabRenderer")
+            .mapNotNull { it.optJSONObject("endpoint")?.optJSONObject("browseEndpoint")?.optString("browseId") }
+            .firstOrNull { it.startsWith("MPTR") } ?: return null
+        val data = post("browse", JSONObject().put("browseId", browseId)) ?: return null
+        var tracks = emptyList<MusicTrack>()
+        var artists = emptyList<RelatedArtist>()
+        findAll(data, "musicCarouselShelfRenderer").forEach { shelf ->
+            val title = shelf.optJSONObject("header")?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
+                ?.optJSONObject("title")?.let(::text).orEmpty().lowercase()
+            val contents = shelf.optJSONArray("contents").objects()
+            when {
+                title.contains("interesar") || title.contains("might also like") ->
+                    tracks = contents.mapNotNull { it.optJSONObject("musicResponsiveListItemRenderer")?.let(::parseListTrack) }
+                title.contains("similares") || title.contains("similar") ->
+                    artists = contents.mapNotNull { it.optJSONObject("musicTwoRowItemRenderer")?.let(::parseArtistItem) }
+            }
+        }
+        return (tracks to artists).also { relatedPages[videoId] = it }
+    }
+
+    // ------------------------------------------------------------------ Red
+
+    private suspend fun post(endpoint: String, body: JSONObject): JSONObject? = limiter.withPermit {
+        withContext(Dispatchers.IO) {
+            try {
+                val connection = URL("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
+                    .openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Origin", "https://music.youtube.com")
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                body.put("context", JSONObject().put("client", JSONObject()
+                    .put("clientName", "WEB_REMIX")
+                    .put("clientVersion", CLIENT_VERSION)
+                    .put("hl", "es")
+                    .put("gl", "ES")))
+                val started = System.currentTimeMillis()
+                connection.outputStream.use { it.write(body.toString().toByteArray()) }
+                if (connection.responseCode !in 200..299) return@withContext null
+                val text = connection.inputStream.bufferedReader().use { it.readText() }
+                val parsed = JSONObject(text)
+                android.util.Log.d("YTMusic", "$endpoint ${text.length / 1024} KB en ${System.currentTimeMillis() - started} ms")
+                parsed
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Parsers
+
+    private fun parsePanelVideo(v: JSONObject): MusicTrack? {
+        val id = v.optString("videoId").takeIf { it.isNotBlank() } ?: return null
+        val title = v.optJSONObject("title")?.let(::text).orEmpty()
+        val runs = v.optJSONObject("longBylineText")?.optJSONArray("runs").objects()
+        // El texto es "Artista y Artista • 9163 M de visualizaciones • …": nos quedamos con lo de antes del primer "•"
+        val beforeDot = runs.takeWhile { !it.optString("text").contains("•") }
+        val artists = beforeDot.filter { it.browseIdOrNull()?.startsWith("UC") == true }
+        val name = if (artists.isNotEmpty()) artists.joinToString(", ") { it.optString("text") }
+        else beforeDot.joinToString("") { it.optString("text") }.trim()
+        return MusicTrack(
+            song = Song(id, title.ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(id)),
+            artistIds = artists.mapNotNull { it.browseIdOrNull() },
+            durationSec = parseDuration(v.optJSONObject("lengthText")?.let(::text).orEmpty())
+        )
+    }
+
+    private fun parseListTrack(row: JSONObject): MusicTrack? {
+        val videoId = row.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotBlank() } ?: return null
+        val columns = row.optJSONArray("flexColumns").objects()
+            .mapNotNull { it.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text") }
+        val title = columns.getOrNull(0)?.let(::text).orEmpty()
+        val runs = columns.getOrNull(1)?.optJSONArray("runs").objects()
+        val artists = runs.filter { it.browseIdOrNull()?.startsWith("UC") == true }
+        val name = artists.joinToString(", ") { it.optString("text") }
+            .ifBlank { runs.firstOrNull()?.optString("text").orEmpty() }
+        return MusicTrack(
+            Song(videoId, title.ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(videoId)),
+            artists.mapNotNull { it.browseIdOrNull() }
+        )
+    }
+
+    private fun parseRelease(item: JSONObject, isSingle: Boolean): Release? {
+        val browseId = item.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId")
+            ?.takeIf { it.startsWith("MPRE") } ?: return null
+        val subtitle = item.optJSONObject("subtitle")?.let(::text).orEmpty()
+        val year = Regex("""\b(19|20)\d{2}\b""").findAll(subtitle).lastOrNull()?.value?.toIntOrNull()
+        return Release(
+            browseId = browseId,
+            title = item.optJSONObject("title")?.let(::text).orEmpty(),
+            year = year,
+            isSingle = isSingle || subtitle.contains("Single", ignoreCase = true) || subtitle.contains("EP"),
+            thumbnailUrl = lastThumbnail(item)
+        )
+    }
+
+    private fun parseArtistItem(item: JSONObject): RelatedArtist? {
+        val id = item.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId")
+            ?.takeIf { it.startsWith("UC") } ?: return null
+        return RelatedArtist(
+            channelId = id,
+            name = item.optJSONObject("title")?.let(::text).orEmpty(),
+            thumbnailUrl = lastThumbnail(item),
+            subtitle = item.optJSONObject("subtitle")?.let(::text).orEmpty()
+        )
+    }
+
+    private fun thumbFor(videoId: String) = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
+    private fun parseDuration(text: String): Int =
+        text.split(":").mapNotNull { it.trim().toIntOrNull() }.fold(0) { acc, part -> acc * 60 + part }
+
+    /** La miniatura más grande del primer bloque "thumbnails" que haya dentro del nodo. */
+    private fun lastThumbnail(node: JSONObject): String? =
+        findArrays(node, "thumbnails").firstOrNull()?.let { array ->
+                (array.length() - 1 downTo 0).asSequence().mapNotNull { array.optJSONObject(it)?.optString("url") }
+                    .firstOrNull { it.isNotBlank() }
+            }?.let { if (it.startsWith("//")) "https:$it" else it }
+            ?.replace(Regex("=w\\d+-h\\d+"), "=w544-h544")
+
+    private fun text(obj: JSONObject): String =
+        obj.optString("simpleText").ifBlank { obj.optJSONArray("runs").objects().joinToString("") { it.optString("text") } }
+
+    private fun JSONObject.browseIdOrNull(): String? =
+        optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId")?.takeIf { it.isNotBlank() }
+
+    private fun JSONArray?.objects(): List<JSONObject> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+    private fun findAll(node: Any?, key: String, out: MutableList<JSONObject> = mutableListOf()): MutableList<JSONObject> {
+        when (node) {
+            is JSONObject -> node.keys().forEach { k ->
+                val value = node.opt(k)
+                if (k == key && value is JSONObject) out += value
+                findAll(value, key, out)
+            }
+            is JSONArray -> for (i in 0 until node.length()) findAll(node.opt(i), key, out)
+        }
+        return out
+    }
+
+    private fun findArrays(node: Any?, key: String, out: MutableList<JSONArray> = mutableListOf()): MutableList<JSONArray> {
+        when (node) {
+            is JSONObject -> node.keys().forEach { k ->
+                val value = node.opt(k)
+                if (k == key && value is JSONArray) out += value
+                findArrays(value, key, out)
+            }
+            is JSONArray -> for (i in 0 until node.length()) findArrays(node.opt(i), key, out)
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------------ Serialización para la caché
+
+    private fun encodeTracks(tracks: List<MusicTrack>): String = JSONArray().apply {
+        tracks.forEach { t ->
+            put(JSONObject()
+                .put("id", t.song.id).put("t", t.song.title).put("a", t.song.artist).put("th", t.song.thumbnailUrl)
+                .put("ids", JSONArray(t.artistIds)).put("d", t.durationSec))
+        }
+    }.toString()
+
+    private fun decodeTracks(raw: String): List<MusicTrack>? = runCatching {
+        JSONArray(raw).objects().map { o ->
+            MusicTrack(
+                Song(o.getString("id"), o.getString("t"), o.getString("a"), o.getString("th")),
+                o.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+                o.optInt("d")
+            )
+        }
+    }.getOrNull()
+
+    private fun encodeArtists(artists: List<RelatedArtist>): String = JSONArray().apply {
+        artists.forEach { put(JSONObject().put("id", it.channelId).put("n", it.name).put("th", it.thumbnailUrl ?: "").put("s", it.subtitle)) }
+    }.toString()
+
+    private fun decodeArtists(raw: String): List<RelatedArtist>? = runCatching {
+        JSONArray(raw).objects().map { RelatedArtist(it.getString("id"), it.getString("n"), it.optString("th").ifBlank { null }, it.optString("s")) }
+    }.getOrNull()
+
+    private fun encodeRelease(r: Release) = JSONObject().put("id", r.browseId).put("t", r.title).put("y", r.year ?: 0)
+        .put("s", r.isSingle).put("th", r.thumbnailUrl ?: "")
+
+    private fun decodeRelease(o: JSONObject) = Release(
+        o.getString("id"), o.getString("t"), o.optInt("y").takeIf { it > 0 }, o.optBoolean("s"), o.optString("th").ifBlank { null }
+    )
+
+    private fun encodeArtist(a: ArtistReleases): String = JSONObject()
+        .put("id", a.channelId).put("n", a.name)
+        .put("singles", JSONArray().apply { a.singles.forEach { put(encodeRelease(it)) } })
+        .put("albums", JSONArray().apply { a.albums.forEach { put(encodeRelease(it)) } })
+        .put("similar", JSONArray(encodeArtists(a.similar)))
+        .toString()
+
+    private fun decodeArtist(raw: String): ArtistReleases? = runCatching {
+        val o = JSONObject(raw)
+        ArtistReleases(
+            o.getString("id"), o.optString("n"),
+            o.optJSONArray("singles").objects().map(::decodeRelease),
+            o.optJSONArray("albums").objects().map(::decodeRelease),
+            decodeArtists(o.optJSONArray("similar")?.toString() ?: "[]").orEmpty()
+        )
+    }.getOrNull()
+}

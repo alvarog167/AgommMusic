@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia de Google: biblioteca y ajustes sí; el audio descargado no (supera el límite de 25 MB y la copia fallaría entera) -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="downloads" />
+        <exclude domain="file" path="home_recs.json" />
+        <exclude domain="sharedpref" path="pc_link.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="home_recs.json" />
+        <exclude domain="sharedpref" path="pc_link.xml" />
+    </device-transfer>
+</data-extraction-rules>

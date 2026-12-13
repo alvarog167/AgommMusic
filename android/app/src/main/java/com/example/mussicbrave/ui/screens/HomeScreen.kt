@@ -1,0 +1,939 @@
+package com.example.mussicbrave.ui.screens
+
+import androidx.compose.material.icons.filled.Group
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.mussicbrave.Categories
+import com.example.mussicbrave.CoverStyle
+import com.example.mussicbrave.recommend.DailyMix
+import com.example.mussicbrave.ui.components.shimmer
+import com.example.mussicbrave.ui.components.SongRowSkeleton
+import com.example.mussicbrave.songsLabel
+import com.example.mussicbrave.MusicCategory
+import com.example.mussicbrave.MusicCollection
+import com.example.mussicbrave.Playlist
+import com.example.mussicbrave.Song
+import com.example.mussicbrave.ui.AppActions
+import com.example.mussicbrave.ui.LibraryState
+import com.example.mussicbrave.ui.FollowedArtists
+import com.example.mussicbrave.ui.PlayerController
+import com.example.mussicbrave.ui.RecommendationState
+import com.example.mussicbrave.ui.components.Artwork
+import com.example.mussicbrave.ui.components.EqualizerIcon
+import com.example.mussicbrave.ui.components.LikedCover
+import com.example.mussicbrave.ui.components.MosaicCover
+import com.example.mussicbrave.ui.components.SectionTitle
+import com.example.mussicbrave.ui.components.SongRow
+import com.example.mussicbrave.ui.components.SpotifyChip
+import com.example.mussicbrave.ui.components.UserAvatar
+import com.example.mussicbrave.ui.components.bounceClick
+import com.example.mussicbrave.ui.components.enterAnimation
+import com.example.mussicbrave.ui.components.rememberDominantColor
+import com.example.mussicbrave.ui.theme.SpotifyGreen
+import com.example.mussicbrave.ui.theme.SpotifyHighlight
+import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
+import java.util.Calendar
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.animation.core.animateFloat
+import kotlinx.coroutines.launch
+
+private sealed class QuickItem {
+    abstract val key: String
+    data object Liked : QuickItem() { override val key = "q-liked" }
+    data class OfPlaylist(val playlist: Playlist) : QuickItem() { override val key = "q-pl-${playlist.id}" }
+    data class OfSong(val song: Song) : QuickItem() { override val key = "q-song-${song.id}" }
+    data class OfCollection(val collection: MusicCollection.Curated) : QuickItem() { override val key = "q-c-${collection.key}" }
+}
+
+// Colores de las portadas "Hecho para ti" (como los de Spotify)
+private val MixColors = listOf(
+    Color(0xFF1E3264), Color(0xFFE8115B), Color(0xFF148A08), Color(0xFFBA5D07), Color(0xFF8D67AB), Color(0xFF477D95)
+)
+private val DiscoverColor = Color(0xFF1A6B8A)
+private val RadarColor = Color(0xFF0D8C6E)
+private val RepeatColor = Color(0xFFD7265F)
+private val RewindColor = Color(0xFFE0751A)
+
+private fun mixCollection(mix: DailyMix) = MusicCollection.Curated(
+    key = "dailymix-${mix.number}",
+    title = mix.title,
+    subtitle = mix.subtitle,
+    songs = mix.songs,
+    style = CoverStyle(mix.title, "", mix.coverUrl, MixColors[(mix.number - 1) % MixColors.size])
+)
+
+private fun discoverCollection(songs: List<Song>) = MusicCollection.Curated(
+    key = "discover-weekly",
+    title = "Descubrimiento semanal",
+    subtitle = "Tu mezcla semanal de música nueva, elegida para ti. Se actualiza cada lunes.",
+    songs = songs,
+    style = CoverStyle("Descubrimiento", "semanal", songs.firstOrNull()?.thumbnailUrl, DiscoverColor)
+)
+
+private fun radarCollection(songs: List<Song>) = MusicCollection.Curated(
+    key = "release-radar",
+    title = "Radar de novedades",
+    subtitle = "Lo último de los artistas que escuchas. Se actualiza cada viernes.",
+    songs = songs,
+    style = CoverStyle("Radar de", "novedades", songs.firstOrNull()?.thumbnailUrl, RadarColor)
+)
+
+private fun repeatCollection(songs: List<Song>) = MusicCollection.Curated(
+    key = "on-repeat",
+    title = "En repetición",
+    subtitle = "Las canciones que más has escuchado este mes.",
+    songs = songs,
+    style = CoverStyle("En", "repetición", songs.firstOrNull()?.thumbnailUrl, RepeatColor)
+)
+
+private fun rewindCollection(songs: List<Song>) = MusicCollection.Curated(
+    key = "repeat-rewind",
+    title = "Cápsula del tiempo",
+    subtitle = "Canciones que escuchabas mucho y hace tiempo que no suenan.",
+    songs = songs,
+    style = CoverStyle("Cápsula", "del tiempo", songs.firstOrNull()?.thumbnailUrl, RewindColor)
+)
+
+private fun forYouCollection(songs: List<Song>) = MusicCollection.Curated(
+    key = "for-you",
+    title = "Recomendado para ti",
+    subtitle = "Canciones elegidas según lo que escuchas, tus me gusta y tus playlists.",
+    songs = songs,
+    style = CoverStyle("Para", "ti", songs.firstOrNull()?.thumbnailUrl, Color(0xFF5B3FD6))
+)
+
+@Composable
+fun HomeScreen(
+    controller: PlayerController,
+    library: LibraryState,
+    actions: AppActions,
+    recs: RecommendationState,
+    followed: FollowedArtists,
+    listState: LazyListState,
+    bottomPadding: Dp
+) {
+    val greeting = remember {
+        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+            in 6..12 -> "Buenos días"
+            in 13..20 -> "Buenas tardes"
+            else -> "Buenas noches"
+        }
+    }
+    var filter by rememberSaveable { mutableIntStateOf(0) } // 0 Todo, 1 Música, 2 Favoritos
+    val home = recs.home
+
+    val accentUrl = controller.currentSong?.thumbnailUrl ?: library.history.firstOrNull()?.thumbnailUrl
+    val accent = rememberDominantColor(accentUrl, fallback = Color(0xFF3A2A6E))
+    val headerAlpha by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 0.25f
+            else 1f - (listState.firstVisibleItemScrollOffset / 700f).coerceIn(0f, 0.75f)
+        }
+    }
+
+    val history = library.history
+    // Listas "Hecho para ti" en el orden de Spotify
+    val madeForYou = remember(home) {
+        buildList {
+            home.dailyMixes.forEach { add(mixCollection(it)) }
+            if (home.discoverWeekly.isNotEmpty()) add(discoverCollection(home.discoverWeekly))
+            if (home.releaseRadar.isNotEmpty()) add(radarCollection(home.releaseRadar))
+            if (home.onRepeat.isNotEmpty()) add(repeatCollection(home.onRepeat))
+            if (home.repeatRewind.isNotEmpty()) add(rewindCollection(home.repeatRewind))
+        }
+    }
+    val quickItems = remember(library.version, madeForYou) {
+        buildList {
+            add(QuickItem.Liked)
+            madeForYou.take(2).forEach { add(QuickItem.OfCollection(it)) }
+            library.playlists.take(3).forEach { add(QuickItem.OfPlaylist(it)) }
+            madeForYou.drop(2).take(2).forEach { add(QuickItem.OfCollection(it)) }
+            history.forEach { if (size < 8) add(QuickItem.OfSong(it)) }
+        }.take(8)
+    }
+
+    // Deslizar hacia abajo: vuelve a calcular tus recomendaciones
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var userRefreshing by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(recs.isLoading) { if (!recs.isLoading) userRefreshing = false }
+    val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = userRefreshing,
+        onRefresh = {
+            userRefreshing = true
+            scope.launch { recs.refresh(force = true) }
+        },
+        state = pullState,
+        modifier = Modifier.fillMaxSize(),
+        indicator = {
+            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = userRefreshing,
+                containerColor = Color(0xFF282828),
+                color = SpotifyGreen,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+            )
+        }
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(340.dp)
+                .graphicsLayer { alpha = headerAlpha }
+                .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.6f), Color.Transparent)))
+        )
+
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = bottomPadding),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item(key = "top") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    UserAvatar(Modifier.bounceClick(0.9f, actions.openSettings))
+                    Spacer(Modifier.width(2.dp))
+                    // Si en el PC está sonando algo: acceso directo al mando
+                    com.example.mussicbrave.PcLink.pcNowPlaying?.let { now ->
+                        SpotifyChip("💻 " + now.take(28) + if (now.length > 28) "…" else "", true, actions.openPcRemote)
+                    }
+                    SpotifyChip("Todo", filter == 0, { filter = 0 })
+                    SpotifyChip("Música", filter == 1, { filter = 1 })
+                    SpotifyChip("Favoritos", filter == 2, { filter = 2 })
+                    // Acceso directo a tus alarmas con música
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val nextAlarm = remember(library.version) { com.example.mussicbrave.playback.MusicAlarm.next(ctx) }
+                    SpotifyChip(
+                        nextAlarm?.let { "Alarma " + "%02d:%02d".format(it.first.hour, it.first.minute) } ?: "Alarmas",
+                        false, actions.openAlarms
+                    )
+                }
+            }
+
+            item(key = "greeting") {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        greeting,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White,
+                        modifier = Modifier
+                            .weight(1f)
+                            .enterAnimation("home-greeting")
+                    )
+                    // Aviso de sesión privada (como el candado azul de Spotify)
+                    androidx.compose.animation.AnimatedVisibility(controller.privateSession) {
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF2E77D0))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Default.Lock, null,
+                                tint = Color.White, modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Sesión privada", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            if (filter == 2) {
+                item(key = "fav-title") { SectionTitle("Tus me gusta") }
+                if (library.liked.isEmpty()) {
+                    item(key = "fav-empty") {
+                        Text(
+                            "Pulsa el corazón en cualquier canción para guardarla aquí.",
+                            color = SpotifyTextSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+                itemsIndexed(library.liked, key = { _, s -> "fav-${s.id}" }) { index, song ->
+                    SongRow(
+                        song = song,
+                        isCurrent = controller.currentSong?.id == song.id,
+                        isPlaying = controller.isPlaying,
+                        isLiked = true,
+                        onClick = { actions.play(library.liked, index, "Tus me gusta") },
+                        onMore = { actions.showSongOptions(song, MusicCollection.Liked) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+                return@LazyColumn
+            }
+
+            item(key = "quick") {
+                Column(
+                    Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickItems.chunked(2).forEachIndexed { row, pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEachIndexed { col, item ->
+                                QuickTile(
+                                    item = item,
+                                    controller = controller,
+                                    library = library,
+                                    actions = actions,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .enterAnimation("home-${item.key}", row * 2 + col)
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // ---------------- Hecho para ti (Daily Mix, Descubrimiento semanal, Radar…)
+            if (madeForYou.isNotEmpty() || recs.isLoading) {
+                item(key = "mfy-title") { SectionTitle("Hecho para ti") }
+                item(key = "mfy") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        if (madeForYou.isEmpty()) {
+                            items(4) { CardSkeleton() }
+                        }
+                        itemsIndexed(madeForYou, key = { _, c -> "mfy-${c.key}" }) { index, collection ->
+                            AlbumCard(
+                                title = collection.title,
+                                subtitle = collection.subtitle,
+                                onClick = { actions.openCollection(collection) },
+                                modifier = Modifier.enterAnimation("mfy-${collection.key}", index)
+                            ) {
+                                collection.style?.let { MadeForYouCover(it, Modifier.fillMaxSize()) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------- Tu resumen (estilo Wrapped)
+            if (history.isNotEmpty()) {
+                item(key = "stats-card") {
+                    Row(
+                        Modifier
+                            .padding(start = 16.dp, end = 16.dp, top = 24.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF1ED760), Color(0xFF0B7A3B), Color(0xFF1E3264))))
+                            .bounceClick(0.97f, actions.openStats)
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                            .enterAnimation("stats-card"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Tu resumen", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                            Text("Tus minutos, artistas y canciones top", color = Color.Black.copy(alpha = 0.75f),
+                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(Color.Black),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Default.AutoAwesome, null,
+                                tint = SpotifyGreen, modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---------------- Blend (mezcla con un amigo)
+            item(key = "blend-card") {
+                Row(
+                    Modifier
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFFFF4FA3), Color(0xFFFF9F43), Color(0xFF4F7BFF))))
+                        .bounceClick(0.97f, actions.openBlend)
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                        .enterAnimation("blend-card"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Blend", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                        Text("Mezcla tus gustos con los de un amigo", color = Color.Black.copy(alpha = 0.75f),
+                            fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(Color.Black),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Default.Group, null,
+                            tint = Color(0xFFFF4FA3), modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            if (history.isNotEmpty()) {
+                item(key = "recent-title") { SectionTitle("Escuchado recientemente") }
+                item(key = "recent") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        itemsIndexed(history, key = { _, s -> s.id }) { index, song ->
+                            AlbumCard(
+                                title = song.title,
+                                subtitle = song.artist,
+                                size = 128.dp,
+                                onClick = { actions.play(history, index, "Escuchado recientemente") },
+                                modifier = Modifier.enterAnimation("recent-${song.id}", index)
+                            ) {
+                                Artwork(song.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------- Porque escuchaste…
+            home.becauseYouListened.forEach { row ->
+                val seed = row.seed
+                item(key = "byl-title-${seed.id}") {
+                    Row(
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Artwork(seed.thumbnailUrl, Modifier.size(44.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                "PORQUE ESCUCHASTE",
+                                color = SpotifyTextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            Text(
+                                seed.title,
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                item(key = "byl-${seed.id}") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        itemsIndexed(row.songs, key = { _, s -> "byl-${seed.id}-${s.id}" }) { index, song ->
+                            AlbumCard(
+                                title = song.title,
+                                subtitle = song.artist,
+                                onClick = { actions.play(row.songs, index, "Porque escuchaste ${seed.title}") },
+                                modifier = Modifier.enterAnimation("byl-${seed.id}-${song.id}", index)
+                            ) {
+                                Artwork(song.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------- Tus artistas favoritos: primero los que sigues y después los que más escuchas
+            val followedNames = followed.artists.map { it.name.lowercase() }.toSet()
+            val artistCircles = followed.artists.map { a ->
+                Triple(a.name, a.avatarUrl, MusicCollection.Artist(a.name, a.channelId))
+            } + home.topArtists
+                .filter { it.name.lowercase() !in followedNames }
+                .map { a -> Triple(a.name, a.song.thumbnailUrl, MusicCollection.Artist(a.name, a.channelId)) }
+            if (artistCircles.isNotEmpty()) {
+                item(key = "artists-title") { SectionTitle("Tus artistas favoritos") }
+                item(key = "artists") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        itemsIndexed(artistCircles.take(12), key = { _, a -> "fa-${a.first}" }) { index, (artistName, image, destination) ->
+                            ArtistCircle(
+                                name = artistName,
+                                imageUrl = image,
+                                onClick = { actions.openCollection(destination) },
+                                modifier = Modifier.enterAnimation("fa-$artistName", index)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---------------- Recomendado para ti (canciones)
+            if (home.forYou.isNotEmpty()) {
+                item(key = "rec-title") {
+                    SectionHeaderWithAction("Recomendado para ti", "Ver todo") {
+                        actions.openCollection(forYouCollection(home.forYou))
+                    }
+                }
+                val preview = home.forYou.take(6)
+                itemsIndexed(preview, key = { _, s -> "rec-${s.id}" }) { index, song ->
+                    SongRow(
+                        song = song,
+                        isCurrent = controller.currentSong?.id == song.id,
+                        isPlaying = controller.isPlaying,
+                        isLiked = library.isLiked(song.id),
+                        onClick = { actions.play(home.forYou, index, "Recomendado para ti") },
+                        onMore = { actions.showSongOptions(song, null) },
+                        modifier = Modifier.enterAnimation("rec-${song.id}", index)
+                    )
+                }
+            } else if (recs.isLoading) {
+                item(key = "rec-title") { SectionTitle("Recomendado para ti") }
+                items(4, key = { "rec-skel-$it" }) { SongRowSkeleton() }
+            }
+
+            // ---------------- Fans de… también escuchan
+            home.similarArtists.forEach { group ->
+                item(key = "sim-title-${group.artist}") { SectionTitle("Fans de ${group.artist} también escuchan") }
+                item(key = "sim-${group.artist}") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        itemsIndexed(group.artists, key = { _, a -> "sim-${group.artist}-${a.channelId}" }) { index, a ->
+                            ArtistCircle(
+                                name = a.name,
+                                imageUrl = a.thumbnailUrl,
+                                onClick = { actions.openCollection(MusicCollection.Artist(a.name, a.channelId)) },
+                                modifier = Modifier.enterAnimation("sim-${a.channelId}", index)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (filter != 1 && library.playlists.isNotEmpty()) {
+                item(key = "pl-title") { SectionTitle("Tus playlists") }
+                item(key = "pls") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        items(library.playlists, key = { it.id }) { playlist ->
+                            AlbumCard(
+                                title = playlist.name,
+                                subtitle = songsLabel(playlist.songsCount),
+                                onClick = { actions.openCollection(MusicCollection.UserPlaylist(playlist.id, playlist.name)) }
+                            ) {
+                                MosaicCover(library.covers[playlist.id].orEmpty(), Modifier.fillMaxSize(), RoundedCornerShape(6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------- Géneros (siempre útiles, y el punto de partida si aún no has escuchado nada)
+            item(key = "genres-title") { SectionTitle(if (madeForYou.isEmpty()) "Empieza por un género" else "Explora géneros") }
+            item(key = "genres") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(Categories.take(10)) { index, category ->
+                        AlbumCard(
+                            title = "Mix ${category.title}",
+                            subtitle = "Lo mejor de ${category.title.lowercase()}",
+                            onClick = { actions.openCollection(MusicCollection.Mix(category)) },
+                            modifier = Modifier.enterAnimation("mix-${category.title}", index)
+                        ) {
+                            MixCover(category, Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Título de sección con un enlace a la derecha ("Ver todo"), como en Spotify. */
+@Composable
+private fun SectionHeaderWithAction(title: String, action: String, onAction: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 30.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            action,
+            color = SpotifyTextSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.bounceClick(0.95f, onAction)
+        )
+    }
+}
+
+@Composable
+private fun CardSkeleton() {
+    Column(Modifier.width(148.dp)) {
+        Box(
+            Modifier
+                .size(148.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .shimmer()
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .width(110.dp)
+                .height(12.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .shimmer()
+        )
+    }
+}
+
+/**
+ * Portada "Hecho para ti" estilo Spotify: imagen de fondo tintada con el color de la lista,
+ * el nombre en grande y la marca de la app en la esquina.
+ */
+@Composable
+fun MadeForYouCover(style: CoverStyle, modifier: Modifier = Modifier, animated: Boolean = false) {
+    // Zoom lento de la foto (efecto "Ken Burns"); solo en la cabecera, para no gastar batería en listas
+    val zoom = if (animated) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "kenBurns")
+        t.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.12f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(9000, easing = androidx.compose.animation.core.LinearEasing),
+                androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "zoom"
+        ).value
+    } else 1f
+    Box(
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(style.color)
+    ) {
+        if (style.imageUrl != null) {
+            Artwork(
+                style.imageUrl,
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = zoom; scaleY = zoom },
+                RoundedCornerShape(0.dp)
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to style.color.copy(alpha = 0.15f),
+                        0.45f to style.color.copy(alpha = 0.35f),
+                        1f to style.color.copy(alpha = 0.97f)
+                    )
+                )
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(SpotifyGreen)
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 10.dp, vertical = 10.dp)
+        ) {
+            Text(
+                style.label,
+                color = Color.White,
+                fontSize = 19.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (style.sublabel.isNotBlank()) {
+                Text(
+                    style.sublabel,
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTile(
+    item: QuickItem,
+    controller: PlayerController,
+    library: LibraryState,
+    actions: AppActions,
+    modifier: Modifier = Modifier
+) {
+    val isCurrent = item is QuickItem.OfSong && controller.currentSong?.id == item.song.id
+    Row(
+        modifier
+            .height(58.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.1f))
+            .bounceClick(0.96f) {
+                when (item) {
+                    QuickItem.Liked -> actions.openCollection(MusicCollection.Liked)
+                    is QuickItem.OfPlaylist -> actions.openCollection(
+                        MusicCollection.UserPlaylist(item.playlist.id, item.playlist.name)
+                    )
+                    is QuickItem.OfCollection -> actions.openCollection(item.collection)
+                    is QuickItem.OfSong -> {
+                        val list = library.history
+                        actions.play(list, list.indexOfFirst { it.id == item.song.id }.coerceAtLeast(0), "Inicio")
+                    }
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val coverModifier = Modifier.size(58.dp)
+        val title = when (item) {
+            QuickItem.Liked -> {
+                LikedCover(coverModifier, RoundedCornerShape(0.dp), 20.dp)
+                "Tus me gusta"
+            }
+            is QuickItem.OfPlaylist -> {
+                MosaicCover(library.covers[item.playlist.id].orEmpty(), coverModifier, RoundedCornerShape(0.dp))
+                item.playlist.name
+            }
+            is QuickItem.OfCollection -> {
+                val style = item.collection.style
+                if (style != null) MadeForYouCover(style.copy(label = "", sublabel = ""), coverModifier)
+                else Artwork(null, coverModifier, RoundedCornerShape(0.dp))
+                item.collection.title
+            }
+            is QuickItem.OfSong -> {
+                Artwork(item.song.thumbnailUrl, coverModifier, RoundedCornerShape(0.dp))
+                item.song.title
+            }
+        }
+        Text(
+            title,
+            color = if (isCurrent) SpotifyGreen else Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp)
+        )
+        if (isCurrent) {
+            EqualizerIcon(controller.isPlaying, Modifier.padding(end = 10.dp))
+        }
+    }
+}
+
+@Composable
+fun AlbumCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 148.dp,
+    cover: @Composable () -> Unit
+) {
+    Column(
+        modifier
+            .width(size)
+            .bounceClick(0.95f, onClick)
+    ) {
+        // Portada con esquinas suaves y sombra, como las tarjetas del PC
+        Box(
+            Modifier
+                .size(size)
+                .shadow(6.dp, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(10.dp))
+        ) { cover() }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            title,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            subtitle,
+            color = SpotifyTextSecondary,
+            fontSize = 12.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Portada estilo "Daily Mix": imagen + banda de color con el nombre. */
+@Composable
+fun MixCover(category: MusicCategory, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(SpotifyHighlight)
+    ) {
+        if (category.coverUrl != null) {
+            Artwork(category.coverUrl, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.linearGradient(listOf(category.color, Color.Black)))
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, category.color.copy(alpha = 0.95f))))
+                .padding(start = 10.dp, end = 10.dp, top = 24.dp, bottom = 8.dp)
+        ) {
+            Text(
+                category.title,
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .size(10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(SpotifyGreen)
+        )
+    }
+}
+
+@Composable
+fun ArtistCircle(name: String, imageUrl: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .width(112.dp)
+            .bounceClick(0.94f, onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Artwork(imageUrl, Modifier.size(112.dp), CircleShape)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            name,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text("Artista", color = SpotifyTextSecondary, fontSize = 12.sp)
+    }
+}
+
+/** Portada de "Descubrimientos": mosaico de las canciones con un degradado y el título encima. */
+@Composable
+private fun DiscoverCover(songs: List<Song>, modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(6.dp))) {
+        MosaicCover(songs.map { it.thumbnailUrl }.distinct().take(4), Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF8D67AB).copy(alpha = 0.35f), Color(0xFF3A1F5D).copy(alpha = 0.95f))
+                    )
+                )
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp)
+        ) {
+            Text("Descubrimientos", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            Text("para ti", color = Color.White.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
+}

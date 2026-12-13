@@ -1,0 +1,977 @@
+package com.example.mussicbrave.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.util.BitmapLoader
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaSession
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.SessionError
+import com.google.common.util.concurrent.SettableFuture
+import kotlinx.coroutines.withContext
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.example.mussicbrave.MainActivity
+import com.example.mussicbrave.PlaylistDatabaseHelper
+import com.example.mussicbrave.Song
+import com.example.mussicbrave.YouTubeRepository
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/**
+ * Servicio de reproducción en segundo plano (Media3).
+ * Sigue sonando con la app cerrada o la pantalla apagada, y Media3 crea automáticamente
+ * la notificación multimedia, los controles de la pantalla de bloqueo y los de auriculares/Bluetooth.
+ */
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaLibraryService() {
+
+    private var mediaSession: MediaLibrarySession? = null
+    private var crossfade: Crossfade? = null
+    private val leveler = VolumeLeveler()
+    private lateinit var autoLibrary: AutoLibrary
+    private lateinit var db: PlaylistDatabaseHelper
+    private lateinit var store: PlaybackStore
+    private var restoring = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    override fun onCreate() {
+        super.onCreate()
+        db = PlaylistDatabaseHelper(this)
+        store = PlaybackStore(this)
+        autoLibrary = AutoLibrary(this, db)
+        StreamResolver.warmUp()
+        stopAlarmNow = { keep -> scope.launch { stopAlarm(keep) } }
+        // Copia de seguridad semanal también cuando solo se usa desde el coche o el widget
+        Thread {
+            // Una vez: quitar escuchas repetidas (llegaban por la cuenta y por el enlace con el PC y se sumaban)
+            val settings = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+            if (!settings.getBoolean("plays_dedup_v1", false)) {
+                runCatching {
+                    val removed = db.removeDuplicatePlays()
+                    if (removed > 0) com.example.mussicbrave.recommend.TasteEngine.invalidateProfile()
+                    android.util.Log.e("PlaysDedup", "escuchas repetidas quitadas: $removed")
+                }
+                settings.edit().putBoolean("plays_dedup_v1", true).apply()
+            }
+            com.example.mussicbrave.Backup.autoBackupIfDue(this)
+            // Y la copia en la nube (una vez al día si hay cuenta y algo ha cambiado)
+            com.example.mussicbrave.CloudAccount.autoBackupIfDue(this)
+        }.start()
+
+        // Los elementos de la cola usan URIs "yt:<id>". Al cargarlos se busca primero en las descargas,
+        // luego en la caché de lo escuchado y, si no, se obtiene la URL real del audio de YouTube.
+        OfflineDownloads.init(this)
+        val playbackFactory = AudioCache.playbackFactory(this)
+
+        // Empezamos a sonar con solo 0,5 s de audio descargado (por defecto ExoPlayer espera 2,5 s)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 20_000,
+                /* maxBufferMs = */ 60_000,
+                /* bufferForPlaybackMs = */ 500,
+                /* bufferForPlaybackAfterRebufferMs = */ 1_500
+            )
+            .build()
+
+        val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(playbackFactory))
+            .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                /* handleAudioFocus = */ true
+            )
+            .setHandleAudioBecomingNoisy(true) // pausa al desconectar los auriculares
+            .setWakeMode(C.WAKE_MODE_NETWORK)  // mantiene CPU y wifi despiertos con la pantalla apagada
+            .build()
+        player.addListener(PlayerEvents(player))
+
+        // Igualar volumen entre canciones (activado por defecto, como en Spotify)
+        leveler.enabled = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getBoolean(KEY_LEVEL_VOLUME, true)
+        leveler.attach("main", player.audioSessionId)
+        AppEqualizer.attach(this, "main", player.audioSessionId)
+
+        // Fundido entre canciones: un segundo reproductor ligero (sin foco de audio) para la que entra
+        crossfade = Crossfade(player, scope) {
+            ExoPlayer.Builder(this)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(playbackFactory))
+                .setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                    /* handleAudioFocus = */ false
+                )
+                .build()
+                .also { secondary ->
+                    leveler.attach("secondary", secondary.audioSessionId)
+                    AppEqualizer.attach(this, "secondary", secondary.audioSessionId)
+                }
+        }.also {
+            it.durationMs = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getInt(KEY_CROSSFADE_SECONDS, 0) * 1000L
+            privateSession = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getBoolean(KEY_PRIVATE_SESSION, false)
+            StreamResolver.quality = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getInt(KEY_AUDIO_QUALITY, 2)
+            it.start()
+        }
+        // Que el ecualizador del sistema (p. ej. SoundAlive de Samsung) pueda actuar sobre nuestra música
+        runCatching {
+            sendBroadcast(
+                Intent(android.media.audiofx.AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+                    .putExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, player.audioSessionId)
+                    .putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                    .putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
+            )
+        }
+
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        mediaSession = MediaLibrarySession.Builder(this, player, LibraryCallback())
+            .setSessionActivity(openApp)
+            .setBitmapLoader(SquareArtworkLoader(DataSourceBitmapLoader(this)))
+            .build()
+        // Notificación de reproducción con el logo de AgommMusic en la barra de estado
+        setMediaNotificationProvider(
+            androidx.media3.session.DefaultMediaNotificationProvider.Builder(this).build().apply {
+                setSmallIcon(com.example.mussicbrave.R.drawable.ic_notif_logo)
+            }
+        )
+        updateLikeButton()
+        restoreLastSession(player)
+        WidgetUpdater.update(this, player.currentMediaItem?.toSong(), false)
+        watchSleepTimer(player)
+        watchLibraryForCar()
+        // Limpieza del registro de escuchas para que nunca ocupe demasiado
+        scope.launch(Dispatchers.IO) { runCatching { db.prunePlayEvents() } }
+    }
+
+    /** Si cambian tus me gusta, playlists o recientes, el coche vuelve a pedir esas carpetas. */
+    private fun watchLibraryForCar() {
+        // Si solo usas el coche (sin abrir la app), las recomendaciones se renuevan igualmente una vez al día
+        scope.launch {
+            delay(8_000)
+            val cached = withContext(Dispatchers.IO) { com.example.mussicbrave.recommend.TasteEngine.loadCached(this@PlaybackService) }
+            val now = System.currentTimeMillis()
+            val today = ((now + java.util.TimeZone.getDefault().getOffset(now)) / (24 * 60 * 60 * 1000L)).toInt()
+            if (cached == null || cached.dayKey != today) {
+                runCatching { com.example.mussicbrave.recommend.TasteEngine.compute(this@PlaybackService, db, cached) }
+                PlaybackEvents.notifyCarLibraryChanged()
+            }
+        }
+        scope.launch {
+            PlaybackEvents.carLibraryChanged.collectLatest {
+                delay(300) // agrupa varios cambios seguidos en un solo aviso
+                val session = mediaSession ?: return@collectLatest
+                autoLibrary.invalidateRecs()
+                listOf(
+                    AutoLibrary.FOR_YOU, AutoLibrary.FOR_YOU_SONGS, AutoLibrary.DISCOVER, AutoLibrary.RADAR,
+                    AutoLibrary.ON_REPEAT, AutoLibrary.REWIND, AutoLibrary.ARTISTS,
+                    AutoLibrary.RECENT, AutoLibrary.LIKED, AutoLibrary.PLAYLISTS, AutoLibrary.DOWNLOADS
+                ).forEach { id ->
+                    session.notifyChildrenChanged(id, Int.MAX_VALUE, null)
+                }
+                (1..6).forEach { session.notifyChildrenChanged("${AutoLibrary.MIX_PREFIX}$it", Int.MAX_VALUE, null) }
+                db.getAllPlaylists().forEach { p ->
+                    session.notifyChildrenChanged("${AutoLibrary.PLAYLIST_PREFIX}${p.id}", Int.MAX_VALUE, null)
+                }
+            }
+        }
+    }
+
+    /** Recupera la última cola (en pausa) para poder seguir donde lo dejaste. */
+    private fun restoreLastSession(player: ExoPlayer) {
+        val session = store.load()?.takeIf { it.queue.isNotEmpty() } ?: return
+        restoring = true
+        try {
+            // Si lo guardado está desajustado (índice fuera de la cola), empezamos por la primera
+            val index = session.index.takeIf { it in session.queue.indices } ?: 0
+            val position = if (index == session.index) session.positionMs else 0L
+            player.setMediaItems(session.queue.map { it.toMediaItem() }, index, position)
+            // Preparada (sin sonar): se ve su duración y al dar a Play empieza al instante
+            player.prepare()
+        } catch (e: Exception) {
+            // Una sesión guardada corrupta nunca debe impedir abrir la app
+            player.clearMediaItems()
+        } finally {
+            restoring = false
+        }
+    }
+
+    private fun saveSession() {
+        val player = mediaSession?.player ?: return
+        if (player.mediaItemCount == 0) return
+        val queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
+        store.save(queue, player.currentMediaItemIndex, player.currentPosition)
+    }
+
+    /** Aplica el temporizador de apagado elegido en la app. */
+    private fun watchSleepTimer(player: ExoPlayer) {
+        scope.launch {
+            SleepTimer.state.collectLatest { state ->
+                player.pauseAtEndOfMediaItems = state is SleepTimer.State.EndOfSong
+                if (state is SleepTimer.State.At) {
+                    // Fundido de salida en los últimos 15 s (como Spotify): no se corta de golpe
+                    val fadeMs = 15_000L
+                    delay((state.endsAtMs - System.currentTimeMillis() - fadeMs).coerceAtLeast(0L))
+                    val start = player.volume
+                    val steps = 30
+                    try {
+                        for (i in 1..steps) {
+                            delay(fadeMs / steps)
+                            player.volume = start * (1f - i.toFloat() / steps)
+                        }
+                        player.pause()
+                        SleepTimer.cancel()
+                    } finally {
+                        player.volume = start // también si se cancela el temporizador a mitad del fundido
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Despertador
+
+    private var alarmJobs = listOf<kotlinx.coroutines.Job>()
+    private var savedBeforeAlarm: Triple<List<MediaItem>, Int, Long>? = null
+    private var ringtone: android.media.Ringtone? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_ALARM_START -> runCatching { startAlarm(intent.getIntExtra(MusicAlarm.EXTRA_ID, MusicAlarm.ringingId)) }.onFailure { playFallbackRingtone() }
+            ACTION_QUICK_PLAY -> runCatching { quickPlay(intent.getStringExtra(EXTRA_SOURCE).orEmpty()) }
+            ACTION_ALARM_STOP -> stopAlarm(keepPlaying = intent.getBooleanExtra(EXTRA_KEEP_PLAYING, false))
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    /** Widget de accesos rápidos: Me gusta (aleatorio), Descargas o Recientes empiezan a sonar. */
+    private fun quickPlay(source: String) {
+        val player = mediaSession?.player ?: return
+        val songs = when (source) {
+            QuickPlayWidget.SOURCE_LIKED -> db.getLikedSongs().shuffled()
+            QuickPlayWidget.SOURCE_DOWNLOADS -> OfflineDownloads.downloaded.value.values.toList().shuffled()
+            else -> db.getRecentHistory(50)
+        }
+        if (songs.isEmpty()) {
+            // Nada que poner: abrimos la app para que elija
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        player.shuffleModeEnabled = false
+        player.setMediaItems(songs.take(200).map { it.toMediaItem() }, 0, 0L)
+        player.prepare()
+        player.play()
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun startAlarm(id: Int) {
+        val player = mediaSession?.player as? ExoPlayer ?: return
+        val config = MusicAlarm.get(this, id) ?: MusicAlarm.Alarm()
+        var songs = when (config.kind) {
+            "playlist" -> db.getSongsForPlaylist(config.playlistId)
+            "liked" -> db.getLikedSongs()
+            else -> config.songs
+        }.ifEmpty { config.songs }.ifEmpty { db.getLikedSongs() }.ifEmpty { db.getRecentHistory(30) }
+        // Sin internet: lo descargado de esa lista (o cualquier descarga) para que suene igual
+        if (!isOnline()) {
+            songs = songs.filter { OfflineDownloads.isDownloaded(it.id) }
+                .ifEmpty { OfflineDownloads.downloaded.value.values.toList() }
+        }
+        if (config.shuffle) songs = songs.shuffled()
+        alarmRinging.value = true
+        if (config.vibrate) startVibration()
+        applyAlarmVolume(MusicAlarm.effectiveVolume(this, config))
+        // Si nadie la para, se calla sola cuando diga su ajuste
+        val autoStop = scope.launch {
+            delay(config.ringMinutes.coerceAtLeast(1) * 60_000L)
+            if (alarmRinging.value) {
+                MusicAlarm.cancelRingingNotification(this@PlaybackService)
+                stopAlarm()
+            }
+        }
+        alarmJobs = listOf(autoStop)
+        if (songs.isEmpty()) {
+            playFallbackRingtone()
+            return
+        }
+        crossfade?.cancel()
+        // Guardamos lo que estabas escuchando para dejarlo igual al parar la alarma
+        if (savedBeforeAlarm == null && player.mediaItemCount > 0) {
+            savedBeforeAlarm = Triple(
+                (0 until player.mediaItemCount).map { player.getMediaItemAt(it) },
+                player.currentMediaItemIndex,
+                player.currentPosition
+            )
+        }
+        // Suena por el canal de alarma: se oye aunque el móvil esté en silencio o con el volumen multimedia a 0
+        player.setAudioAttributes(
+            AudioAttributes.Builder().setUsage(C.USAGE_ALARM).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+            /* handleAudioFocus = */ false
+        )
+        val ramp = config.rampSeconds.coerceAtLeast(0)
+        player.volume = if (ramp == 0) 1f else 0.12f
+        player.shuffleModeEnabled = false
+        player.setMediaItems(songs.take(100).map { it.toMediaItem() }, 0, 0L)
+        player.prepare()
+        player.play()
+        alarmJobs = alarmJobs + listOf(
+            // Despertar suave: el volumen sube poco a poco (lo que diga la alarma)
+            scope.launch {
+                for (i in 1..ramp) {
+                    delay(1_000)
+                    if (!alarmRinging.value) return@launch
+                    player.volume = 0.12f + 0.88f * i / ramp
+                }
+            },
+            // Si a los 25 s no ha empezado a sonar (sin red, YouTube caído…), tono de alarma del móvil
+            scope.launch {
+                delay(25_000)
+                if (alarmRinging.value && !player.isPlaying) playFallbackRingtone()
+            },
+        )
+    }
+
+    /** Volumen de alarma del móvil antes de sonar (para dejarlo como estaba). */
+    private var previousAlarmVolume = -1
+
+    private fun applyAlarmVolume(percent: Int) {
+        if (percent < 0) return
+        runCatching {
+            val am = getSystemService(android.media.AudioManager::class.java)
+            val stream = android.media.AudioManager.STREAM_ALARM
+            val max = am.getStreamMaxVolume(stream)
+            if (previousAlarmVolume < 0) previousAlarmVolume = am.getStreamVolume(stream)
+            am.setStreamVolume(stream, (max * percent / 100f).toInt().coerceIn(1, max), 0)
+        }
+    }
+
+    private fun restoreAlarmVolume() {
+        if (previousAlarmVolume < 0) return
+        runCatching {
+            getSystemService(android.media.AudioManager::class.java)
+                .setStreamVolume(android.media.AudioManager.STREAM_ALARM, previousAlarmVolume, 0)
+        }
+        previousAlarmVolume = -1
+    }
+
+    private fun vibrator(): android.os.Vibrator? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+        else @Suppress("DEPRECATION") getSystemService(android.os.Vibrator::class.java)
+
+    private fun startVibration() {
+        runCatching {
+            val pattern = longArrayOf(0, 600, 900)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator()?.vibrate(
+                    android.os.VibrationEffect.createWaveform(pattern, 0),
+                    android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build()
+                )
+            } else @Suppress("DEPRECATION") vibrator()?.vibrate(pattern, 0)
+        }
+    }
+
+    private fun stopVibration() {
+        runCatching { vibrator()?.cancel() }
+    }
+
+    private fun playFallbackRingtone() {
+        alarmRinging.value = true
+        if (ringtone?.isPlaying == true) return
+        runCatching {
+            val uri = android.media.RingtoneManager.getActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_ALARM)
+                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+            ringtone = android.media.RingtoneManager.getRingtone(this, uri)?.apply {
+                audioAttributes = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM).build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isLooping = true
+                play()
+            }
+            (mediaSession?.player)?.pause()
+        }
+    }
+
+    private fun stopAlarm(keepPlaying: Boolean = false) {
+        if (!alarmRinging.value && ringtone == null) return
+        alarmRinging.value = false
+        alarmJobs.forEach { it.cancel() }
+        alarmJobs = emptyList()
+        stopVibration()
+        restoreAlarmVolume()
+        ringtone?.stop()
+        ringtone = null
+        (mediaSession?.player as? ExoPlayer)?.let { player ->
+            if (!keepPlaying) {
+                player.pause()
+                // Vuelve tu cola de antes, en la misma canción y segundo (sin ponerla a sonar)
+                savedBeforeAlarm?.let { (items, index, position) ->
+                    runCatching { player.setMediaItems(items, index.coerceIn(0, items.lastIndex), position) }
+                }
+            }
+            savedBeforeAlarm = null // "Seguir escuchando": la música de la alarma continúa como siempre
+            player.volume = 1f
+            player.setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                /* handleAudioFocus = */ true
+            )
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        saveSession()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
+
+    override fun onDestroy() {
+        com.example.mussicbrave.PcLink.live(this, "music", false)
+        stopAlarmNow = null
+        saveSession()
+        scope.cancel()
+        crossfade?.release()
+        leveler.release()
+        AppEqualizer.detachAll()
+        AudioCache.cancelPreload()
+        mediaSession?.run {
+            player.release()
+            release()
+        }
+        mediaSession = null
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ Eventos del reproductor
+
+    private inner class PlayerEvents(private val player: ExoPlayer) : Player.Listener {
+
+        private var retriedId: String? = null
+
+        // ---- Medición de lo escuchado (alimenta el motor de recomendaciones)
+        private var trackedSong: Song? = null
+        private var trackedDurationMs = 0L
+        private var listenedMs = 0L
+        private var playingSince = 0L
+
+        private fun pauseClock() {
+            if (playingSince > 0L) {
+                listenedMs += android.os.SystemClock.elapsedRealtime() - playingSince
+                playingSince = 0L
+            }
+        }
+
+        private fun startClock() {
+            if (playingSince == 0L) playingSince = android.os.SystemClock.elapsedRealtime()
+        }
+
+        /** Guarda la escucha de la canción que acaba de dejar de sonar. */
+        private fun finishTracked(completed: Boolean) {
+            pauseClock()
+            val song = trackedSong ?: return
+            val listened = listenedMs
+            val duration = trackedDurationMs
+            trackedSong = null
+            listenedMs = 0L
+            if (listened < 3_000 && !completed) return // la pasaste sin llegar a oírla: no dice nada
+            if (privateSession) return // sesión privada: no aprendemos nada de esta escucha
+            // Saltada = la cambiaste antes de 30 s y sin haber oído la mitad
+            val skipped = !completed && listened < 30_000 && (duration <= 0 || listened < duration / 2)
+            val heard = if (completed && duration > 0) duration else listened
+            scope.launch(Dispatchers.IO) {
+                db.recordPlay(song, heard, duration, skipped)
+                com.example.mussicbrave.recommend.TasteEngine.invalidateProfile()
+            }
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex && reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
+            finishTracked(completed = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) {
+                player.duration.takeIf { it > 0 }?.let { trackedDurationMs = it }
+            }
+            if (playbackState == Player.STATE_ENDED) finishTracked(completed = true)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Si la canción cambió sin pasar por onPositionDiscontinuity (cola nueva), cerramos la anterior
+            if (trackedSong != null && trackedSong?.id != mediaItem?.mediaId) finishTracked(completed = false)
+            trackedSong = if (restoring) null else mediaItem?.toSong()
+            // Con reproducción continua la siguiente ya está cargada y no vuelve a pasar por "lista"
+            trackedDurationMs = player.duration.takeIf { it > 0 } ?: 0L
+            listenedMs = 0L
+            playingSince = 0L
+            if (player.isPlaying) startClock()
+            if (!restoring && !privateSession) mediaItem?.toSong()?.let {
+                db.addToHistory(it)
+                PlaybackEvents.notifyCarLibraryChanged() // "Recientes" en el coche
+            }
+            updateLikeButton()
+            WidgetUpdater.update(this@PlaybackService, mediaItem?.toSong(), player.playWhenReady)
+            saveSession()
+            maybeAutoplay()
+            prefetchAround()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            // Con música sonando también llegan al momento los cambios hechos en el PC
+            com.example.mussicbrave.PcLink.live(this@PlaybackService, "music", isPlaying)
+            if (isPlaying) {
+                // Tras restaurar la sesión, la canción cuenta en cuanto le das a reproducir
+                if (trackedSong == null) trackedSong = player.currentMediaItem?.toSong()
+                startClock()
+            } else {
+                pauseClock()
+                saveSession()
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            WidgetUpdater.update(this@PlaybackService, player.currentMediaItem?.toSong(), playWhenReady)
+            // El temporizador "al acabar la canción" ya ha cumplido su función
+            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                SleepTimer.state.value is SleepTimer.State.EndOfSong
+            ) {
+                SleepTimer.cancel()
+            }
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            // Cola nueva o canciones añadidas: preparamos las que van a sonar
+            prefetchAround()
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            prefetchAround()
+            updateLikeButton() // refresca también el botón de aleatorio
+        }
+
+        /** Obtiene por adelantado el audio de las 2 siguientes y de la anterior para que cambiar sea casi instantáneo. */
+        private fun prefetchAround() {
+            // Es solo una optimización: si falla, nunca debe cortar los avisos del reproductor (coche, notificación…)
+            try {
+                prefetchAroundUnsafe()
+            } catch (e: Exception) {
+                android.util.Log.w("PlaybackService", "No se pudo precargar", e)
+            }
+        }
+
+        private fun prefetchAroundUnsafe() {
+            if (player.mediaItemCount == 0) return
+            val timeline = player.currentTimeline
+            if (timeline.isEmpty || player.currentMediaItemIndex !in 0 until timeline.windowCount) return
+            val ids = mutableListOf<String>()
+            player.currentMediaItem?.mediaId?.let(ids::add)
+            var index = player.currentMediaItemIndex
+            repeat(2) {
+                // En la última canción no hay siguiente: no seguimos (pedir la siguiente de "ninguna" revienta)
+                if (index == C.INDEX_UNSET) return@repeat
+                index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                if (index != C.INDEX_UNSET) ids += player.getMediaItemAt(index).mediaId
+            }
+            val previous = player.previousMediaItemIndex
+            if (previous != C.INDEX_UNSET) ids += player.getMediaItemAt(previous).mediaId
+            StreamResolver.prefetch(ids.distinct())
+            // Y bajamos ya el principio de la siguiente: al pasar de canción suena al instante, aunque haya poca cobertura
+            val next = player.nextMediaItemIndex
+            if (next != C.INDEX_UNSET) AudioCache.preload(this@PlaybackService, player.getMediaItemAt(next).mediaId)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val currentId = player.currentMediaItem?.mediaId
+            // La URL puede haber caducado (las de YouTube duran unas horas): la volvemos a obtener una vez
+            if (currentId != null && retriedId != currentId) {
+                retriedId = currentId
+                StreamResolver.invalidate(currentId)
+                player.prepare()
+                player.play()
+                return
+            }
+            // Si sigue sin poder reproducirse (bloqueada, eliminada…), pasamos a la siguiente
+            if (player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+                player.prepare()
+                player.play()
+            }
+        }
+
+        /** Al llegar a la última canción de la cola añadimos canciones parecidas, como el autoplay de Spotify. */
+        private fun maybeAutoplay() {
+            val current = player.currentMediaItem ?: return
+            if (!autoplayEnabled || player.currentMediaItemIndex != player.mediaItemCount - 1) return
+            val seedId = current.mediaId
+            val seed = current.toSong()
+            scope.launch {
+                val known = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+                // Autoplay inteligente (YouTube Music + tus gustos); si falla, la radio clásica de YouTube
+                val smart = runCatching {
+                    com.example.mussicbrave.recommend.TasteEngine.autoplay(this@PlaybackService, db, seed, known)
+                }.getOrDefault(emptyList())
+                val more = smart.ifEmpty { YouTubeRepository.radio(seedId).filter { it.id !in known }.take(20) }
+                if (more.isNotEmpty() && player.currentMediaItem?.mediaId == seedId &&
+                    player.currentMediaItemIndex == player.mediaItemCount - 1
+                ) {
+                    player.addMediaItems(more.map { it.toMediaItem() })
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Botón "me gusta" en la notificación
+
+    private fun updateLikeButton() {
+        val session = mediaSession ?: return
+        val song = session.player.currentMediaItem?.toSong()
+        val liked = song != null && db.isSongLiked(song.id)
+        val button = CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+            .setDisplayName(if (liked) "Quitar de Me gusta" else "Me gusta")
+            .setCustomIconResId(if (liked) com.example.mussicbrave.R.drawable.ic_notif_heart_filled else com.example.mussicbrave.R.drawable.ic_notif_heart)
+            .setSessionCommand(SessionCommand(COMMAND_TOGGLE_LIKE, Bundle.EMPTY))
+            .build()
+        // Aleatorio (verde si está activo), como en Spotify: sale en el coche y en la notificación
+        val shuffleOn = session.player.shuffleModeEnabled
+        val shuffle = CommandButton.Builder(if (shuffleOn) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+            .setDisplayName(if (shuffleOn) "Desactivar aleatorio" else "Aleatorio")
+            .setCustomIconResId(if (shuffleOn) com.example.mussicbrave.R.drawable.ic_notif_shuffle_on else com.example.mussicbrave.R.drawable.ic_notif_shuffle)
+            .setSessionCommand(SessionCommand(COMMAND_TOGGLE_SHUFFLE, Bundle.EMPTY))
+            .build()
+        // Radio: después de esta canción, sigue con canciones parecidas
+        val radio = CommandButton.Builder(CommandButton.ICON_RADIO)
+            .setDisplayName("Radio de esta canción")
+            .setCustomIconResId(com.example.mussicbrave.R.drawable.ic_notif_radio)
+            .setSessionCommand(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
+            .build()
+        session.setMediaButtonPreferences(ImmutableList.of(button, shuffle, radio))
+    }
+
+    /** Sustituye lo que queda de la cola por la radio de la canción actual (sigue sonando sin cortes). */
+    private fun startRadio(player: Player) {
+        val seed = player.currentMediaItem?.toSong() ?: return
+        scope.launch {
+            val songs = runCatching {
+                withContext(Dispatchers.IO) { com.example.mussicbrave.recommend.TasteEngine.radioFor(this@PlaybackService, db, seed) }
+            }.getOrNull().orEmpty().filter { it.id != seed.id }.distinctBy { it.id }
+            if (songs.isEmpty() || player.currentMediaItem?.mediaId != seed.id) return@launch
+            runCatching {
+                val index = player.currentMediaItemIndex
+                if (player.mediaItemCount > index + 1) player.removeMediaItems(index + 1, player.mediaItemCount)
+                player.shuffleModeEnabled = false
+                player.addMediaItems(songs.map { it.toMediaItem() })
+            }
+        }
+    }
+
+    /** Ejecuta trabajo (red, base de datos) fuera del hilo principal y lo devuelve como futuro para Media3. */
+    private fun <T> future(block: suspend () -> T): ListenableFuture<T> {
+        val result = SettableFuture.create<T>()
+        scope.launch {
+            try {
+                result.set(withContext(Dispatchers.IO) { block() })
+            } catch (e: Throwable) {
+                result.setException(e)
+            }
+        }
+        return result
+    }
+
+    private fun <T> page(items: List<T>, page: Int, pageSize: Int): List<T> {
+        if (pageSize <= 0 || pageSize == Int.MAX_VALUE) return items
+        val from = (page * pageSize).coerceAtMost(items.size)
+        return items.subList(from, (from + pageSize).coerceAtMost(items.size))
+    }
+
+    private inner class LibraryCallback : MediaLibrarySession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(SessionCommand(COMMAND_TOGGLE_LIKE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_REFRESH_LIKE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_TOGGLE_SHUFFLE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SET_AUTOPLAY, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SET_CROSSFADE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SET_PRIVATE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SET_QUALITY, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SET_LEVEL_VOLUME, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_GET_AUDIO_SESSION, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                COMMAND_TOGGLE_LIKE -> {
+                    session.player.currentMediaItem?.toSong()?.let { db.toggleLikeSong(it); com.example.mussicbrave.PcLink.notifyChanged() }
+                    updateLikeButton()
+                    // Avisamos a la app (mismo proceso) para que actualice el corazón
+                    PlaybackEvents.notifyLibraryChanged()
+                }
+                COMMAND_REFRESH_LIKE -> updateLikeButton()
+                COMMAND_TOGGLE_SHUFFLE -> session.player.shuffleModeEnabled = !session.player.shuffleModeEnabled
+                COMMAND_START_RADIO -> startRadio(session.player)
+                COMMAND_SET_AUTOPLAY -> autoplayEnabled = args.getBoolean(KEY_ENABLED, true)
+                COMMAND_SET_PRIVATE -> privateSession = args.getBoolean(KEY_ENABLED, false)
+                COMMAND_SET_LEVEL_VOLUME -> leveler.enabled = args.getBoolean(KEY_ENABLED, true)
+                COMMAND_SET_QUALITY -> StreamResolver.quality = args.getInt(KEY_AUDIO_QUALITY, 2)
+                COMMAND_SET_CROSSFADE -> crossfade?.durationMs = args.getInt(KEY_CROSSFADE_SECONDS, 0) * 1000L
+                COMMAND_GET_AUDIO_SESSION -> {
+                    val id = (session.player as? ExoPlayer)?.audioSessionId ?: 0
+                    return Futures.immediateFuture(
+                        SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putInt(KEY_AUDIO_SESSION, id) })
+                    )
+                }
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        // ---------------- Navegación (Android Auto)
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(autoLibrary.root(), params))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
+            LibraryResult.ofItemList(page(autoLibrary.children(parentId), page, pageSize), params)
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String
+        ): ListenableFuture<LibraryResult<MediaItem>> = future {
+            autoLibrary.item(mediaId)?.let { LibraryResult.ofItem(it, null) }
+                ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<Void>> = future {
+            val songs = autoLibrary.search(query)
+            session.notifySearchResultChanged(browser, query, songs.size, params)
+            LibraryResult.ofVoid()
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
+            if (autoLibrary.searchItems(query).isEmpty()) autoLibrary.search(query)
+            LibraryResult.ofItemList(page(autoLibrary.searchItems(query), page, pageSize), params)
+        }
+
+        // ---------------- Reproducir lo elegido en el coche (o por voz)
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // La propia app ya manda la cola completa y lista para sonar
+            if (mediaItems.isNotEmpty() && mediaItems.all { it.localConfiguration != null }) {
+                return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs))
+            }
+            return future {
+                val first = mediaItems.firstOrNull()
+                val voiceQuery = first?.requestMetadata?.searchQuery
+                val (songs, index) = when {
+                    // "Ok Google, pon … en AgommMusic"
+                    first != null && first.mediaId.isBlank() && !voiceQuery.isNullOrBlank() ->
+                        (autoLibrary.libraryMatch(voiceQuery.toString()) ?: autoLibrary.search(voiceQuery.toString())) to 0
+                    // "Ok Google, pon música en AgommMusic" (sin decir qué): tus Me gusta, o lo último escuchado
+                    first != null && first.mediaId.isBlank() ->
+                        autoLibrary.songsOf(AutoLibrary.LIKED).shuffled()
+                            .ifEmpty { autoLibrary.songsOf(AutoLibrary.RECENT) } to 0
+                    // Canción tocada en una carpeta: suena toda la carpeta desde ella
+                    mediaItems.size == 1 && first != null ->
+                        autoLibrary.resolveSelection(first) ?: (listOf(first.toSong()) to 0)
+                    else -> mediaItems.map { autoLibrary.resolveSelection(it)?.let { (l, i) -> l[i] } ?: it.toSong() } to
+                        startIndex.coerceAtLeast(0)
+                }
+                MediaSession.MediaItemsWithStartPosition(
+                    songs.map { it.toMediaItem() },
+                    index.coerceIn(0, (songs.size - 1).coerceAtLeast(0)),
+                    if (mediaItems.size == 1) 0L else startPositionMs
+                )
+            }
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>
+        ): ListenableFuture<MutableList<MediaItem>> {
+            if (mediaItems.all { it.localConfiguration != null }) return Futures.immediateFuture(mediaItems)
+            return future {
+                mediaItems.map { item ->
+                    item.takeIf { it.localConfiguration != null }
+                        ?: autoLibrary.resolveSelection(item)?.let { (list, index) -> list[index].toMediaItem() }
+                        ?: item.requestMetadata.searchQuery?.let { q -> autoLibrary.search(q.toString()).firstOrNull()?.toMediaItem() }
+                        ?: item.toSong().toMediaItem()
+                }.toMutableList()
+            }
+        }
+
+        // Al conectar el coche sin nada sonando, permite seguir con lo último que escuchaste
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val saved = store.load()
+                ?: return Futures.immediateFailedFuture(UnsupportedOperationException("Nada que reanudar"))
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(saved.queue.map { it.toMediaItem() }, saved.index, saved.positionMs)
+            )
+        }
+    }
+
+    companion object {
+        const val YT_SCHEME = "yt"
+        const val COMMAND_TOGGLE_LIKE = "com.example.mussicbrave.TOGGLE_LIKE"
+        const val COMMAND_REFRESH_LIKE = "com.example.mussicbrave.REFRESH_LIKE"
+        const val COMMAND_TOGGLE_SHUFFLE = "com.example.mussicbrave.TOGGLE_SHUFFLE"
+        const val COMMAND_SET_AUTOPLAY = "com.example.mussicbrave.SET_AUTOPLAY"
+        const val KEY_ENABLED = "enabled"
+        const val COMMAND_SET_CROSSFADE = "com.example.mussicbrave.SET_CROSSFADE"
+        const val SETTINGS_PREFS = "settings"
+        const val KEY_CROSSFADE_SECONDS = "crossfade_seconds"
+        const val COMMAND_SET_PRIVATE = "com.example.mussicbrave.SET_PRIVATE"
+        const val KEY_PRIVATE_SESSION = "private_session"
+        const val COMMAND_SET_QUALITY = "com.example.mussicbrave.SET_QUALITY"
+        const val KEY_AUDIO_QUALITY = "audio_quality"
+        const val COMMAND_START_RADIO = "com.example.mussicbrave.START_RADIO"
+        const val COMMAND_SET_LEVEL_VOLUME = "com.example.mussicbrave.SET_LEVEL_VOLUME"
+        const val KEY_LEVEL_VOLUME = "level_volume"
+        const val ACTION_ALARM_START = "com.example.mussicbrave.ALARM_START"
+        const val ACTION_QUICK_PLAY = "com.example.mussicbrave.QUICK_PLAY"
+        const val EXTRA_SOURCE = "source"
+        const val ACTION_ALARM_STOP = "com.example.mussicbrave.ALARM_STOP_PLAYBACK"
+        const val EXTRA_KEEP_PLAYING = "keep_playing"
+
+        /** Parar la alarma desde el receptor (mismo proceso: sin depender de arrancar servicios). */
+        @Volatile var stopAlarmNow: ((keepPlaying: Boolean) -> Unit)? = null
+
+        /** El despertador está sonando ahora mismo (lo mira la pantalla de la alarma). */
+        val alarmRinging = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+        /** Sesión privada: no se guarda historial ni escuchas. */
+        @Volatile var privateSession = false
+        const val COMMAND_GET_AUDIO_SESSION = "com.example.mussicbrave.GET_AUDIO_SESSION"
+        const val KEY_AUDIO_SESSION = "audio_session"
+
+        private var autoplayEnabled = true
+    }
+}
+
+// ---------------------------------------------------------------------- Conversión Song <-> MediaItem
+
+fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setMediaId(id)
+    .setUri("${PlaybackService.YT_SCHEME}:$id")
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setArtworkUri(Uri.parse(thumbnailUrl))
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .build()
+    )
+    .build()
+
+fun MediaItem.toSong(): Song = Song(
+    id = mediaId,
+    title = mediaMetadata.title?.toString().orEmpty(),
+    artist = mediaMetadata.artist?.toString().orEmpty(),
+    thumbnailUrl = mediaMetadata.artworkUri?.toString() ?: "https://i.ytimg.com/vi/$mediaId/hqdefault.jpg"
+)
+
+/**
+ * Las miniaturas de YouTube vienen con franjas negras (vídeo 16:9 dentro de una imagen 4:3).
+ * Para la notificación y la pantalla de bloqueo recortamos un cuadrado del centro, como una carátula.
+ */
+@OptIn(UnstableApi::class)
+private class SquareArtworkLoader(private val delegate: BitmapLoader) : BitmapLoader {
+    override fun supportsMimeType(mimeType: String) = delegate.supportsMimeType(mimeType)
+    override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = crop(delegate.decodeBitmap(data))
+    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> = crop(delegate.loadBitmap(uri))
+
+    private fun crop(future: ListenableFuture<Bitmap>): ListenableFuture<Bitmap> =
+        Futures.transform(future, { bitmap ->
+            val contentHeight = minOf(bitmap.height, bitmap.width * 9 / 16)
+            val side = minOf(bitmap.width, contentHeight)
+            val left = (bitmap.width - side) / 2
+            val top = (bitmap.height - side) / 2
+            Bitmap.createBitmap(bitmap, left, top, side, side)
+        }, MoreExecutors.directExecutor())
+}
