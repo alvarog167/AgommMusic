@@ -245,6 +245,8 @@ struct StreamInfo {
     let url: URL
     let duration: Double
     let size: Int64
+    /// Vídeo de la canción (HLS) para el modo vídeo.
+    var video: URL? = nil
 }
 
 enum StreamError: LocalizedError {
@@ -322,7 +324,8 @@ actor StreamResolver {
               let s = best["url"].str, let url = URL(string: s) else { throw StreamError.unavailable("Sin audio compatible") }
         let ms = best["approxDurationMs"].str.flatMap(Double.init) ?? 0
         let secs = j["videoDetails"]["lengthSeconds"].str.flatMap(Double.init) ?? 0
-        return StreamInfo(url: url, duration: ms > 0 ? ms / 1000 : secs, size: best["contentLength"].int64 ?? 0)
+        return StreamInfo(url: url, duration: ms > 0 ? ms / 1000 : secs, size: best["contentLength"].int64 ?? 0,
+                          video: j["streamingData"]["hlsManifestUrl"].str.flatMap(URL.init(string:)))
     }
 }
 

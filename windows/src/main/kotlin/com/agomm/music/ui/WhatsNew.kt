@@ -28,9 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 23
+private const val VERSION = 24
 
 private val news = listOf(
+    "🎬" to "Modo vídeo: en la pantalla completa del reproductor, pulsa el botón de vídeo y ves el videoclip de la canción sin que se corte la música",
+    "✨" to "Aleatorio inteligente: pulsa aleatorio dos veces y se mezclan en la cola canciones recomendadas parecidas (salen con ✨)",
+    "💚" to "Dar me gusta tiene animación: el corazón salta y suelta un anillo de puntitos, como en el móvil",
     "🌐" to "Nueva web: music.gomezcloud.es, para descargar AgommMusic en Android, Windows y iPhone",
     "⚖️" to "AgommMusic es software libre (GPLv3). En Ajustes tienes la privacidad, las condiciones de uso y las licencias",
     "🗑️" to "Puedes borrar tu cuenta también desde la web: music.gomezcloud.es/ayuda/borrar-cuenta",

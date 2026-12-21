@@ -33,6 +33,8 @@ enum class SidePanel { None, Lyrics, Queue }
 
 /** Navegación (con atrás/adelante como en Spotify) y avisos breves. */
 object Nav {
+    /** Pantalla completa: videoclip en lugar de la portada (modo vídeo). */
+    var videoMode by mutableStateOf(false)
     private val back = ArrayDeque<Screen>()
     private val forward = ArrayDeque<Screen>()
     var screen by mutableStateOf<Screen>(Screen.Home)

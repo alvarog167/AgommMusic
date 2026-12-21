@@ -114,10 +114,7 @@ fun SongRow(
             }
             val liked = LibraryStore.isLiked(song.id)
             if (liked || hovered) {
-                HoverIcon(
-                    if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    "Me gusta", tint = if (liked) Green else TextSub, size = 18.dp
-                ) { toggleLike(song) }
+                LikeButton(liked, 18.dp) { toggleLike(song) }
             } else Spacer(Modifier.width(32.dp))
             Box {
                 HoverIcon(Icons.Default.MoreHoriz, "Más", tint = if (hovered) TextSub else Color.Transparent, size = 20.dp) { menu = true }

@@ -12,6 +12,8 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var panel = Demo.screen == "lyrics" ? 1 : 0 // 0 portada, 1 letra, 2 cola
     @State private var drag: CGFloat = 0
+    /// Modo vídeo: el videoclip en lugar de la portada.
+    @AppStorage("videoMode") private var videoMode = false
 
     var body: some View {
         if let s = player.current {
@@ -33,6 +35,9 @@ struct PlayerView: View {
                     case 1: LyricsPanel(song: s).transition(.opacity)
                     case 2: QueuePanel().transition(.opacity)
                     default:
+                        if videoMode {
+                            VideoSurface(song: s).padding(.horizontal, 16).transition(.opacity)
+                        } else {
                         Cover(url: s.thumb, corner: 12)
                             .aspectRatio(1, contentMode: .fit)
                             .scaleEffect(player.isPlaying ? 1 : 0.9)
@@ -46,6 +51,7 @@ struct PlayerView: View {
                             .animation(.spring(response: 0.45, dampingFraction: 0.7), value: player.isPlaying)
                             .padding(.horizontal, 26)
                             .transition(.opacity)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,19 +63,16 @@ struct PlayerView: View {
                             Text(s.artist).font(.fig(16)).foregroundColor(.white.opacity(0.75)).lineLimit(1)
                         }
                         Spacer()
-                        Button { lib.toggleLike(s) } label: { Image(systemName: lib.isLiked(s.id) ? "heart.fill" : "heart").font(.system(size: 27)).foregroundColor(lib.isLiked(s.id) ? .accentGreen : .white).frame(width: 46, height: 46) }
-                            .buttonStyle(Bounce(scale: 0.75)).accessibilityLabel("Me gusta")
+                        LikeButton(liked: lib.isLiked(s.id), size: 27) { lib.toggleLike(s) }
                     }
                     SeekBar()
                     HStack {
-                        Button { player.toggleShuffle() } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: "shuffle").font(.system(size: 22, weight: .semibold)).foregroundColor(player.shuffle ? .accentGreen : .white.opacity(0.85))
-                                Circle().fill(player.shuffle ? Color.accentGreen : .clear).frame(width: 4, height: 4)
-                            }
-                            .frame(width: 48, height: 48)
+                        // Aleatorio → aleatorio inteligente (✨) → apagado, como en Android
+                        Button { player.cycleShuffle() } label: {
+                            ShuffleGlyph(active: player.shuffle, smart: player.smartShuffle).frame(width: 48, height: 48)
                         }
                         .buttonStyle(Bounce(scale: 0.8)).accessibilityLabel("Aleatorio")
+                        .accessibilityValue(player.smartShuffle ? "Aleatorio inteligente" : player.shuffle ? "Activado" : "Desactivado")
                         Spacer()
                         Button { player.previous() } label: { Image(systemName: "backward.end.fill").font(.system(size: 30)).foregroundColor(.white).frame(width: 56, height: 56) }.buttonStyle(Bounce(scale: 0.8)).accessibilityLabel("Anterior")
                         Spacer()
@@ -99,6 +102,10 @@ struct PlayerView: View {
                             .accessibilityLabel("Escuchar en el PC")
                         }
                         Spacer()
+                        Button { withAnimation(.easeInOut(duration: 0.25)) { videoMode.toggle(); panel = 0 } } label: {
+                            Image(systemName: videoMode ? "photo" : "play.rectangle").font(.system(size: 20, weight: .semibold)).foregroundColor(videoMode ? .accentGreen : .white.opacity(0.85))
+                        }
+                        .accessibilityLabel(videoMode ? "Ver portada" : "Ver videoclip")
                         panelButton("quote.bubble", 1, "Letra")
                         panelButton("list.bullet", 2, "Cola")
                         ShareLink(item: "https://music.youtube.com/watch?v=" + s.id) { Image(systemName: "square.and.arrow.up").font(.system(size: 19)).foregroundColor(.white.opacity(0.85)) }
@@ -255,7 +262,14 @@ struct QueuePanel: View {
             ForEach(up, id: \.offset) { i, s in
                 HStack(spacing: 12) {
                     Cover(url: s.thumb, corner: 5).frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: 2) { Text(s.title).font(.fig(15)).foregroundColor(.white).lineLimit(1); Text(s.artist).font(.fig(12)).foregroundColor(.white.opacity(0.7)).lineLimit(1) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.title).font(.fig(15)).foregroundColor(.white).lineLimit(1)
+                        HStack(spacing: 4) {
+                            // Añadida por el aleatorio inteligente
+                            if player.smartIds.contains(s.id) { Image(systemName: "sparkles").font(.system(size: 11, weight: .bold)).foregroundColor(.accentGreen).accessibilityLabel("Recomendada") }
+                            Text(s.artist).font(.fig(12)).foregroundColor(.white.opacity(0.7)).lineLimit(1)
+                        }
+                    }
                     Spacer()
                 }
                 .contentShape(Rectangle()).onTapGesture { player.jump(to: start + i) }
@@ -414,7 +428,7 @@ struct SettingsView: View {
                     item("chevron.left.forwardslash.chevron.right", "Licencias", "Software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify") { Legal.open(Legal.licenses) }
                 }
                 Section("Novedades") {
-                    ForEach(["Nueva web: music.gomezcloud.es, para descargar AgommMusic", "AgommMusic es software libre (GPLv3): en Ajustes → Legal tienes la privacidad, las condiciones y las licencias", "Puedes borrar tu cuenta también desde la web", "Tus mixes cambian cada día: otras canciones y nuevas recomendaciones, sin repetir lo de ayer", "Tu resumen ya no cuenta dos veces las escuchas que llegan del PC y de tu cuenta", "Ahora entras con tu cuenta: tu biblioteca es la misma en el iPhone, el móvil y el PC", "Se sincroniza sola una vez al día, o cuando quieras desde Ajustes → Sincronizar ahora", "Se vincula sola con tu PC al entrar con tu cuenta: ya no hace falta escanear el QR", "Tu música de YouTube Music sin anuncios, con la pantalla apagada y controles en el bloqueo", "Letras sincronizadas, mixes, radios y tu resumen", "Descargas con el nombre de la canción en la app Archivos", "Vinculada con AgommMusic para Windows: playlists, me gusta, resumen y mando"], id: \.self) { t in
+                    ForEach(["Modo vídeo: en el reproductor, toca el botón de vídeo y ves el videoclip sin que se corte la música", "Aleatorio inteligente: toca aleatorio dos veces y se mezclan canciones recomendadas parecidas (salen con ✨)", "Dar me gusta tiene animación: el corazón salta y suelta un anillo de puntitos", "Al poner una canción desde la búsqueda, después siguen canciones del mismo artista y estilo", "Nueva web: music.gomezcloud.es, para descargar AgommMusic", "AgommMusic es software libre (GPLv3): en Ajustes → Legal tienes la privacidad, las condiciones y las licencias", "Puedes borrar tu cuenta también desde la web", "Tus mixes cambian cada día: otras canciones y nuevas recomendaciones, sin repetir lo de ayer", "Tu resumen ya no cuenta dos veces las escuchas que llegan del PC y de tu cuenta", "Ahora entras con tu cuenta: tu biblioteca es la misma en el iPhone, el móvil y el PC", "Se sincroniza sola una vez al día, o cuando quieras desde Ajustes → Sincronizar ahora", "Se vincula sola con tu PC al entrar con tu cuenta: ya no hace falta escanear el QR", "Tu música de YouTube Music sin anuncios, con la pantalla apagada y controles en el bloqueo", "Letras sincronizadas, mixes, radios y tu resumen", "Descargas con el nombre de la canción en la app Archivos", "Vinculada con AgommMusic para Windows: playlists, me gusta, resumen y mando"], id: \.self) { t in
                         Label { Text(t).font(.fig(14)).foregroundColor(.sub) } icon: { Image(systemName: "sparkles").foregroundColor(.accentGreen) }.listRowBackground(Color.elevated)
                     }
                 }

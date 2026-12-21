@@ -798,7 +798,7 @@ struct SearchView: View {
         }
         if !songs.isEmpty {
             SectionTitle("Canciones")
-            ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in SongRow(song: s) { player.play(songs, at: i, source: "Búsqueda") } }
+            ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in SongRow(song: s) { player.play([s], source: "Búsqueda") /* luego siguen canciones del mismo artista y estilo */ } }
         }
         if artists.count > 1 {
             SectionTitle("Artistas")

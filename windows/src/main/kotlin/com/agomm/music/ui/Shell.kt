@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -377,9 +378,7 @@ private fun PlayerBar() {
                         }
                         Spacer(Modifier.width(8.dp))
                         val liked = LibraryStore.isLiked(s.id)
-                        HoverIcon(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Me gusta", tint = if (liked) Green else TextSub, size = 18.dp) {
-                            toggleLike(s)
-                        }
+                        LikeButton(liked, 18.dp) { toggleLike(s) }
                     }
                 } else Spacer(Modifier.height(56.dp))
             }
@@ -387,7 +386,7 @@ private fun PlayerBar() {
         // Centro: controles + progreso
         Column(Modifier.weight(0.4f), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShuffleButton(Player.shuffle, 20.dp) { Player.toggleShuffle() }
+                ShuffleButton(Player.shuffle, 20.dp, smart = Player.smartShuffle) { Player.cycleShuffle() }
                 ControlIcon(Icons.Default.SkipPrevious, "Anterior", 28.dp) { Player.previous() }
                 PlayCircleButton(Player.isPlaying, 40.dp, loading = Player.isLoading && Player.isPlaying) { Player.toggle() }
                 ControlIcon(Icons.Default.SkipNext, "Siguiente", 28.dp) { Player.next() }
@@ -555,7 +554,14 @@ private fun QueueRow(s: com.agomm.music.Song, current: Boolean, onRemove: (() ->
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(s.title, color = if (current) Green else TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                Text(s.artist, color = TextSub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Añadida por el aleatorio inteligente
+                    if (s.id in Player.smartIds) {
+                        Icon(androidx.compose.material.icons.Icons.Default.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(s.artist, color = TextSub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                }
             }
             if (onRemove != null && hovered) HoverIcon(Icons.Default.Close, "Quitar de la cola", size = 16.dp, onClick = onRemove)
         }

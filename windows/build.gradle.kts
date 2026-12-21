@@ -26,6 +26,11 @@ dependencies {
     implementation("org.openjfx:javafx-base:$fx:win")
     implementation("org.openjfx:javafx-graphics:$fx:win")
     implementation("org.openjfx:javafx-media:$fx:win")
+    // Modo vídeo: el videoclip se dibuja con JavaFX dentro de la ventana
+    implementation("org.openjfx:javafx-swing:$fx:win")
+    // Los vídeos de YouTube vienen en MP4 fragmentado (JavaFX no lo abre): se pasa a MP4 normal
+    implementation("org.mp4parser:isoparser:1.9.56")
+    implementation("org.mp4parser:muxer:1.9.56")
 }
 
 kotlin { jvmToolchain { languageVersion.set(JavaLanguageVersion.of(25)) } ; compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) } }

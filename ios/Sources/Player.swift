@@ -13,6 +13,11 @@ final class Player: ObservableObject {
     @Published private(set) var loading = false
     @Published private(set) var duration: Double = 0
     @Published private(set) var shuffle = false
+    /// Aleatorio inteligente (como en Android): mete canciones recomendadas parecidas en la cola.
+    @Published private(set) var smartShuffle = false
+    /// Canciones que ha añadido el aleatorio inteligente (en la cola salen con ✨).
+    @Published private(set) var smartIds: Set<String> = []
+    private var smartTask: Task<Void, Never>?
     @Published private(set) var source = ""
     @Published var sleepAt: Date?
     @Published var sleepEndOfSong = false
@@ -88,7 +93,10 @@ final class Player: ObservableObject {
         flush()
         original = songs
         self.source = source
+        smartTask?.cancel()
+        smartIds = []
         if shuffled { shuffle = true }
+        if !shuffle { smartShuffle = false }
         if shuffle {
             var rest = songs
             let first = rest.remove(at: i)
@@ -100,6 +108,7 @@ final class Player: ObservableObject {
         }
         isPlaying = true
         load(startAt: startAt)
+        if smartShuffle { addSmartSongs() }
     }
 
     func startRadio(_ s: Song) {
@@ -336,6 +345,53 @@ final class Player: ObservableObject {
         av.seek(to: CMTime(seconds: s, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.3, preferredTimescale: 600)) { [weak self] _ in
             Task { @MainActor in self?.updateNowPlaying() }
         }
+    }
+
+    /// Botón de aleatorio: apagado → aleatorio → aleatorio inteligente → apagado.
+    func cycleShuffle() {
+        if !shuffle { toggleShuffle() }
+        else if !smartShuffle { smartShuffle = true; addSmartSongs(); Toast.shared.show("Aleatorio inteligente") }
+        else { disableSmartShuffle(); toggleShuffle() }
+    }
+
+    private func addSmartSongs() {
+        let base = queue.filter { !smartIds.contains($0.id) }
+        guard !base.isEmpty else { return }
+        smartTask?.cancel()
+        smartTask = Task {
+            let count = min(max(base.count / 3, 3), 30)
+            var known = Set(queue.map(\.id))
+            var extra: [Song] = []
+            // Radios de varias canciones de la cola, para que se parezcan a toda la lista
+            for seed in base.shuffled().prefix(5) where extra.count < count {
+                let t = await YTMusic.radio(seed.id).map(\.song).filter { !known.contains($0.id) }.shuffled().prefix(count / 4 + 2)
+                for s in t where !known.contains(s.id) { extra.append(s); known.insert(s.id) }
+            }
+            guard !Task.isCancelled, smartShuffle, !extra.isEmpty else { return }
+            extra = Array(extra.prefix(count))
+            smartIds.formUnion(extra.map(\.id))
+            // Se reparten al azar entre las que quedan por sonar
+            var up = Array(queue.suffix(from: min(index + 1, queue.count)))
+            for s in extra { up.insert(s, at: Int.random(in: 0...up.count)) }
+            queue = Array(queue.prefix(index + 1)) + up
+            save()
+        }
+    }
+
+    private func disableSmartShuffle() {
+        smartShuffle = false
+        smartTask?.cancel()
+        let ids = smartIds
+        smartIds = []
+        let cur = index
+        var kept: [Song] = []
+        var newIndex = 0
+        for (i, s) in queue.enumerated() where i == cur || !ids.contains(s.id) {
+            if i == cur { newIndex = kept.count }
+            kept.append(s)
+        }
+        queue = kept
+        index = newIndex
     }
 
     func toggleShuffle() {

@@ -1,5 +1,10 @@
 package com.agomm.music.ui
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.OndemandVideo
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
@@ -163,24 +168,38 @@ fun NowPlayingScreen(onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color, Color(0xFF0E0E0E))))) {
         Row(Modifier.fillMaxSize().padding(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(440.dp).scale(coverScale * (if (playing) breathe else 1f))
-                        .shadow(40.dp, RoundedCornerShape(12.dp))
-                ) {
-                    androidx.compose.animation.Crossfade(song.thumbnailUrl, animationSpec = tween(500)) { url ->
-                        Thumb(url, Modifier.fillMaxSize(), 12.dp)
+                if (Nav.videoMode) {
+                    // Modo vídeo: el videoclip en lugar de la portada
+                    VideoSurface(
+                        song,
+                        Modifier.widthIn(max = 760.dp).fillMaxWidth().aspectRatio(16f / 9f)
+                            .shadow(40.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
+                    )
+                    Spacer(Modifier.height(18.dp))
+                } else {
+                    Box(
+                        Modifier.size(440.dp).scale(coverScale * (if (playing) breathe else 1f))
+                            .shadow(40.dp, RoundedCornerShape(12.dp))
+                    ) {
+                        androidx.compose.animation.Crossfade(song.thumbnailUrl, animationSpec = tween(500)) { url ->
+                            Thumb(url, Modifier.fillMaxSize(), 12.dp)
+                        }
                     }
+                    Spacer(Modifier.height(18.dp))
+                    Visualizer(Modifier.width(440.dp).height(48.dp), playing)
+                    Spacer(Modifier.height(14.dp))
                 }
-                Spacer(Modifier.height(18.dp))
-                Visualizer(Modifier.width(440.dp).height(48.dp), playing)
-                Spacer(Modifier.height(14.dp))
                 Row(Modifier.width(440.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(song.title, color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(song.artist, color = TextMain.copy(alpha = 0.75f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     val liked = LibraryStore.isLiked(song.id)
-                    HoverIcon(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Me gusta", tint = if (liked) Green else TextMain, size = 28.dp) { toggleLike(song) }
+                    HoverIcon(
+                        if (Nav.videoMode) Icons.Default.Image else Icons.Default.OndemandVideo,
+                        if (Nav.videoMode) "Ver portada" else "Ver videoclip", tint = if (Nav.videoMode) Green else TextMain, size = 26.dp
+                    ) { Nav.videoMode = !Nav.videoMode }
+                    LikeButton(liked, 28.dp, TextMain) { toggleLike(song) }
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.width(440.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -195,7 +214,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    ShuffleButton(Player.shuffle, 26.dp, inactive = TextMain.copy(alpha = 0.8f)) { Player.toggleShuffle() }
+                    ShuffleButton(Player.shuffle, 26.dp, inactive = TextMain.copy(alpha = 0.8f), smart = Player.smartShuffle) { Player.cycleShuffle() }
                     ControlIcon(Icons.Default.SkipPrevious, "Anterior", 42.dp) { Player.previous() }
                     PlayCircleButton(playing, 68.dp) { Player.toggle() }
                     ControlIcon(Icons.Default.SkipNext, "Siguiente", 42.dp) { Player.next() }
@@ -652,7 +671,14 @@ private fun UpNext() {
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(s.title, color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(s.artist, color = TextMain.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Añadida por el aleatorio inteligente
+                            if (s.id in Player.smartIds) {
+                                Icon(androidx.compose.material.icons.Icons.Default.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(s.artist, color = TextMain.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }

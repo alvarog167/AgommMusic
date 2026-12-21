@@ -103,6 +103,9 @@ object Player {
         originalOrder = songs
         queueSource = source
         shuffle = shuffled
+        smartJob?.cancel()
+        smartIds = emptySet()
+        if (!shuffled) smartShuffle = false
         if (shuffled) {
             val first = songs[start.coerceIn(songs.indices)]
             queue = listOf(first) + (songs - first).shuffled()
@@ -112,6 +115,7 @@ object Player {
             index = start.coerceIn(songs.indices)
         }
         load(autoPlay = true)
+        if (smartShuffle) addSmartSongs()
     }
 
     fun toggle() {
@@ -167,6 +171,64 @@ object Player {
     fun toggleMute() {
         muted = !muted
         applyVolume()
+    }
+
+    // ------------------------------------------------------------------ Aleatorio inteligente
+
+    /** Aleatorio inteligente (como en el móvil): mete en la cola canciones recomendadas parecidas. */
+    var smartShuffle by mutableStateOf(false)
+        private set
+    /** Canciones que ha añadido el aleatorio inteligente (en la cola salen con ✨). */
+    var smartIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    private var smartJob: Job? = null
+
+    /** Botón de aleatorio: apagado → aleatorio → aleatorio inteligente → apagado. */
+    fun cycleShuffle() {
+        when {
+            !shuffle -> toggleShuffle()
+            !smartShuffle -> { smartShuffle = true; addSmartSongs() }
+            else -> { disableSmartShuffle(); toggleShuffle() }
+        }
+    }
+
+    private fun addSmartSongs() {
+        val base = queue.filter { it.id !in smartIds }
+        if (base.isEmpty()) return
+        smartJob?.cancel()
+        smartJob = scope.launch {
+            val count = (base.size / 3).coerceIn(3, 30)
+            val known = queue.map { it.id }.toSet()
+            val out = LinkedHashMap<String, Song>()
+            // Radios de varias canciones de la cola, para que se parezcan a toda la lista y no a una sola
+            withContext(Dispatchers.IO) {
+                for (seed in base.shuffled().take(5)) {
+                    if (out.size >= count) break
+                    runCatching { YouTubeMusic.radio(seed.id) }.getOrDefault(emptyList()).map { it.song }
+                        .filter { it.id !in known }.shuffled().take(count / 4 + 2)
+                        .forEach { out.putIfAbsent(it.id, it) }
+                }
+            }
+            val extra = out.values.take(count)
+            if (!smartShuffle || extra.isEmpty()) return@launch
+            smartIds = smartIds + extra.map { it.id }
+            // Se reparten al azar entre las que quedan por sonar
+            val upcoming = queue.drop(index + 1).toMutableList()
+            extra.forEach { upcoming.add(kotlin.random.Random.nextInt(upcoming.size + 1), it) }
+            queue = queue.take(index + 1) + upcoming
+            prefetch()
+        }
+    }
+
+    private fun disableSmartShuffle() {
+        smartShuffle = false
+        smartJob?.cancel()
+        val ids = smartIds
+        smartIds = emptySet()
+        val cur = current
+        val kept = queue.filterIndexed { i, s -> i == index || s.id !in ids }
+        queue = kept
+        index = kept.indexOfFirst { it === cur }.coerceAtLeast(0)
     }
 
     fun toggleShuffle() {

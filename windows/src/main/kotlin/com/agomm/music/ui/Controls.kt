@@ -1,5 +1,10 @@
 package com.agomm.music.ui
 
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.AutoAwesome
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -121,21 +126,86 @@ fun ControlIcon(icon: ImageVector, description: String, size: Dp, tint: Color = 
     }
 }
 
-/** Aleatorio como en el móvil: verde cuando está activo y con el puntito debajo. */
+/** Aleatorio como en el móvil: verde cuando está activo, con el puntito debajo y destello ✨ si es el inteligente. */
 @Composable
-fun ShuffleButton(active: Boolean, size: Dp, inactive: Color = TextSub, onClick: () -> Unit) {
+fun ShuffleButton(active: Boolean, size: Dp, inactive: Color = TextSub, smart: Boolean = false, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val tint by animateColorAsState(if (active) Green else if (hovered) Color.White else inactive)
     val dot by animateDpAsState(if (active) 4.dp else 0.dp)
+    // El destello aparece con un pequeño giro y rebote
+    val sparkle by animateFloatAsState(if (smart) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 300f))
     Column(
         Modifier.size(size + 16.dp).hoverable(src).bounceClick(0.8f, 1.08f, onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {
-        Icon(ShuffleIcon, "Aleatorio", tint = tint, modifier = Modifier.size(size))
+        Box {
+            Icon(ShuffleIcon, if (smart) "Aleatorio inteligente" else "Aleatorio", tint = tint, modifier = Modifier.size(size))
+            if (sparkle > 0.01f) {
+                Icon(
+                    androidx.compose.material.icons.Icons.Default.AutoAwesome, null, tint = Green,
+                    modifier = Modifier.size(size * 0.5f).align(Alignment.TopEnd).graphicsLayer {
+                        translationX = size.toPx() * 0.25f
+                        translationY = -size.toPx() * 0.2f
+                        scaleX = sparkle; scaleY = sparkle
+                        rotationZ = (1f - sparkle) * -180f
+                    }
+                )
+            }
+        }
         Spacer(Modifier.height(3.dp))
         Box(Modifier.size(dot).clip(CircleShape).background(Green))
+    }
+}
+
+/**
+ * Me gusta como en el móvil: el corazón da un saltito, se pone verde y suelta un anillo de puntitos
+ * (al quitarlo se encoge un momento).
+ */
+@Composable
+fun LikeButton(liked: Boolean, size: Dp, inactive: Color = TextSub, onToggle: () -> Unit) {
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val burst = remember { androidx.compose.animation.core.Animatable(1f) }
+    val firstRun = remember { booleanArrayOf(true) }
+    androidx.compose.runtime.LaunchedEffect(liked) {
+        if (firstRun[0]) { firstRun[0] = false; return@LaunchedEffect }
+        if (liked) launch {
+            burst.snapTo(0f)
+            burst.animateTo(1f, tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        scale.animateTo(if (liked) 1.4f else 0.7f, tween(110))
+        scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f))
+    }
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val tint by animateColorAsState(if (liked) Green else if (hovered) Color.White else inactive)
+    Box(
+        Modifier.size(size + 12.dp).hoverable(src)
+            .clickable(interactionSource = src, indication = null, onClick = onToggle)
+            .drawBehind {
+                val p = burst.value
+                if (p >= 1f) return@drawBehind
+                // Anillo de 8 puntitos verdes y blancos que se alejan y se desvanecen
+                val base = this.size.minDimension / 2f
+                val radius = base * (0.35f + 0.75f * p)
+                val r = base * 0.09f * (1f - p * 0.6f)
+                for (i in 0 until 8) {
+                    val a = Math.toRadians(i * 45.0 + 22.5)
+                    drawCircle(
+                        if (i % 2 == 0) Green else Color.White, r,
+                        center + androidx.compose.ui.geometry.Offset((kotlin.math.cos(a) * radius).toFloat(), (kotlin.math.sin(a) * radius).toFloat()),
+                        alpha = (1f - p).coerceIn(0f, 1f)
+                    )
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            if (liked) androidx.compose.material.icons.Icons.Default.Favorite else androidx.compose.material.icons.Icons.Default.FavoriteBorder,
+            if (liked) "Quitar de Me gusta" else "Me gusta", tint = tint,
+            modifier = Modifier.size(size).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+        )
     }
 }
 

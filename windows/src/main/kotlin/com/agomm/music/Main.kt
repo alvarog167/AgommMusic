@@ -92,7 +92,7 @@ fun main(args: Array<String>) {
                     e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> { com.agomm.music.ui.Nav.showShortcuts = true; true }
                     e.isCtrlPressed && e.key == Key.DirectionUp -> { Player.changeVolume(Player.volume + 0.05f); true }
                     e.isCtrlPressed && e.key == Key.DirectionDown -> { Player.changeVolume(Player.volume - 0.05f); true }
-                    e.isCtrlPressed && e.key == Key.S -> { Player.toggleShuffle(); true }
+                    e.isCtrlPressed && e.key == Key.S -> { Player.cycleShuffle(); true }
                     e.isCtrlPressed && e.key == Key.F -> { if (Player.current != null) com.agomm.music.ui.Nav.nowPlaying = true; true }
                     else -> false
                 }

@@ -231,7 +231,7 @@ object LinkServer {
                     "toggle" -> Player.toggle()
                     "next" -> Player.next()
                     "prev" -> Player.previous()
-                    "shuffle" -> Player.toggleShuffle()
+                    "shuffle" -> Player.cycleShuffle()
                     "seek" -> Player.seek(body.optLong("value"))
                     "volume" -> Player.changeVolume(body.optDouble("value", 0.7).toFloat())
                     "play" -> {
