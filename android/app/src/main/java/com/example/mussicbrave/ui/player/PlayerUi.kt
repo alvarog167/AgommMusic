@@ -372,7 +372,7 @@ fun NowPlayingScreen(
     onClose: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenSleepTimer: () -> Unit,
-    onGoToArtist: (Song) -> Unit,
+    onGoToArtist: (artistName: String) -> Unit,
     onMore: (Song) -> Unit,
     onShare: (Song) -> Unit = {}
 ) {
@@ -417,10 +417,12 @@ fun NowPlayingScreen(
         label = "artScale"
     )
 
-    // Letra: esperamos a conocer la duración real para elegir la versión mejor sincronizada
+    // Letra: esperamos como mucho 2 s a conocer la duración real (para elegir la versión mejor
+    // sincronizada) y a la vez se prepara la de la siguiente canción, para que salga al instante
     val lyricsState by produceState<LyricsState>(LyricsState.Loading, song.id) {
         value = LyricsState.Loading
-        withTimeoutOrNull(4_000) { snapshotFlow { controller.duration }.first { it > 0f } }
+        controller.queue.getOrNull(controller.currentIndex + 1)?.let { LyricsRepository.prefetch(it) }
+        withTimeoutOrNull(2_000) { snapshotFlow { controller.duration }.first { it > 0f } }
         val lyrics = LyricsRepository.lyricsFor(song, controller.duration)
         value = lyrics?.let { LyricsState.Loaded(it) } ?: LyricsState.NotFound
     }
@@ -632,13 +634,12 @@ fun NowPlayingScreen(
                                 maxLines = 1,
                                 modifier = Modifier.basicMarquee()
                             )
-                            Text(
+                            // Cada artista es un enlace a su perfil
+                            com.example.mussicbrave.ui.components.ArtistNames(
                                 s.artist,
                                 color = Color.White.copy(alpha = 0.7f),
                                 fontSize = 16.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { onGoToArtist(s) }
+                                onArtist = onGoToArtist
                             )
                         }
                     }
@@ -774,7 +775,7 @@ fun NowPlayingScreen(
                     onOpen = { if (lyricsState is LyricsState.Loaded) showLyrics = true }
                 )
                 UpNextCard(controller, onOpenQueue)
-                ArtistCard(song, dominant) { onGoToArtist(song) }
+                ArtistCard(song, dominant) { onGoToArtist(com.example.mussicbrave.primaryArtist(song.artist)) }
                 Spacer(Modifier.navigationBarsPadding().height(24.dp))
             }
         }

@@ -18,6 +18,7 @@ class AgommApp : Application(), ImageLoaderFactory {
         runCatching { com.example.mussicbrave.ui.theme.Accent.init(this) }
         runCatching { Updater.init(this) }
         runCatching { CloudAccount.init(this) }
+        runCatching { LyricsRepository.init(this) }
         runCatching { AccountSync.init(this) }
         // Tras actualizar la app Android borra sus tareas: volvemos a programar la sincronización con el PC
         if (PcLink.current(this) != null) runCatching { PcSyncJob.schedule(this) }

@@ -1,6 +1,8 @@
 package com.example.mussicbrave
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.HttpURLConnection
@@ -33,22 +35,38 @@ data class Lyrics(val synced: List<LyricLine>, val plain: String) {
     }
 }
 
-/** Letras desde LRCLIB (lrclib.net), una base de datos abierta y gratuita de letras sincronizadas. */
+/**
+ * Letras desde LRCLIB (lrclib.net), una base de datos abierta y gratuita de letras sincronizadas.
+ *
+ * Rápido como ytm-rs: las tres consultas van a la vez y con tiempo límite, lo encontrado se guarda
+ * en disco (una canción ya escuchada sale al instante, también tras reiniciar) y la letra de la
+ * siguiente canción se busca mientras suena la actual ([prefetch]).
+ */
 object LyricsRepository {
+
+    /** Carpeta de la app, puesta al arrancar ([init]). */
+    @Volatile private var root: java.io.File? = null
+
+    fun init(context: android.content.Context) { root = context.filesDir }
 
     private val cache = ConcurrentHashMap<String, Lyrics>()
     private val missing = ConcurrentHashMap.newKeySet<String>()
     private val timeRegex = Regex("""\[(\d+):(\d+)(?:[.:](\d+))?]""")
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    /** Búsquedas en marcha: la de la pantalla y la anticipada comparten la misma. */
+    private val inFlight = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<Candidate>?>>()
+    private val dir: java.io.File by lazy { java.io.File(root ?: java.io.File(System.getProperty("java.io.tmpdir")), "lyrics").apply { mkdirs() } }
+    /** «Esta canción no tiene letra» se cree 3 días; luego se vuelve a mirar. */
+    private const val MISS_TTL_MS = 3L * 24 * 3600 * 1000
 
     suspend fun lyricsFor(song: Song, durationSec: Float): Lyrics? = withContext(Dispatchers.IO) {
         cache[song.id]?.let { return@withContext it }
         if (song.id in missing) return@withContext null
-
-        val title = cleanTitle(song.title)
-        val artist = primaryArtist(song.artist)
-        val candidates = search("track_name=${enc(title)}&artist_name=${enc(artist)}")
-            .ifEmpty { search("q=${enc("$artist $title")}") }
-
+        readDisk(song.id)?.let { (found, lyrics) ->
+            if (found && lyrics != null) cache[song.id] = lyrics else missing += song.id
+            return@withContext lyrics
+        }
+        val candidates = candidates(song).await() ?: return@withContext null // sin conexión: se reintentará
         // Preferimos letra sincronizada y con la duración más parecida (los vídeos a veces llevan intro)
         val best = candidates
             .filter { it.synced.isNotEmpty() || it.plain.isNotBlank() }
@@ -56,21 +74,46 @@ object LyricsRepository {
                 val durationPenalty = if (durationSec > 0 && c.duration > 0) abs(c.duration - durationSec) else 30f
                 durationPenalty + (if (c.synced.isEmpty()) 1000f else 0f)
             }
-
         val lyrics = best?.let { Lyrics(it.synced, it.plain) }
         if (lyrics != null) cache[song.id] = lyrics else missing += song.id
+        // Al disco solo si se eligió sabiendo la duración (o no había dónde elegir)
+        if (durationSec > 0 || candidates.size <= 1) writeDisk(song.id, lyrics)
         lyrics
     }
 
+    /** Busca ya la letra de [song] (la siguiente de la cola) para que salga al instante. */
+    fun prefetch(song: Song) {
+        if (cache.containsKey(song.id) || song.id in missing) return
+        scope.launch {
+            if (readDisk(song.id) == null) candidates(song).await()
+        }
+    }
+
+    private fun candidates(song: Song): kotlinx.coroutines.Deferred<List<Candidate>?> =
+        inFlight[song.id]?.takeIf { !it.isCompleted || it.getCompleted() != null } ?: scope.async {
+            val title = cleanTitle(song.title)
+            val artist = primaryArtist(song.artist)
+            // A la vez: por título y artista, y por texto libre (por si el título viene raro)
+            val exact = async { search("track_name=${enc(title)}&artist_name=${enc(artist)}") }
+            val loose = async { search("q=${enc("$artist $title")}") }
+            val first = exact.await()
+            if (first != null && first.any { it.synced.isNotEmpty() }) { loose.cancel(); first }
+            else {
+                val second = loose.await()
+                if (first == null && second == null) null else first.orEmpty() + second.orEmpty()
+            }
+        }.also { inFlight[song.id] = it }
+
     private data class Candidate(val duration: Float, val synced: List<LyricLine>, val plain: String)
 
-    private fun search(query: String): List<Candidate> = try {
+    /** null = no ha respondido (sin conexión o tarda demasiado). */
+    private fun search(query: String): List<Candidate>? = try {
         val connection = URL("https://lrclib.net/api/search?$query").openConnection() as HttpURLConnection
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 15_000
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 8_000
         connection.setRequestProperty("User-Agent", "AgommMusic (Android)")
         if (connection.responseCode != 200) {
-            emptyList()
+            if (connection.responseCode >= 500) null else emptyList()
         } else {
             val array = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
             (0 until array.length()).mapNotNull { i ->
@@ -84,8 +127,33 @@ object LyricsRepository {
             }.take(10)
         }
     } catch (e: Exception) {
-        e.printStackTrace()
-        emptyList()
+        null
+    }
+
+    // ------------------------------------------------------------------ Disco
+
+    /** (encontrada, letra) o null si no está guardada o ha caducado. */
+    private fun readDisk(id: String): Pair<Boolean, Lyrics?>? = runCatching {
+        val file = java.io.File(dir, "$id.json").takeIf { it.isFile } ?: return null
+        val json = org.json.JSONObject(file.readText())
+        if (!json.optBoolean("found")) {
+            if (System.currentTimeMillis() - json.optLong("at") > MISS_TTL_MS) { file.delete(); return null }
+            return false to null
+        }
+        val lines = json.optJSONArray("synced") ?: JSONArray()
+        val synced = (0 until lines.length()).map { i -> lines.getJSONArray(i).let { LyricLine(it.getLong(0), it.getString(1)) } }
+        true to Lyrics(synced, json.optString("plain"))
+    }.getOrNull()
+
+    private fun writeDisk(id: String, lyrics: Lyrics?) {
+        runCatching {
+            val json = org.json.JSONObject().put("found", lyrics != null).put("at", System.currentTimeMillis())
+            if (lyrics != null) {
+                json.put("plain", lyrics.plain)
+                json.put("synced", JSONArray().apply { lyrics.synced.forEach { put(JSONArray().put(it.timeMs).put(it.text)) } })
+            }
+            java.io.File(dir, "$id.json").writeText(json.toString())
+        }
     }
 
     /** Convierte el formato LRC ("[01:23.45] texto") en líneas con su tiempo. */

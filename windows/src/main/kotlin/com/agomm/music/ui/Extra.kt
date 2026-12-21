@@ -90,6 +90,8 @@ import com.agomm.music.Equalizer
 import com.agomm.music.LibraryStore
 import com.agomm.music.Lyrics
 import com.agomm.music.LyricsRepository
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.ui.draw.blur
 import com.agomm.music.PlayLog
 import com.agomm.music.Player
 import com.agomm.music.PlaylistImportResult
@@ -155,92 +157,100 @@ fun animatedCoverColor(url: String?, fallback: Color = Elevated): Color {
 
 // ====================================================================== Reproduciendo (pantalla completa)
 
-/** Como la pantalla del reproductor del móvil: portada grande, fondo de su color y letra. */
 @Composable
 fun NowPlayingScreen(onClose: () -> Unit) {
     val song = Player.current ?: run { onClose(); return }
     val color = animatedCoverColor(song.thumbnailUrl)
     val playing = Player.isPlaying
-    val coverScale by animateFloatAsState(if (playing) 1f else 0.9f, tween(450, easing = FastOutSlowInEasing))
-    // "Respira" suavemente mientras suena
-    val pulse = rememberInfiniteTransition()
-    val breathe by pulse.animateFloat(1f, 1.02f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse))
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color, Color(0xFF0E0E0E))))) {
-        Row(Modifier.fillMaxSize().padding(40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (Nav.videoMode) {
-                    // Modo vídeo: el videoclip en lugar de la portada
-                    VideoSurface(
-                        song,
-                        Modifier.widthIn(max = 760.dp).fillMaxWidth().aspectRatio(16f / 9f)
-                            .shadow(40.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
-                    )
-                    Spacer(Modifier.height(18.dp))
-                } else {
-                    Box(
-                        Modifier.size(440.dp).scale(coverScale * (if (playing) breathe else 1f))
-                            .shadow(40.dp, RoundedCornerShape(12.dp))
-                    ) {
-                        androidx.compose.animation.Crossfade(song.thumbnailUrl, animationSpec = tween(500)) { url ->
-                            Thumb(url, Modifier.fillMaxSize(), 12.dp)
+    val coverScale by animateFloatAsState(if (playing) 1f else 0.92f, tween(450, easing = FastOutSlowInEasing))
+    Box(Modifier.fillMaxSize().background(Color(0xFF101010))) {
+        // Fondo: resplandor suave del color de la portada (abajo a la izquierda y arriba a la derecha)
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(color.copy(alpha = 0.55f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, Float.POSITIVE_INFINITY), radius = 1400f)))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(color.copy(alpha = 0.35f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f), radius = 1200f)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.35f)))))
+
+        Row(Modifier.fillMaxSize().padding(start = 48.dp, end = 24.dp, top = 64.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(if (Nav.videoMode) 1.35f else 0.9f), horizontalAlignment = Alignment.Start) {
+                val mediaWidth = if (Nav.videoMode) 820.dp else 440.dp
+                androidx.compose.animation.AnimatedContent(Nav.videoMode, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }) { video ->
+                    if (video) {
+                        // Modo vídeo: el videoclip en lugar de la portada
+                        VideoSurface(
+                            song,
+                            Modifier.widthIn(max = mediaWidth).fillMaxWidth().aspectRatio(16f / 9f)
+                                .shadow(40.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                        )
+                    } else {
+                        Box(Modifier.size(440.dp).scale(coverScale).shadow(48.dp, RoundedCornerShape(14.dp))) {
+                            androidx.compose.animation.Crossfade(song.thumbnailUrl, animationSpec = tween(500)) { url ->
+                                Thumb(url, Modifier.fillMaxSize(), 14.dp)
+                            }
                         }
                     }
-                    Spacer(Modifier.height(18.dp))
-                    Visualizer(Modifier.width(440.dp).height(48.dp), playing)
-                    Spacer(Modifier.height(14.dp))
                 }
-                Row(Modifier.width(440.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(26.dp))
+                Row(Modifier.widthIn(max = mediaWidth).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(song.title, color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(song.artist, color = TextMain.copy(alpha = 0.75f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(song.title, color = TextMain, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ArtistLink(song.artist, TextMain.copy(alpha = 0.7f), 18.sp) { Nav.nowPlaying = false }
                     }
                     val liked = LibraryStore.isLiked(song.id)
-                    HoverIcon(
-                        if (Nav.videoMode) Icons.Default.Image else Icons.Default.OndemandVideo,
-                        if (Nav.videoMode) "Ver portada" else "Ver videoclip", tint = if (Nav.videoMode) Green else TextMain, size = 26.dp
-                    ) { Nav.videoMode = !Nav.videoMode }
                     LikeButton(liked, 28.dp, TextMain) { toggleLike(song) }
                 }
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.width(440.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.widthIn(max = mediaWidth).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     var preview by remember { mutableStateOf<Float?>(null) }
                     val dur = Player.durationMs
-                    Text(formatTime(preview?.let { (it * dur).toLong() } ?: Player.positionMs), color = TextMain.copy(alpha = 0.7f), fontSize = 12.sp)
+                    Text(formatTime(preview?.let { (it * dur).toLong() } ?: Player.positionMs), color = TextMain.copy(alpha = 0.6f), fontSize = 12.sp)
                     Spacer(Modifier.width(10.dp))
-                    WaveSeekBar(if (dur > 0) Player.positionMs.toFloat() / dur else 0f, dur, playing, Modifier.weight(1f), height = 28.dp,
+                    WaveSeekBar(if (dur > 0) Player.positionMs.toFloat() / dur else 0f, dur, playing, Modifier.weight(1f), height = 26.dp,
                         onPreview = { preview = it }, onSeek = { if (dur > 0) Player.seek((it * dur).toLong()) })
                     Spacer(Modifier.width(10.dp))
-                    Text(formatTime(dur), color = TextMain.copy(alpha = 0.7f), fontSize = 12.sp)
+                    Text(formatTime(dur), color = TextMain.copy(alpha = 0.6f), fontSize = 12.sp)
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    ShuffleButton(Player.shuffle, 26.dp, inactive = TextMain.copy(alpha = 0.8f), smart = Player.smartShuffle) { Player.cycleShuffle() }
-                    ControlIcon(Icons.Default.SkipPrevious, "Anterior", 42.dp) { Player.previous() }
-                    PlayCircleButton(playing, 68.dp) { Player.toggle() }
-                    ControlIcon(Icons.Default.SkipNext, "Siguiente", 42.dp) { Player.next() }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.widthIn(max = mediaWidth).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally)) {
+                    ShuffleButton(Player.shuffle, 24.dp, inactive = TextMain.copy(alpha = 0.75f), smart = Player.smartShuffle) { Player.cycleShuffle() }
+                    ControlIcon(Icons.Default.SkipPrevious, "Anterior", 40.dp) { Player.previous() }
+                    PlayCircleButton(playing, 62.dp) { Player.toggle() }
+                    ControlIcon(Icons.Default.SkipNext, "Siguiente", 40.dp) { Player.next() }
                     SleepTimerButton(TextMain)
                 }
             }
-            Spacer(Modifier.width(40.dp))
+            Spacer(Modifier.width(32.dp))
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val tab = Nav.nowPlayingTab
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                // Pestañas discretas arriba a la derecha; la letra ocupa todo lo demás, sin recuadro
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), modifier = Modifier.fillMaxWidth().padding(end = 32.dp, bottom = 4.dp)) {
                     listOf("Letra", "A continuación", "Artista").forEachIndexed { i, label ->
                         val sel = tab == i
-                        val bgc by animateColorAsState(if (sel) Color.White else Color.White.copy(alpha = 0.12f), tween(200))
-                        Text(label, color = if (sel) Color.Black else TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(bgc).clickable { Nav.nowPlayingTab = i }.padding(horizontal = 16.dp, vertical = 8.dp))
+                        val bgc by animateColorAsState(if (sel) Color.White.copy(alpha = 0.16f) else Color.Transparent, tween(200))
+                        Text(label, color = if (sel) TextMain else TextMain.copy(alpha = 0.55f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(bgc).clickable { Nav.nowPlayingTab = i }.padding(horizontal = 12.dp, vertical = 6.dp))
                     }
                 }
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.18f))) {
+                Box(Modifier.fillMaxSize()) {
                     androidx.compose.animation.AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) }) { t ->
                         when (t) {
                             0 -> BigLyrics(song)
-                            1 -> UpNext()
-                            else -> ArtistPanel(song)
+                            1 -> Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.18f))) { UpNext() }
+                            else -> Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.18f))) { ArtistPanel(song) }
                         }
                     }
                 }
+            }
+        }
+        // Arriba en el centro: Canción | Vídeo
+        Row(
+            Modifier.align(Alignment.TopCenter).padding(top = 12.dp).clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.08f)).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("Canción" to false, "Vídeo" to true).forEach { (label, video) ->
+                val sel = Nav.videoMode == video
+                val bgc by animateColorAsState(if (sel) Color.White else Color.Transparent, tween(200))
+                Text(label, color = if (sel) Color.Black else TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(bgc).clickable { Nav.videoMode = video }.padding(horizontal = 20.dp, vertical = 8.dp))
             }
         }
         HoverIcon(Icons.Default.KeyboardArrowDown, "Cerrar", tint = TextMain, size = 34.dp, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) { onClose() }
@@ -249,35 +259,52 @@ fun NowPlayingScreen(onClose: () -> Unit) {
 
 @Composable
 private fun BigLyrics(song: Song) {
-    val lyrics by produceState<Lyrics?>(null, song.id, Player.durationMs > 0) {
-        value = LyricsRepository.lyricsFor(song, Player.durationMs / 1000f)
-    }
+    val lyrics by rememberLyrics(song)
     val l = lyrics
     if (l == null) {
-        Text("Buscando la letra…", color = TextMain.copy(alpha = 0.7f), fontSize = 20.sp, modifier = Modifier.padding(32.dp))
+        Text("Buscando la letra…", color = TextMain.copy(alpha = 0.6f), fontSize = 24.sp, fontWeight = FontWeight.Bold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.fillMaxWidth().padding(32.dp))
         return
     }
     if (!l.isSynced) {
         Column(Modifier.smoothVerticalScroll().padding(32.dp)) {
-            Text(l.plain, color = TextMain, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp)
+            Text(l.plain, color = TextMain, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 42.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.fillMaxWidth())
         }
         return
     }
-    val current = l.currentIndex(Player.positionMs + 300)
+    val position = rememberSmoothPositionMs()
+    val current = l.currentIndex(position + 300)
     val state = rememberLazyListState()
-    LaunchedEffect(current) { state.animateScrollToItem((current - 2).coerceAtLeast(0)) }
+    // La línea que suena queda hacia el primer tercio, con aire arriba (como en la imagen de referencia)
+    LaunchedEffect(current) { state.animateScrollToItem((current - 1).coerceAtLeast(0)) }
     LazyColumn(Modifier.smoothWheel(state).padding(horizontal = 32.dp), state = state) {
-        item { Spacer(Modifier.height(32.dp)) }
+        item { Spacer(Modifier.height(48.dp)) }
         itemsIndexed(l.synced) { i, line ->
-            val c by animateColorAsState(if (i == current) Color.White else if (i < current) Color.White.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.28f), tween(300))
-            val sc by animateFloatAsState(if (i == current) 1.04f else 1f, tween(300))
-            Text(
-                line.text.ifBlank { "♪" }, color = c, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp,
-                modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
-                    .clickable { Player.seek(line.timeMs) }.padding(vertical = 8.dp)
+            val distance = kotlin.math.abs(i - current)
+            val c by animateColorAsState(
+                when {
+                    i == current -> Color.White.copy(alpha = 0.38f)
+                    i < current -> Color.White.copy(alpha = 0.42f)
+                    else -> Color.White.copy(alpha = 0.30f)
+                }, tween(300)
+            )
+            val sc by animateFloatAsState(if (i == current) 1.03f else 1f, tween(300))
+            // Las líneas lejanas se difuminan un poco: la vista va a la que suena
+            val blurDp by animateFloatAsState(if (distance <= 1) 0f else ((distance - 1) * 1.5f).coerceAtMost(5f), tween(400))
+            KaraokeText(
+                line.text.ifBlank { "♪" },
+                progress = if (i == current) lineProgress(l, i, position) else 0f,
+                dimColor = c, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 48.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                modifier = Modifier.fillMaxWidth()
+                    .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f) }
+                    .then(if (blurDp > 0.1f) Modifier.blur(blurDp.dp) else Modifier)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { Player.seek(line.timeMs) }.padding(vertical = 14.dp)
             )
         }
-        item { Spacer(Modifier.height(240.dp)) }
+        item { Spacer(Modifier.height(320.dp)) }
     }
 }
 
@@ -422,6 +449,16 @@ fun ImportDialog(onDismiss: () -> Unit) {
                     HoverIcon(Icons.Default.ContentPaste, "Pegar") { SharedPlaylist.readClipboard()?.let { link = it.trim(); csv = null } }
                 }
                 Text(com.agomm.music.SpotifyImporter.FULL_IMPORT_HINT, color = TextSub, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                // Desde la cuenta de Spotify: Me gusta y listas privadas, eligiendo cuáles
+                if (!busy) Row(
+                    Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Green)
+                        .clickable { onDismiss(); Nav.showSpotifyAccount = true }.padding(vertical = 11.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.GraphicEq, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Importar desde mi cuenta de Spotify", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
                 if (!busy) Text(
                     "¿Tienes el archivo de Exportify (.csv)? Elígelo aquí", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).clickable {

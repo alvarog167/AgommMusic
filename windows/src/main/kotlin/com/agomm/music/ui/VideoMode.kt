@@ -42,23 +42,66 @@ import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.ServiceList
 import java.io.File
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** Vídeos del modo vídeo: se bajan una vez (como el audio) y se guardan los últimos. */
 object VideoCache {
     private val dir: File by lazy { File(AppDirs.base, "video").apply { mkdirs() } }
 
+    private class Urls(val muxed: String?, val videoOnly: String?, val at: Long)
+
+    /** Direcciones de los vídeos, pedidas una sola vez a YouTube (valen unas horas). */
+    private val urls = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Urls?>>()
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val downloading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun urlsFor(videoId: String): kotlinx.coroutines.Deferred<Urls?> {
+        urls[videoId]?.let { d ->
+            val fresh = !d.isCompleted || runCatching { d.getCompleted()?.let { System.currentTimeMillis() - it.at < 4 * 3600_000L } }.getOrNull() == true
+            if (fresh) return d
+        }
+        return scope.async {
+            runCatching {
+                val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+                ex.fetchPage()
+                val h = { s: org.schabi.newpipe.extractor.stream.VideoStream -> s.height.takeIf { it > 0 } ?: s.getResolution().filter(Char::isDigit).toIntOrNull() ?: 0 }
+                Urls(
+                    muxed = ex.videoStreams.filter { !it.content.isNullOrBlank() && it.isUrl && it.format == MediaFormat.MPEG_4 }.maxByOrNull(h)?.content,
+                    videoOnly = ex.videoOnlyStreams.filter { !it.content.isNullOrBlank() && it.isUrl && it.format == MediaFormat.MPEG_4 && h(it) in 1..720 }.maxByOrNull(h)?.content,
+                    at = System.currentTimeMillis()
+                )
+            }.getOrNull()
+        }.also { urls[videoId] = it }
+    }
+
+    /** El vídeo ya guardado (720p, o si no 360p), o null. */
+    fun cached(videoId: String): File? = listOf(File(dir, "$videoId.mp4"), File(dir, "$videoId-m.mp4"))
+        .firstOrNull { it.exists() && it.length() > 50_000 }?.also { it.setLastModified(System.currentTimeMillis()) }
+
+    /** Dirección del vídeo normal (360p) para verlo ya, sin descargarlo. */
+    suspend fun streamUrl(videoId: String): String? = urlsFor(videoId).await()?.muxed
+
+    /** Prepara el vídeo de la siguiente canción: sus direcciones y, en segundo plano, el de 720p. */
+    fun prefetch(videoId: String) {
+        if (cached(videoId) != null) return
+        downloadInBackground(videoId)
+    }
+
+    /** Baja el vídeo de 720p sin esperar (para la próxima vez que suene). */
+    fun downloadInBackground(videoId: String) {
+        if (!downloading.add(videoId)) return
+        scope.launch { try { get(videoId, muxed = false) } finally { downloading.remove(videoId) } }
+    }
+
     /** [muxed]: vídeo normal (360p con sonido, que va silenciado). Si no, solo la imagen hasta 720p. */
     suspend fun get(videoId: String, muxed: Boolean): File? = withContext(Dispatchers.IO) {
         val file = File(dir, videoId + if (muxed) "-m.mp4" else ".mp4")
         if (file.exists() && file.length() > 50_000) return@withContext file.also { it.setLastModified(System.currentTimeMillis()) }
         runCatching {
-            val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
-            ex.fetchPage()
-            val h = { s: org.schabi.newpipe.extractor.stream.VideoStream -> s.height.takeIf { it > 0 } ?: s.getResolution().filter(Char::isDigit).toIntOrNull() ?: 0 }
-            val url = if (muxed) ex.videoStreams.filter { !it.content.isNullOrBlank() && it.isUrl && it.format == MediaFormat.MPEG_4 }.maxByOrNull(h)?.content
-            else ex.videoOnlyStreams.filter { !it.content.isNullOrBlank() && it.isUrl && it.format == MediaFormat.MPEG_4 && h(it) in 1..720 }.maxByOrNull(h)?.content
-            url ?: return@withContext null
+            val found = urlsFor(videoId).await() ?: return@withContext null
+            val url = (if (muxed) found.muxed else found.videoOnly) ?: return@withContext null
             if (muxed) AudioFetcher.download(url, file) {}
             else {
                 // YouTube lo da en MP4 fragmentado y JavaFX no lo abre: se pasa a MP4 normal (medio segundo)
@@ -105,13 +148,21 @@ fun VideoSurface(song: Song, modifier: Modifier = Modifier) {
     LaunchedEffect(song.id) {
         state = 0
         holder[0]?.let { old -> holder[0] = null; Platform.runLater { old.dispose() } }
-        // Primero la imagen a 720p; si JavaFX no puede con ella, el vídeo normal a 360p
-        for (muxed in listOf(false, true)) {
-            val file = VideoCache.get(song.id, muxed) ?: continue
+        // Rápido como ytm-rs: si ya está guardado, ese; si no, el vídeo normal (360p) directamente
+        // de internet, sin esperar a bajarlo, mientras el de 720p se baja para la próxima vez.
+        // Si JavaFX no puede con el de internet, se baja como antes (720p y, si no, 360p).
+        val sources: List<suspend () -> String?> = listOf(
+            { VideoCache.cached(song.id)?.toURI()?.toString() },
+            { VideoCache.streamUrl(song.id).also { VideoCache.downloadInBackground(song.id) } },
+            { VideoCache.get(song.id, false)?.toURI()?.toString() },
+            { VideoCache.get(song.id, true)?.toURI()?.toString() }
+        )
+        for (source in sources) {
+            val uri = source() ?: continue
             val made = CompletableDeferred<MediaPlayer?>()
             Platform.runLater {
                 made.complete(runCatching {
-                    val p = MediaPlayer(Media(file.toURI().toString())).apply { isMute = true }
+                    val p = MediaPlayer(Media(uri)).apply { isMute = true }
                     val view = MediaView(p).apply { isPreserveRatio = true; isSmooth = true }
                     val root = StackPane(view).apply { style = "-fx-background-color: black;" }
                     view.fitWidthProperty().bind(root.widthProperty())

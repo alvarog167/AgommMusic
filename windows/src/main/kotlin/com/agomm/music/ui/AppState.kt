@@ -60,6 +60,7 @@ object Nav {
     var switcherQuery = ""
     var showShortcuts by mutableStateOf(false)
     var showImport by mutableStateOf(false)
+    var showSpotifyAccount by mutableStateOf(false)
     var showEqualizer by mutableStateOf(false)
     var libraryFilter by mutableStateOf(0) // 0 playlists, 1 artistas
 

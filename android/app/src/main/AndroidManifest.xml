@@ -148,6 +148,12 @@
         </receiver>
 
         <activity
+            android:name=".ui.SpotifyLoginActivity"
+            android:exported="false"
+            android:label="Spotify"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <activity
             android:name=".ui.AlarmActivity"
             android:exported="false"
             android:excludeFromRecents="true"

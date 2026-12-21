@@ -40,6 +40,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +99,15 @@ fun LyricsPreviewCard(
                     val index = lyrics.currentIndex(positionMs)
                     val current = lyrics.synced.getOrNull(index)?.text?.ifBlank { "♪" } ?: "♪"
                     val next = lyrics.synced.getOrNull(index + 1)?.text.orEmpty()
-                    Text(current, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    KaraokeText(
+                        text = current,
+                        progress = if (index >= 0) lineProgress(lyrics, index, positionMs) else 0f,
+                        dimColor = Color.White.copy(alpha = 0.45f),
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2
+                    )
                     if (next.isNotBlank()) {
                         Text(next, color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -184,7 +204,7 @@ private fun SyncedLyricsList(lyrics: Lyrics, controller: PlayerController, modif
             val isPast = index < current
             val color by animateColorAsState(
                 when {
-                    isCurrent -> Color.White
+                    isCurrent -> Color.White.copy(alpha = 0.4f)
                     isPast -> Color.White.copy(alpha = 0.55f)
                     else -> Color.Black.copy(alpha = 0.45f)
                 },
@@ -192,12 +212,13 @@ private fun SyncedLyricsList(lyrics: Lyrics, controller: PlayerController, modif
                 label = "lyricColor"
             )
             val scale by animateFloatAsState(if (isCurrent) 1.04f else 1f, tween(300), label = "lyricScale")
-            Text(
-                line.text.ifBlank { "♪" },
-                color = color,
-                fontWeight = FontWeight.ExtraBold,
+            KaraokeText(
+                text = line.text.ifBlank { "♪" },
+                progress = if (isCurrent) lineProgress(lyrics, index, positionMs) else 0f,
+                dimColor = color,
                 fontSize = 26.sp,
                 lineHeight = 34.sp,
+                fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
@@ -217,4 +238,100 @@ private fun SyncedLyricsList(lyrics: Lyrics, controller: PlayerController, modif
             )
         }
     }
+}
+
+
+/** Se adelanta un poco el reloj (como Better Lyrics) para que la palabra se encienda justo al cantarse. */
+private const val KARAOKE_LEAD_MS = 115L
+
+/**
+ * Cuánto se ha cantado de la línea [index] (0..1). Las letras solo traen el tiempo de cada línea,
+ * así que el tiempo se reparte entre sus letras: cada palabra dura según lo larga que sea.
+ * La línea no ocupa todo el hueco hasta la siguiente si hay un silencio largo.
+ */
+internal fun lineProgress(lyrics: Lyrics, index: Int, positionMs: Long): Float {
+    val line = lyrics.synced.getOrNull(index) ?: return 0f
+    val chars = line.text.count { !it.isWhitespace() }
+    if (chars == 0) return 0f
+    val estimated = chars * 75L + 500L
+    val gap = lyrics.synced.getOrNull(index + 1)?.let { it.timeMs - line.timeMs }
+    val duration = (if (gap != null && gap > 0) minOf((gap * 0.92f).toLong(), estimated) else estimated).coerceAtLeast(400L)
+    val elapsed = positionMs + KARAOKE_LEAD_MS - line.timeMs
+    return (elapsed.toFloat() / duration).coerceIn(0f, 1f)
+}
+
+/**
+ * Texto que se ilumina de izquierda a derecha según [progress], letra a letra y con borde suave,
+ * como un karaoke. Encima del texto apagado ([dimColor]) se pinta el encendido, con un brillo leve.
+ */
+@OptIn(ExperimentalTextApi::class)
+@Composable
+internal fun KaraokeText(
+    text: String,
+    progress: Float,
+    dimColor: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+    litColor: Color = Color.White,
+    maxLines: Int = Int.MAX_VALUE
+) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text,
+        color = dimColor,
+        fontWeight = fontWeight,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout = it },
+        modifier = modifier.drawWithContent {
+            drawContent()
+            val result = layout ?: return@drawWithContent
+            if (progress <= 0f) return@drawWithContent
+            // Posición (en letras, con decimales) hasta donde está encendido; los espacios no cuentan
+            val visible = (0 until result.lineCount).maxOfOrNull { result.getLineEnd(it, visibleEnd = true) } ?: 0
+            val letters = (0 until visible).filter { !text[it].isWhitespace() }
+            if (letters.isEmpty()) return@drawWithContent
+            val litLetters = progress * letters.size
+            val edge = 28.dp.toPx()
+            val glow = Shadow(litColor.copy(alpha = if (progress < 1f) 0.55f else 0.25f), Offset.Zero, 18f)
+            for (lineIndex in 0 until result.lineCount) {
+                val start = result.getLineStart(lineIndex)
+                val end = result.getLineEnd(lineIndex, visibleEnd = true)
+                if (end <= start) continue
+                val top = result.getLineTop(lineIndex)
+                val bottom = result.getLineBottom(lineIndex)
+                val lineLeft = result.getLineLeft(lineIndex)
+                val lineRight = result.getLineRight(lineIndex)
+                // Cuántas letras hay antes de esta línea visual y en ella
+                val before = letters.count { it < start }
+                val inLine = letters.filter { it in start until end }
+                if (inLine.isEmpty()) continue
+                val litHere = litLetters - before
+                val x = when {
+                    litHere <= 0f -> continue
+                    litHere >= inLine.size -> lineRight
+                    else -> {
+                        val whole = litHere.toInt()
+                        val box = result.getBoundingBox(inLine[whole])
+                        box.left + (box.right - box.left) * (litHere - whole)
+                    }
+                }
+                clipRect(lineLeft - edge, top, x, bottom) {
+                    drawText(result, color = litColor, shadow = glow)
+                }
+                if (x < lineRight) {
+                    clipRect(x, top, x + edge, bottom) {
+                        drawText(
+                            result,
+                            brush = Brush.horizontalGradient(listOf(litColor, litColor.copy(alpha = 0f)), startX = x, endX = x + edge)
+                        )
+                    }
+                }
+            }
+        }
+    )
 }

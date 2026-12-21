@@ -93,6 +93,16 @@ object LibraryStore {
         return nowLiked
     }
 
+    /**
+     * Marca como «me gusta» las canciones que aún no lo estén (sin repetir) y devuelve cuántas son
+     * nuevas. Van en orden inverso para que la primera de la lista quede como la más reciente.
+     */
+    fun likeAll(songs: List<Song>): Int {
+        val new = songs.distinctBy { it.id }.filter { !isLiked(it.id) }
+        new.asReversed().forEach { toggleLike(it) }
+        return new.size
+    }
+
     fun addToPlaylist(playlistId: Long, song: Song): Boolean {
         if (playlist(playlistId)?.songs?.any { it.id == song.id } == true) return false
         val uid = uidOf(playlistId) ?: return false

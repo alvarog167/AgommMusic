@@ -45,7 +45,7 @@ object SpotifyImporter {
     private val shortLinkRegex = Regex("""https?://spotify\.link/[A-Za-z0-9]+""")
     private val nextDataRegex = Regex("""<script id="__NEXT_DATA__" type="application/json">(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
 
-    private data class SpotifyTrack(val title: String, val artist: String, val durationSec: Int)
+    internal data class SpotifyTrack(val title: String, val artist: String, val durationSec: Int)
 
     fun isSpotifyLink(text: String) =
         linkRegex.containsMatchIn(text) || shortLinkRegex.containsMatchIn(text) || trackRegex.containsMatchIn(text)
@@ -157,6 +157,15 @@ object SpotifyImporter {
         row.add(cell.toString())
         if (row.any { it.isNotBlank() }) rows.add(row)
         return rows
+    }
+
+    /** Canciones ya leídas (de la cuenta de Spotify): solo hay que buscarlas en YouTube. */
+    internal suspend fun importTracks(
+        name: String,
+        tracks: List<SpotifyTrack>,
+        onProgress: (done: Int, total: Int, readingSpotify: Boolean) -> Unit
+    ): PlaylistImportResult = withContext(Dispatchers.IO) {
+        finish(name, tracks.map { it to null }, pastedList = false, truncated = false, expected = 0, onProgress = onProgress)
     }
 
     /** Lee de Spotify lo que falte y busca cada canción en YouTube Music, a la vez y en cadena. */

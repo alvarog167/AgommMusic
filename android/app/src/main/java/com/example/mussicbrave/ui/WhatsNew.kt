@@ -31,12 +31,16 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 23
+    const val VERSION = 24
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items = listOf(
+        "🟢" to "Importa desde tu cuenta de Spotify: entra con tu cuenta y elige qué traer: tus Me gusta y todas tus listas, también las privadas. Biblioteca → + → Importar playlist",
+        "❤️" to "Tus Me gusta de Spotify pueden ir directos a tus Me gusta de AgommMusic, sin repetir las que ya tienes",
+        "🎤" to "Letras en modo karaoke: la línea se ilumina palabra a palabra mientras suena",
+
         "🌐" to "Nueva web: music.gomezcloud.es, para descargar AgommMusic en Android, Windows y iPhone",
         "⚖️" to "AgommMusic es software libre (GPLv3). En Ajustes → Acerca de tienes la privacidad, las condiciones de uso y las licencias",
         "🗑️" to "Puedes borrar tu cuenta también desde la web, sin la app: music.gomezcloud.es/ayuda/borrar-cuenta",
@@ -87,6 +91,14 @@ object WhatsNew {
 
     fun shouldShow(context: Context) =
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("whats_new", 0) < VERSION
+
+    /** Tras las novedades se abre una vez «Importar desde tu cuenta de Spotify» (también a los nuevos). */
+    fun shouldOfferSpotify(context: Context) =
+        !context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("spotify_offer_shown", false) &&
+            !com.example.mussicbrave.SpotifyAccount.isSignedIn(context)
+
+    fun markSpotifyOffered(context: Context) =
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("spotify_offer_shown", true).apply()
 
     fun markSeen(context: Context) =
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("whats_new", VERSION).apply()

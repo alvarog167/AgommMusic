@@ -65,6 +65,17 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
         return result
     }
 
+    /**
+     * Marca como «me gusta» las canciones que aún no lo estén (sin repetir) y devuelve cuántas son
+     * nuevas. Van en orden inverso para que la primera de la lista quede como la más reciente.
+     */
+    fun likeAll(songs: List<Song>): Int {
+        val new = songs.distinctBy { it.id }.filter { it.id !in likedIds }
+        new.asReversed().forEach { db.toggleLikeSong(it) }
+        refresh()
+        return new.size
+    }
+
     fun addToHistory(song: Song) {
         db.addToHistory(song)
         refresh()

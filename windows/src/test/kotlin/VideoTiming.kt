@@ -1,0 +1,35 @@
+import com.agomm.music.NewPipeDownloader
+import com.agomm.music.ui.VideoCache
+import javafx.application.Platform
+import javafx.scene.media.Media
+import javafx.scene.media.MediaPlayer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
+
+/** Mide cuánto tarda el modo vídeo en poder empezar. Uso: VideoTimingKt <videoId>... */
+fun main(args: Array<String>) = runBlocking {
+    NewPipe.init(NewPipeDownloader.instance, Localization("es", "ES"), ContentCountry("ES"))
+    Platform.startup {}
+    for (id in args) {
+        val t0 = System.currentTimeMillis()
+        val url = VideoCache.streamUrl(id)
+        val t1 = System.currentTimeMillis()
+        println("$id direccion ${t1 - t0} ms -> ${if (url == null) "NINGUNA" else "ok"}")
+        if (url == null) continue
+        val ready = CompletableDeferred<String>()
+        Platform.runLater {
+            runCatching {
+                val p = MediaPlayer(Media(url))
+                p.setOnReady { ready.complete("listo"); p.dispose() }
+                p.setOnError { ready.complete("error ${p.error?.message}") }
+            }.onFailure { ready.complete("excepcion ${it.message}") }
+        }
+        val r = withTimeoutOrNull(30_000) { ready.await() } ?: "30 s sin respuesta"
+        println("$id reproductor $r en ${System.currentTimeMillis() - t1} ms")
+    }
+    Platform.exit()
+}

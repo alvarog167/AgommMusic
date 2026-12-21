@@ -218,7 +218,7 @@ fun SongOptionsSheet(
     onToggleLike: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onPlayNext: () -> Unit,
-    onGoToArtist: () -> Unit,
+    onGoToArtist: (artistName: String) -> Unit,
     onStartRadio: () -> Unit,
     onShare: () -> Unit,
     isDownloaded: Boolean,
@@ -242,7 +242,10 @@ fun SongOptionsSheet(
         SheetAction(Icons.AutoMirrored.Filled.PlaylistPlay, "Añadir a la cola") { dismiss(onAddToQueue) }
         SheetAction(Icons.Default.Radio, "Ir a la radio de la canción") { dismiss(onStartRadio) }
         onPlayOnPc?.let { SheetAction(Icons.Default.Computer, "Escuchar en el PC", SpotifyGreen) { dismiss(it) } }
-        SheetAction(Icons.Default.Person, "Ir al artista") { dismiss(onGoToArtist) }
+        // Un «Ir a …» por cada artista de la canción
+        val artists = com.example.mussicbrave.splitArtists(song.artist)
+        if (artists.size <= 1) SheetAction(Icons.Default.Person, "Ir al artista") { dismiss { onGoToArtist(com.example.mussicbrave.primaryArtist(song.artist)) } }
+        else artists.forEach { name -> SheetAction(Icons.Default.Person, "Ir a $name") { dismiss { onGoToArtist(name) } } }
         SheetAction(
             if (isDownloaded) com.example.mussicbrave.ui.components.AppIcons.Downloaded else com.example.mussicbrave.ui.components.AppIcons.Download,
             if (isDownloaded) "Quitar descarga" else "Descargar",
@@ -1075,7 +1078,7 @@ private fun CreateMenuItem(icon: ImageVector, title: String, subtitle: String, o
 
 /** Pantalla para pegar el enlace de una playlist de YouTube e importarla. */
 @Composable
-fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: () -> Unit) {
+fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: () -> Unit, onSpotifyAccount: () -> Unit = {}) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     // Archivo CSV de Exportify: se lee y se importa directamente
@@ -1207,6 +1210,24 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                             }
                             .padding(horizontal = 14.dp, vertical = 14.dp)
                     )
+                }
+
+                // Desde la cuenta de Spotify: Me gusta y listas privadas, eligiendo cuáles
+                AnimatedVisibility(!state.isLoading) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50))
+                            .background(SpotifyGreen)
+                            .clickable(onClick = onSpotifyAccount)
+                            .padding(vertical = 13.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.GraphicEq, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Importar desde mi cuenta de Spotify", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
                 }
 
                 // Archivo de Exportify: sin límite y sin depender del enlace

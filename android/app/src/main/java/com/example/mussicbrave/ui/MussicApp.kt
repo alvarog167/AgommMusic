@@ -191,6 +191,7 @@ fun MussicApp(
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var pendingSongForNewPlaylist by remember { mutableStateOf<Song?>(null) }
     var showQueue by remember { mutableStateOf(false) }
+    var showSpotifyAccount by remember { mutableStateOf(false) }
     var showCreateMenu by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -345,7 +346,7 @@ fun MussicApp(
     val newVersion = com.example.mussicbrave.Updater.available ?: com.example.mussicbrave.Updater.ready
     // (espera a que cierres «Novedades», para no salir uno encima del otro)
     if (newVersion != null && !com.example.mussicbrave.Updater.dismissed &&
-        !WhatsNew.reopen && !WhatsNew.shouldShow(context)) {
+        !WhatsNew.reopen && !WhatsNew.shouldShow(context) && !showSpotifyAccount) {
         val up = com.example.mussicbrave.Updater
         val p = up.progress
         androidx.compose.material3.AlertDialog(
@@ -560,6 +561,14 @@ fun MussicApp(
             showNews = false
             WhatsNew.reopen = false
             WhatsNew.markSeen(context)
+        }
+    }
+    // Después de las novedades (o al abrir, si ya se vieron): una sola vez, importar desde Spotify
+    LaunchedEffect(showNews, WhatsNew.reopen) {
+        if (!showNews && !WhatsNew.reopen && WhatsNew.shouldOfferSpotify(context)) {
+            WhatsNew.markSpotifyOffered(context)
+            kotlinx.coroutines.delay(400) // que se cierre antes el diálogo de novedades
+            showSpotifyAccount = true
         }
     }
 
@@ -913,9 +922,9 @@ fun MussicApp(
                 onClose = { isPlayerOpen = false },
                 onOpenQueue = { showQueue = true },
                 onOpenSleepTimer = { showSleepTimer = true },
-                onGoToArtist = { song ->
+                onGoToArtist = { name ->
                     isPlayerOpen = false
-                    actions.openCollection(MusicCollection.Artist(primaryArtist(song.artist)))
+                    actions.openCollection(MusicCollection.Artist(name))
                 },
                 onMore = { song -> songOptions = song to null },
                 onShare = { song -> shareSong(song) }
@@ -956,9 +965,9 @@ fun MussicApp(
                 controller.playNext(song)
                 toast.show("Se reproducirá a continuación")
             },
-            onGoToArtist = {
+            onGoToArtist = { name ->
                 isPlayerOpen = false
-                actions.openCollection(MusicCollection.Artist(primaryArtist(song.artist)))
+                actions.openCollection(MusicCollection.Artist(name))
             },
             onStartRadio = {
                 isPlayerOpen = false
@@ -1243,7 +1252,32 @@ fun MussicApp(
         ImportPlaylistDialog(
             state = importState,
             onDismiss = { importState.visible = false },
-            onImport = runImport
+            onImport = runImport,
+            onSpotifyAccount = {
+                importState.visible = false
+                showSpotifyAccount = true
+            }
+        )
+    }
+
+    if (showSpotifyAccount) {
+        SpotifyAccountSheet(
+            importedNames = library.playlists.map { it.name }.toSet(),
+            onDismiss = { showSpotifyAccount = false },
+            onImported = { title, songs -> library.importPlaylist(title, songs) },
+            onLiked = { songs -> library.likeAll(songs) },
+            onFinished = { lists, songs, failed ->
+                showSpotifyAccount = false
+                toast.show(
+                    if (lists == 0) "No se ha podido importar nada de Spotify"
+                    else "Importadas $lists listas (${songsLabel(songs)})" + if (failed > 0) " · $failed han fallado" else ""
+                )
+                if (lists > 0) {
+                    isPlayerOpen = false
+                    backStack.clear()
+                    tab = Tab.Library
+                }
+            }
         )
     }
 

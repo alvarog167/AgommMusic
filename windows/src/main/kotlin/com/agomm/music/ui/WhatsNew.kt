@@ -28,9 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 24
+private const val VERSION = 25
 
 private val news = listOf(
+    "🟢" to "Importa desde tu cuenta de Spotify: entra con tu cuenta y elige qué traer: tus Me gusta y todas tus listas, también las privadas. Botón + → Importar de Spotify / YouTube",
+    "❤️" to "Tus Me gusta de Spotify pueden ir directos a tus Me gusta de AgommMusic, sin repetir las que ya tienes",
+    "🎤" to "Letras en modo karaoke: la línea se ilumina palabra a palabra mientras suena",
     "🎬" to "Modo vídeo: en la pantalla completa del reproductor, pulsa el botón de vídeo y ves el videoclip de la canción sin que se corte la música",
     "✨" to "Aleatorio inteligente: pulsa aleatorio dos veces y se mezclan en la cola canciones recomendadas parecidas (salen con ✨)",
     "💚" to "Dar me gusta tiene animación: el corazón salta y suelta un anillo de puntitos, como en el móvil",
@@ -78,6 +81,14 @@ fun WhatsNewDialog() {
     val prefs = remember { java.util.prefs.Preferences.userRoot().node("agommmusic") }
     var show by remember { mutableStateOf(prefs.getInt("whats_new", 0) < VERSION) }
     androidx.compose.runtime.SideEffect { whatsNewOpen = show }
+    // Después de las novedades (o al abrir, si ya se vieron): una sola vez, importar desde Spotify
+    androidx.compose.runtime.LaunchedEffect(show) {
+        if (!show && !prefs.getBoolean("spotify_offer_shown", false) && !com.agomm.music.SpotifyAccount.isSignedIn()) {
+            prefs.putBoolean("spotify_offer_shown", true)
+            kotlinx.coroutines.delay(400)
+            Nav.showSpotifyAccount = true
+        }
+    }
     if (!show) return
     val close = { show = false; prefs.putInt("whats_new", VERSION) }
     AlertDialog(
@@ -109,7 +120,7 @@ private var whatsNewOpen by mutableStateOf(false)
 fun UpdateDialog() {
     val up = com.agomm.music.Updater
     val name = up.available ?: return
-    if (up.dismissed || !up.canInstall || whatsNewOpen) return
+    if (up.dismissed || !up.canInstall || whatsNewOpen || Nav.showSpotifyAccount) return
     val p = up.progress
     AlertDialog(
         onDismissRequest = { if (!up.installing) up.dismissed = true },

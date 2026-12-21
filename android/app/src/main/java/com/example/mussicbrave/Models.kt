@@ -98,6 +98,13 @@ data class CoverStyle(val label: String, val sublabel: String = "", val imageUrl
 private val featuringRegex = Regex("""\s*(,|\s+ft\.?\s|\s+feat\.?\s|\s+x\s)\s*""", RegexOption.IGNORE_CASE)
 
 /** "Bad Bunny ft. Chencho, Jhay Cortez" -> "Bad Bunny" */
+/** Separadores entre artistas: "A, B & C", "A feat. B", "A x B", "A · B"... */
+private val artistSeparators = Regex("""\s*(?:,|&|·|•|\s(?:ft\.?|feat\.?|featuring|x|with|con)\s)\s*""", RegexOption.IGNORE_CASE)
+
+/** "Bad Bunny, Jhay Cortez & Chencho" -> ["Bad Bunny", "Jhay Cortez", "Chencho"] (sin repetir). */
+fun splitArtists(artist: String): List<String> =
+    artist.split(artistSeparators).map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf(artist.trim()) }
+
 fun primaryArtist(artist: String): String =
     artist.split(featuringRegex).firstOrNull()?.trim()?.ifBlank { null } ?: artist.trim()
 

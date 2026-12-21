@@ -140,7 +140,10 @@ fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onDismiss: () -> 
             toggleLike(song); onDismiss()
         }
         MenuItem(Icons.Default.Radio, "Ir a la radio de la canción") { Player.startRadio(song); onDismiss() }
-        MenuItem(Icons.Default.Person, "Ir al artista") { openArtist(com.agomm.music.primaryArtist(song.artist)); onDismiss() }
+        // Un «Ir a …» por cada artista de la canción
+        val artists = com.agomm.music.splitArtists(song.artist)
+        if (artists.size <= 1) MenuItem(Icons.Default.Person, "Ir al artista") { openArtist(com.agomm.music.primaryArtist(song.artist)); onDismiss() }
+        else artists.forEach { name -> MenuItem(Icons.Default.Person, "Ir a $name") { openArtist(name); onDismiss() } }
         if (com.agomm.music.Downloads.isDownloaded(song.id)) {
             MenuItem(Icons.Default.FolderOpen, "Mostrar en la carpeta") { com.agomm.music.Downloads.reveal(song.id); onDismiss() }
         }
@@ -249,18 +252,37 @@ fun AddToPlaylistDialog() {
 
 private val artistScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
-/** Nombre del artista que lleva a su página (como en Spotify): se subraya al pasar el ratón. */
+/**
+ * Nombres de los artistas, cada uno lleva a su página (como en Spotify): se subraya el que está
+ * bajo el ratón. "Duki, Myke Towers" son dos enlaces. [onOpen]: algo más al abrir uno (p. ej. cerrar
+ * la pantalla completa).
+ */
 @Composable
-fun ArtistLink(artist: String, color: Color = TextSub, size: androidx.compose.ui.unit.TextUnit = 13.sp) {
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    Text(
-        artist, color = if (hovered) TextMain else color, fontSize = size, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        textDecoration = if (hovered) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-        modifier = Modifier.hoverable(source)
-            .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
-            .clickable { openArtist(com.agomm.music.primaryArtist(artist)) }
-    )
+fun ArtistLink(
+    artist: String,
+    color: Color = TextSub,
+    size: androidx.compose.ui.unit.TextUnit = 13.sp,
+    onOpen: (() -> Unit)? = null
+) {
+    val names = remember(artist) { com.agomm.music.splitArtists(artist) }
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        names.forEachIndexed { i, name ->
+            if (i > 0) append(", ")
+            pushLink(
+                androidx.compose.ui.text.LinkAnnotation.Clickable(
+                    tag = name,
+                    styles = androidx.compose.ui.text.TextLinkStyles(
+                        hoveredStyle = androidx.compose.ui.text.SpanStyle(color = TextMain, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+                    ),
+                    linkInteractionListener = { openArtist(name); onOpen?.invoke() }
+                )
+            )
+            append(name)
+            pop()
+        }
+    }
+    Text(text, color = color, fontSize = size, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand))
 }
 
 fun openArtist(name: String) {

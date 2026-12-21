@@ -176,10 +176,32 @@ fun App() = Box(Modifier.fillMaxSize()) {
     }
     AddToPlaylistDialog()
     if (Nav.showImport) ImportDialog { Nav.showImport = false }
+    if (Nav.showSpotifyAccount) SpotifyAccountSheet(
+        importedNames = com.agomm.music.LibraryStore.playlists.map { it.name }.toSet(),
+        onDismiss = { Nav.showSpotifyAccount = false },
+        onImported = { title, songs ->
+            val id = com.agomm.music.LibraryStore.createPlaylist(title)
+            com.agomm.music.LibraryStore.addManyToPlaylist(id, songs)
+        },
+        onLiked = { songs -> com.agomm.music.LibraryStore.likeAll(songs) },
+        onFinished = { lists, songs, failed ->
+            Nav.showSpotifyAccount = false
+            Nav.toast(
+                if (lists == 0) "No se ha podido importar nada de Spotify"
+                else "Importadas $lists listas (${songsLabel(songs)})" + if (failed > 0) " · $failed han fallado" else ""
+            )
+        }
+    )
     if (Nav.showEqualizer) EqualizerDialog { Nav.showEqualizer = false }
     if (Nav.showShortcuts) ShortcutsDialog { Nav.showShortcuts = false }
     if (Nav.showSwitcher) QuickSwitcher { Nav.showSwitcher = false; Nav.switcherQuery = "" }
     WhatsNewDialog()
+    // Letra de la canción que suena y de la siguiente, preparadas aunque no esté abierta la letra
+    androidx.compose.runtime.LaunchedEffect(Player.current?.id) {
+        Player.current?.let { LyricsRepository.prefetch(it) }
+        Player.queue.getOrNull(Player.index + 1)?.let { LyricsRepository.prefetch(it) }
+        Player.queue.getOrNull(Player.index + 1)?.let { if (Nav.videoMode) com.agomm.music.ui.VideoCache.prefetch(it.id) }
+    }
     UpdateDialog()
     // Reproduciendo a pantalla completa: sube desde abajo como en el móvil
     AnimatedVisibility(
@@ -453,10 +475,7 @@ private fun PlayPauseButton() {
 @Composable
 private fun LyricsPanel() {
     val song = Player.current
-    val lyrics by produceState<Lyrics?>(null, song?.id, Player.durationMs > 0) {
-        value = null
-        if (song != null) value = LyricsRepository.lyricsFor(song, Player.durationMs / 1000f)
-    }
+    val lyrics by rememberLyrics(song)
     val color = animatedCoverColor(song?.thumbnailUrl, song?.let { colorFor(it.artist) } ?: Elevated)
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.5f))))) {
         Text("Letra", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(20.dp))
@@ -472,20 +491,23 @@ private fun LyricsPanel() {
             }
             return@Column
         }
-        val current = l.currentIndex(Player.positionMs + 300)
+        val position = rememberSmoothPositionMs()
+        val current = l.currentIndex(position + 300)
         val state = rememberLazyListState()
         LaunchedEffect(current) { if (current > 2) state.animateScrollToItem(current - 2) else state.animateScrollToItem(0) }
         LazyColumn(Modifier.smoothWheel(state).padding(horizontal = 20.dp), state = state) {
             itemsIndexed(l.synced) { i, line ->
                 val c by animateColorAsState(
                     when {
-                        i == current -> Color.White
+                        i == current -> Color.White.copy(alpha = 0.4f)
                         i < current -> Color.White.copy(alpha = 0.55f)
                         else -> Color.Black.copy(alpha = 0.55f)
                     }, tween(250)
                 )
-                Text(
-                    line.text.ifBlank { "♪" }, color = c, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp,
+                KaraokeText(
+                    line.text.ifBlank { "♪" },
+                    progress = if (i == current) lineProgress(l, i, position) else 0f,
+                    dimColor = c, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp,
                     modifier = Modifier.fillMaxWidth().clickable { Player.seek(line.timeMs) }.padding(vertical = 6.dp)
                 )
             }
@@ -560,7 +582,7 @@ private fun QueueRow(s: com.agomm.music.Song, current: Boolean, onRemove: (() ->
                         Icon(androidx.compose.material.icons.Icons.Default.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text(s.artist, color = TextSub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                    ArtistLink(s.artist, TextSub, 12.sp)
                 }
             }
             if (onRemove != null && hovered) HoverIcon(Icons.Default.Close, "Quitar de la cola", size = 16.dp, onClick = onRemove)
