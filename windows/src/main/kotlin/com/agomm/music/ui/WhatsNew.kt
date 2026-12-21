@@ -28,9 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 25
+private const val VERSION = 26
 
 private val news = listOf(
+    "⚡" to "El modo vídeo empieza en un par de segundos y el de la siguiente canción ya está preparado",
+    "📝" to "Las letras salen mucho antes y se guardan; si no hay letra sincronizada, se muestra la de YouTube Music",
+    "🪶" to "AgommMusic usa la mitad de memoria en Windows",
+    "🪟" to "El reproductor flotante ya no lleva la barra de Windows: tiene sus propios botones y se mueve arrastrándolo",
+    "👤" to "Si una canción tiene varios artistas, pulsa el nombre de cualquiera para ir a su perfil",
     "🟢" to "Importa desde tu cuenta de Spotify: entra con tu cuenta y elige qué traer: tus Me gusta y todas tus listas, también las privadas. Botón + → Importar de Spotify / YouTube",
     "❤️" to "Tus Me gusta de Spotify pueden ir directos a tus Me gusta de AgommMusic, sin repetir las que ya tienes",
     "🎤" to "Letras en modo karaoke: la línea se ilumina palabra a palabra mientras suena",

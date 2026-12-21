@@ -105,6 +105,26 @@ object StreamResolver {
      */
     fun resolveVideoUrl(videoId: String): String {
         videoCache[videoId]?.let { (url, time) -> if (System.currentTimeMillis() - time < CACHE_MS) return url }
+        // La misma búsqueda si ya se estaba preparando (p. ej. por [prefetchVideo])
+        val future = videoInFlight[videoId]?.takeIf { !it.isDone || runCatching { it.get() }.isSuccess }
+            ?: videoExecutor.submit<String> { extractVideo(videoId) }.also { videoInFlight[videoId] = it }
+        return try { future.get(30, TimeUnit.SECONDS) } catch (e: Exception) {
+            videoInFlight.remove(videoId)
+            throw IOException("No se ha podido obtener el vídeo de $videoId", e.cause ?: e)
+        }
+    }
+
+    /** Prepara ya la dirección del vídeo (la siguiente canción) para que salga al momento. */
+    fun prefetchVideo(videoId: String) {
+        videoCache[videoId]?.let { (_, time) -> if (System.currentTimeMillis() - time < CACHE_MS) return }
+        if (videoInFlight[videoId]?.isDone == false) return
+        videoInFlight[videoId] = videoExecutor.submit<String> { extractVideo(videoId) }
+    }
+
+    private val videoInFlight = ConcurrentHashMap<String, Future<String>>()
+    private val videoExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
+
+    private fun extractVideo(videoId: String): String {
         ensureInit()
         val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         extractor.fetchPage()

@@ -16,9 +16,9 @@ fun main(args: Array<String>) = runBlocking {
     Platform.startup {}
     for (id in args) {
         val t0 = System.currentTimeMillis()
-        val url = VideoCache.streamUrl(id)
+        val url = (if (System.getenv("FULL") != null) VideoCache.get(id, false) else VideoCache.get(id, false, quick = true))?.toURI()?.toString()
         val t1 = System.currentTimeMillis()
-        println("$id direccion ${t1 - t0} ms -> ${if (url == null) "NINGUNA" else "ok"}")
+        println("$id descarga ${t1 - t0} ms -> ${if (url == null) "NINGUNA" else "ok"}")
         if (url == null) continue
         val ready = CompletableDeferred<String>()
         Platform.runLater {

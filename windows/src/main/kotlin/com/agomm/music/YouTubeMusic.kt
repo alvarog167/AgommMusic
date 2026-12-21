@@ -349,6 +349,21 @@ object YouTubeMusic {
         return (tracks to artists).also { relatedPages[videoId] = it }
     }
 
+    /**
+     * La letra que muestra la propia YouTube Music (pestaña «Letra»), sin sincronizar.
+     * Reserva para cuando LRCLIB no tiene la canción. null si no tiene.
+     */
+    suspend fun lyrics(videoId: String): String? {
+        val next = post("next", JSONObject().put("videoId", videoId)) ?: return null
+        val browseId = Regex(""""browseId":"(MPLY[^"]+)"""").find(next.toString())?.groupValues?.get(1) ?: return null
+        val page = post("browse", JSONObject().put("browseId", browseId)) ?: return null
+        val shelf = page.optJSONObject("contents")?.optJSONObject("sectionListRenderer")?.optJSONArray("contents")
+            ?.optJSONObject(0)?.optJSONObject("musicDescriptionShelfRenderer") ?: return null
+        val runs = shelf.optJSONObject("description")?.optJSONArray("runs") ?: return null
+        return (0 until runs.length()).joinToString("") { runs.optJSONObject(it)?.optString("text").orEmpty() }
+            .replace("\r\n", "\n").replace('\r', '\n').trim().ifBlank { null }
+    }
+
     // ------------------------------------------------------------------ Red
 
     private suspend fun post(endpoint: String, body: JSONObject): JSONObject? = limiter.withPermit {

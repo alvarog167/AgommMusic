@@ -166,7 +166,7 @@ object Updater {
      * runtime o el lanzador (p. ej. "rt2": el AgommMusic.exe del Administrador de tareas): así las
      * versiones anteriores ven una huella distinta y bajan el instalador completo una vez.
      */
-    private const val RUNTIME = "rt2"
+    private const val RUNTIME = "rt3"
 
     private fun baseHash(lib: File): String {
         val list = lib.listFiles().orEmpty().filter { it.name.endsWith(".jar") && !it.name.startsWith("AgommMusicDesktop") }.sortedBy { it.name }.joinToString("\n") { it.name + ":" + it.length() }

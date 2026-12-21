@@ -50,7 +50,7 @@ import kotlin.math.abs
 object VideoCache {
     private val dir: File by lazy { File(AppDirs.base, "video").apply { mkdirs() } }
 
-    private class Urls(val muxed: String?, val videoOnly: String?, val at: Long)
+    private class Urls(val muxed: String?, val videoOnly: String?, val quick: String?, val at: Long)
 
     /** Direcciones de los vídeos, pedidas una sola vez a YouTube (valen unas horas). */
     private val urls = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Urls?>>()
@@ -70,14 +70,16 @@ object VideoCache {
                 Urls(
                     muxed = ex.videoStreams.filter { !it.content.isNullOrBlank() && it.isUrl && it.format == MediaFormat.MPEG_4 }.maxByOrNull(h)?.content,
                     videoOnly = ex.videoOnlyStreams.filter { !it.content.isNullOrBlank() && it.isUrl && it.format == MediaFormat.MPEG_4 && h(it) in 1..720 }.maxByOrNull(h)?.content,
+                    // Uno pequeño (360p, unos 5 MB) para empezar a verlo enseguida
+                    quick = ex.videoOnlyStreams.filter { !it.content.isNullOrBlank() && it.isUrl && it.format == MediaFormat.MPEG_4 && h(it) in 240..480 }.minByOrNull { kotlin.math.abs(h(it) - 360) }?.content,
                     at = System.currentTimeMillis()
                 )
-            }.getOrNull()
+            }.onFailure { System.err.println("VideoCache urls $videoId: $it") }.getOrNull()
         }.also { urls[videoId] = it }
     }
 
-    /** El vídeo ya guardado (720p, o si no 360p), o null. */
-    fun cached(videoId: String): File? = listOf(File(dir, "$videoId.mp4"), File(dir, "$videoId-m.mp4"))
+    /** El vídeo ya guardado (720p, o si no el pequeño o el normal), o null. */
+    fun cached(videoId: String): File? = listOf(File(dir, "$videoId.mp4"), File(dir, "$videoId-q.mp4"), File(dir, "$videoId-m.mp4"))
         .firstOrNull { it.exists() && it.length() > 50_000 }?.also { it.setLastModified(System.currentTimeMillis()) }
 
     /** Dirección del vídeo normal (360p) para verlo ya, sin descargarlo. */
@@ -85,8 +87,8 @@ object VideoCache {
 
     /** Prepara el vídeo de la siguiente canción: sus direcciones y, en segundo plano, el de 720p. */
     fun prefetch(videoId: String) {
-        if (cached(videoId) != null) return
-        downloadInBackground(videoId)
+        if (cached(videoId) != null || !downloading.add("q$videoId")) return
+        scope.launch { try { get(videoId, false, quick = true) } finally { downloading.remove("q$videoId") } }
     }
 
     /** Baja el vídeo de 720p sin esperar (para la próxima vez que suene). */
@@ -96,27 +98,27 @@ object VideoCache {
     }
 
     /** [muxed]: vídeo normal (360p con sonido, que va silenciado). Si no, solo la imagen hasta 720p. */
-    suspend fun get(videoId: String, muxed: Boolean): File? = withContext(Dispatchers.IO) {
-        val file = File(dir, videoId + if (muxed) "-m.mp4" else ".mp4")
+    suspend fun get(videoId: String, muxed: Boolean, quick: Boolean = false): File? = withContext(Dispatchers.IO) {
+        val file = File(dir, videoId + if (muxed) "-m.mp4" else if (quick) "-q.mp4" else ".mp4")
         if (file.exists() && file.length() > 50_000) return@withContext file.also { it.setLastModified(System.currentTimeMillis()) }
         runCatching {
             val found = urlsFor(videoId).await() ?: return@withContext null
-            val url = (if (muxed) found.muxed else found.videoOnly) ?: return@withContext null
-            if (muxed) AudioFetcher.download(url, file) {}
+            val url = (if (muxed) found.muxed else if (quick) found.quick else found.videoOnly) ?: return@withContext null
+            if (muxed) AudioFetcher.downloadParallel(url, file)
             else {
                 // YouTube lo da en MP4 fragmentado y JavaFX no lo abre: se pasa a MP4 normal (medio segundo)
-                val raw = File(dir, "$videoId.frag")
-                AudioFetcher.download(url, raw) {}
+                val raw = File(dir, file.nameWithoutExtension + ".frag")
+                AudioFetcher.downloadParallel(url, raw)
                 try {
                     val movie = org.mp4parser.muxer.container.mp4.MovieCreator.build(raw.path)
-                    val tmp = File(dir, "$videoId.tmp")
+                    val tmp = File(dir, file.nameWithoutExtension + ".tmp")
                     java.io.FileOutputStream(tmp).channel.use { org.mp4parser.muxer.builder.DefaultMp4Builder().build(movie).writeContainer(it) }
                     tmp.renameTo(file)
                 } finally { if (!raw.delete()) raw.deleteOnExit() }
             }
             trim()
             file
-        }.getOrNull()
+        }.onFailure { System.err.println("VideoCache get $videoId: $it") }.getOrNull()
     }
 
     /** Como mucho 500 MB de vídeos: fuera los más antiguos. */
@@ -148,12 +150,12 @@ fun VideoSurface(song: Song, modifier: Modifier = Modifier) {
     LaunchedEffect(song.id) {
         state = 0
         holder[0]?.let { old -> holder[0] = null; Platform.runLater { old.dispose() } }
-        // Rápido como ytm-rs: si ya está guardado, ese; si no, el vídeo normal (360p) directamente
-        // de internet, sin esperar a bajarlo, mientras el de 720p se baja para la próxima vez.
-        // Si JavaFX no puede con el de internet, se baja como antes (720p y, si no, 360p).
+        // Rápido: si ya está guardado, ese; si no, uno pequeño (360p, ~5 MB, baja en 1-2 s) para
+        // empezar ya, mientras el de 720p se baja para la próxima vez. JavaFX no abre bien los
+        // vídeos de YouTube desde internet, por eso siempre se bajan antes (por trozos a la vez).
         val sources: List<suspend () -> String?> = listOf(
             { VideoCache.cached(song.id)?.toURI()?.toString() },
-            { VideoCache.streamUrl(song.id).also { VideoCache.downloadInBackground(song.id) } },
+            { VideoCache.get(song.id, false, quick = true)?.toURI()?.toString().also { VideoCache.downloadInBackground(song.id) } },
             { VideoCache.get(song.id, false)?.toURI()?.toString() },
             { VideoCache.get(song.id, true)?.toURI()?.toString() }
         )

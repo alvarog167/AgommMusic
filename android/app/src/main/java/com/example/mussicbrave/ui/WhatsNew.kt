@@ -31,12 +31,15 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 24
+    const val VERSION = 25
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items = listOf(
+        "⚡" to "El modo vídeo empieza antes y el de la siguiente canción ya está preparado",
+        "📝" to "Las letras salen mucho antes y se guardan en el móvil; si no hay letra sincronizada, se muestra la de YouTube Music",
+        "👤" to "Si una canción tiene varios artistas, toca el nombre de cualquiera para ir a su perfil",
         "🟢" to "Importa desde tu cuenta de Spotify: entra con tu cuenta y elige qué traer: tus Me gusta y todas tus listas, también las privadas. Biblioteca → + → Importar playlist",
         "❤️" to "Tus Me gusta de Spotify pueden ir directos a tus Me gusta de AgommMusic, sin repetir las que ya tienes",
         "🎤" to "Letras en modo karaoke: la línea se ilumina palabra a palabra mientras suena",

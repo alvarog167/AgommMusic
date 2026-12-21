@@ -7,6 +7,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -107,3 +111,26 @@ object SearchHelp {
     }
 }
 
+
+/** Minimizar y cerrar dentro del propio reproductor flotante (sin la barra de Windows). */
+@Composable
+fun MiniWindowButtons(onMinimize: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        MiniWindowButton(androidx.compose.material.icons.Icons.Default.Remove, "Minimizar", Color.White.copy(alpha = 0.14f), onMinimize)
+        MiniWindowButton(androidx.compose.material.icons.Icons.Default.Close, "Cerrar", Color(0xFFE5484D), onClose)
+    }
+}
+
+@Composable
+private fun MiniWindowButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, hoverColor: Color, onClick: () -> Unit) {
+    val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val bg by androidx.compose.animation.animateColorAsState(if (hovered) hoverColor else Color.Transparent, tween(150))
+    Box(
+        Modifier.size(26.dp).clip(CircleShape).background(bg)
+            .hoverable(source).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, label, tint = Color.White.copy(alpha = if (hovered) 1f else 0.7f), modifier = Modifier.size(16.dp))
+    }
+}

@@ -55,6 +55,12 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
             .setAllowCrossProtocolRedirects(true)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            // Empieza en cuanto hay medio segundo de vídeo (antes esperaba a tener varios)
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(3_000, 20_000, 500, 1_000)
+                    .build()
+            )
             .build()
             .apply { volume = 0f; repeatMode = Player.REPEAT_MODE_OFF }
     }
@@ -65,13 +71,16 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
 
     LaunchedEffect(song.id) {
         state = 0
+        // La de la siguiente canción, preparada mientras suena esta
+        controller.queue.getOrNull(controller.currentIndex + 1)?.let { StreamResolver.prefetchVideo(it.id) }
         video.stop()
         video.clearMediaItems()
         val url = withContext(Dispatchers.IO) { runCatching { StreamResolver.resolveVideoUrl(song.id) }.getOrNull() }
         if (url == null) { state = 2; return@LaunchedEffect }
         video.setMediaItem(MediaItem.fromUri(url))
         video.prepare()
-        video.seekTo(controller.currentPositionMs)
+        // Un poco por delante: lo que tarda en cargar
+        video.seekTo(controller.currentPositionMs + 300)
         while (true) {
             if (video.playerError != null) { state = 2; return@LaunchedEffect }
             if (video.playbackState == Player.STATE_READY && state == 0) state = 1

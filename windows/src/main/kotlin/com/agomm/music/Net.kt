@@ -43,6 +43,50 @@ class NewPipeDownloader private constructor() : Downloader() {
 object AudioFetcher {
     private const val CHUNK = 1L shl 20
 
+    /**
+     * Como [download] pero con [threads] trozos a la vez: YouTube da cada conexión a poco ritmo,
+     * así que un vídeo de 20 MB baja varias veces más rápido.
+     */
+    fun downloadParallel(url: String, out: File, threads: Int = 6) {
+        val tmp = File(out.path + ".part")
+        fun get(from: Long, to: Long): Pair<ByteArray, Long> {
+            val req = okhttp3.Request.Builder().url(url)
+                .header("User-Agent", NewPipeDownloader.USER_AGENT)
+                .header("Range", "bytes=$from-$to").build()
+            http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("HTTP " + r.code)
+                val total = r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1L
+                return r.body!!.bytes() to total
+            }
+        }
+        val (first, total) = get(0, CHUNK - 1)
+        java.io.RandomAccessFile(tmp, "rw").use { raf ->
+            raf.write(first)
+            if (total > first.size) {
+                raf.setLength(total)
+                val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+                try {
+                    val jobs = (first.size.toLong() until total step CHUNK).map { from ->
+                        pool.submit {
+                            val to = minOf(from + CHUNK - 1, total - 1)
+                            var tries = 0
+                            while (true) {
+                                try {
+                                    val bytes = get(from, to).first
+                                    synchronized(raf) { raf.seek(from); raf.write(bytes) }
+                                    break
+                                } catch (e: IOException) { if (++tries >= 3) throw e }
+                            }
+                        }
+                    }
+                    jobs.forEach { it.get() }
+                } finally { pool.shutdownNow() }
+            }
+        }
+        out.delete()
+        if (!tmp.renameTo(out)) throw IOException("No se pudo guardar el archivo")
+    }
+
     fun download(url: String, out: File, onProgress: (Float) -> Unit) {
         val tmp = File(out.path + ".part")
         tmp.outputStream().use { os ->

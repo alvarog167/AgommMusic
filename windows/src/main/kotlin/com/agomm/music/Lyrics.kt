@@ -91,11 +91,19 @@ object LyricsRepository {
             // A la vez: por título y artista, y por texto libre (por si el título viene raro)
             val exact = async { search("track_name=${enc(title)}&artist_name=${enc(artist)}") }
             val loose = async { search("q=${enc("$artist $title")}") }
+            // Y la letra de la propia YouTube Music, de reserva (sin sincronizar)
+            val youtube = async { runCatching { YouTubeMusic.lyrics(song.id) }.getOrNull() }
             val first = exact.await()
-            if (first != null && first.any { it.synced.isNotEmpty() }) { loose.cancel(); first }
+            if (first != null && first.any { it.synced.isNotEmpty() }) { loose.cancel(); youtube.cancel(); first }
             else {
                 val second = loose.await()
-                if (first == null && second == null) null else first.orEmpty() + second.orEmpty()
+                val found = first.orEmpty() + second.orEmpty()
+                if (found.any { it.synced.isNotEmpty() || it.plain.isNotBlank() }) { youtube.cancel(); found }
+                else {
+                    val plain = youtube.await()
+                    if (plain != null) listOf(Candidate(0f, emptyList(), plain))
+                    else if (first == null && second == null) null else found
+                }
             }
         }.also { inFlight[song.id] = it }
 

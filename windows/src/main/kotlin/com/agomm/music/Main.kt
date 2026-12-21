@@ -1,5 +1,7 @@
 package com.agomm.music
 
+import androidx.compose.foundation.window.WindowDraggableArea
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -134,6 +136,8 @@ fun main(args: Array<String>) {
             setSingletonImageLoaderFactory { ctx ->
                 ImageLoader.Builder(ctx)
                     .crossfade(true)
+                    // Portadas ya decodificadas en memoria: como mucho 96 MB (antes, una parte de toda la memoria)
+                    .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(96L * 1024 * 1024).build() }
                     .diskCache { DiskCache.Builder().directory(File(AppDirs.base, "images").toOkioPath()).maxSizeBytes(150L * 1024 * 1024).build() }
                     .build()
             }
@@ -158,12 +162,27 @@ fun main(args: Array<String>) {
                 icon = painterResource("icon.png"),
                 state = miniState,
                 alwaysOnTop = true,
-                resizable = false
+                resizable = false,
+                // Sin la barra de Windows: el reproductor lleva sus propios botones y se arrastra entero
+                undecorated = true,
+                transparent = true
             ) {
                 com.agomm.music.ui.AgommTheme(Green) {
-                    com.agomm.music.ui.MiniPlayer {
-                        Nav.miniPlayer = false
-                        state.isMinimized = false
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize()
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                    ) {
+                        WindowDraggableArea {
+                            com.agomm.music.ui.MiniPlayer {
+                                Nav.miniPlayer = false
+                                state.isMinimized = false
+                            }
+                        }
+                        com.agomm.music.ui.MiniWindowButtons(
+                            onMinimize = { miniState.isMinimized = true },
+                            onClose = { Nav.miniPlayer = false },
+                            modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopEnd)
+                        )
                     }
                 }
             }

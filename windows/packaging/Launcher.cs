@@ -12,8 +12,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("AgommMusic")]
 [assembly: AssemblyCompany("AgommMusic")]
 [assembly: AssemblyDescription("AgommMusic")]
-[assembly: AssemblyVersion("3.4.0.0")]
-[assembly: AssemblyFileVersion("3.4.0.0")]
+[assembly: AssemblyVersion("3.5.0.0")]
+[assembly: AssemblyFileVersion("3.5.0.0")]
 
 // Abre AgommMusic con el Java que va incluido (carpeta runtime), sin ventana de consola.
 // Antes de abrirla pone la versión nueva que haya descargado la app; si la nueva no arranca
@@ -39,7 +39,12 @@ static class Launcher {
         }
         try { if (!Running(javaw) && ApplyUpdate(dir)) return; } catch { }
         var psi = new ProcessStartInfo(javaw,
-            "-Xmx768m -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 --enable-native-access=ALL-UNNAMED " +
+            // Memoria contenida (con -Xmx768m pasaba de 1 GB; así se queda en ~500 MB): Java como mucho
+            // 384 MB, devuelve a Windows lo que no usa cada 20 s y menos compiladores y caché de código
+            "-Xmx384m -XX:+UseG1GC -XX:G1PeriodicGCInterval=20000 -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=25 " +
+            "-XX:ReservedCodeCacheSize=80m -XX:MaxMetaspaceSize=200m -XX:+UseStringDeduplication -Xss512k " +
+            "-XX:CICompilerCount=2 -XX:MaxDirectMemorySize=192m " +
+            "-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 --enable-native-access=ALL-UNNAMED " +
             "-cp \"" + Path.Combine(dir, "lib", "*") + "\" com.agomm.music.MainKt" + pass);
         psi.WorkingDirectory = dir;
         psi.UseShellExecute = false;
