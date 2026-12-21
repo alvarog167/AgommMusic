@@ -28,9 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 26
+private const val VERSION = 27
 
 private val news = listOf(
+    "🟢" to "Spotify en Ajustes: vincula tu cuenta, importa cuando quieras o desvincúlala",
+    "🔧" to "Arreglado: las actualizaciones a veces se repetían una y otra vez",
     "⚡" to "El modo vídeo empieza en un par de segundos y el de la siguiente canción ya está preparado",
     "📝" to "Las letras salen mucho antes y se guardan; si no hay letra sincronizada, se muestra la de YouTube Music",
     "🪶" to "AgommMusic usa la mitad de memoria en Windows",

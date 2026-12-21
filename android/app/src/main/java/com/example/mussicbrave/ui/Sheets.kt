@@ -552,7 +552,8 @@ fun SettingsSheet(
     onRestoreBackup: () -> Unit = {},
     onLinkPc: () -> Unit = {},
     onSyncPc: () -> Unit = {},
-    onPcRemote: () -> Unit = {}
+    onPcRemote: () -> Unit = {},
+    onSpotifyAccount: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Confirmación antes de borrar (título, explicación, acción)
@@ -710,6 +711,21 @@ fun SettingsSheet(
                 }
             }
             SettingAction(androidx.compose.material.icons.Icons.Default.Equalizer, Color(0xFF4A9BE8), "Ecualizador", "Graves, agudos y el sonido a tu gusto") { dismiss(onOpenEqualizer) }
+        }
+
+        // Spotify: vincular la cuenta e importar cuando quieras (la pantalla del principio sale solo una vez)
+        SettingsSection("Spotify") {
+            val spotifyLinked = remember { com.example.mussicbrave.SpotifyAccount.isSignedIn(context) }
+            SettingAction(
+                androidx.compose.material.icons.Icons.Default.MusicNote, SpotifyGreen,
+                if (spotifyLinked) "Importar desde Spotify" else "Vincular tu cuenta de Spotify",
+                if (spotifyLinked) "Elige qué listas y Me gusta traer de tu cuenta" else "Entra con tu cuenta e importa tus listas y tus Me gusta"
+            ) { dismiss(onSpotifyAccount) }
+            if (spotifyLinked) SettingAction(androidx.compose.material.icons.Icons.Default.LinkOff, Color(0xFFE35A5A), "Desvincular Spotify", "AgommMusic olvida tu cuenta de Spotify; lo ya importado se queda") {
+                confirm = Triple("¿Desvincular Spotify?", "Lo que ya has importado se queda en tu biblioteca.", {
+                    com.example.mussicbrave.SpotifyAccount.signOut(context)
+                })
+            }
         }
 
         SettingsSection("Ordenador") {

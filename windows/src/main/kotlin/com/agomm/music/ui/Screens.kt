@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Code
@@ -1135,6 +1136,17 @@ fun SettingsScreen() {
             PillButton(if (LinkServer.isLinked) "Ver" else "Vincular", filled = !LinkServer.isLinked) { Nav.go(Screen.Link) }
         }
         if (com.agomm.music.Account.available) AccountCard()
+        // Spotify: vincular la cuenta e importar desde aquí cuando quieras (la ventana del principio sale solo una vez)
+        var spotifyLinked by remember(Nav.showSpotifyAccount) { mutableStateOf(com.agomm.music.SpotifyAccount.isSignedIn()) }
+        SettingCard(androidx.compose.material.icons.Icons.Default.LibraryMusic, "Spotify",
+            if (spotifyLinked) "Cuenta vinculada · importa tus listas y tus Me gusta" else "Vincula tu cuenta para importar tus listas y tus Me gusta") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (spotifyLinked) PillButton("Desvincular", filled = false) {
+                    com.agomm.music.SpotifyAccount.signOut(); spotifyLinked = false; Nav.toast("Cuenta de Spotify desvinculada")
+                }
+                PillButton(if (spotifyLinked) "Importar" else "Vincular") { Nav.showSpotifyAccount = true }
+            }
+        }
         SettingCard(Icons.Default.Storage, "Música guardada en el PC", "Ocupa " + (cache / (1024 * 1024)) + " MB de 1 GB · lo que más escuchas suena al instante") {
             PillButton("Vaciar", filled = false) { Player.clearCache(); cache = Player.cacheBytes(); Nav.toast("Caché vaciada") }
         }

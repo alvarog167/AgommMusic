@@ -61,9 +61,13 @@ object Updater {
 
     fun start() {
         Thread({
-            // Ha arrancado bien: se da por buena la versión recién puesta
-            Thread.sleep(15_000)
+            // Ha arrancado bien: se da por buena la versión recién puesta. Se quita también la copia de la
+            // anterior: si se quedaba, un «a prueba» viejo podía volver a ponerla y entrar en bucle
+            // (actualizar → volver atrás → actualizar…)
+            Thread.sleep(6_000)
             File(dir, "trial.txt").delete()
+            File(dir, "anterior.jar").delete()
+            runCatching { if (File(dir, "bad.txt").readText().trim().toInt() <= AppRelease.code) File(dir, "bad.txt").delete() }
         }, "updater-trial").apply { isDaemon = true }.start()
         Thread({
             // Al abrir la app se busca enseguida; luego cada 6 horas

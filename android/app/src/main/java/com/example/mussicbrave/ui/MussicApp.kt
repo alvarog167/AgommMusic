@@ -1198,6 +1198,7 @@ fun MussicApp(
             },
             onRestoreBackup = { startRestore() },
             onLinkPc = startPcLink,
+            onSpotifyAccount = { showSpotifyAccount = true },
             onPcRemote = { showPcRemote = true },
             onSyncPc = {
                 appScope.launch {

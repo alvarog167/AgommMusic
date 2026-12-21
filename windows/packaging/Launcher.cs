@@ -12,8 +12,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("AgommMusic")]
 [assembly: AssemblyCompany("AgommMusic")]
 [assembly: AssemblyDescription("AgommMusic")]
-[assembly: AssemblyVersion("3.5.0.0")]
-[assembly: AssemblyFileVersion("3.5.0.0")]
+[assembly: AssemblyVersion("3.6.0.0")]
+[assembly: AssemblyFileVersion("3.6.0.0")]
 
 // Abre AgommMusic con el Java que va incluido (carpeta runtime), sin ventana de consola.
 // Antes de abrirla pone la versión nueva que haya descargado la app; si la nueva no arranca
@@ -88,6 +88,9 @@ static class Launcher {
         string file = Path.Combine(up, type == "app" ? "app.jar" : "full.exe");
         if (!File.Exists(file) || Sha(file) != sha) return false;
         if (type == "full") {
+            // El instalador completo lo cambia todo: fuera la prueba y la copia anterior, que si no
+            // podrían devolver una versión vieja al siguiente arranque
+            try { File.Delete(trial); File.Delete(bak); } catch { }
             Process.Start(new ProcessStartInfo(file, "/S /R") { UseShellExecute = false });
             return true;
         }
