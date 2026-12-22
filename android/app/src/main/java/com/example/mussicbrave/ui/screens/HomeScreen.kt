@@ -1,6 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
-import androidx.compose.material.icons.filled.Group
+import com.example.mussicbrave.ui.components.Ico
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
@@ -75,8 +75,6 @@ import com.example.mussicbrave.ui.theme.SpotifyGreen
 import com.example.mussicbrave.ui.theme.SpotifyHighlight
 import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 import java.util.Calendar
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.animation.core.animateFloat
 import kotlinx.coroutines.launch
 
@@ -262,7 +260,7 @@ fun HomeScreen(
                     Spacer(Modifier.width(2.dp))
                     // Si en el PC está sonando algo: acceso directo al mando
                     com.example.mussicbrave.PcLink.pcNowPlaying?.let { now ->
-                        SpotifyChip("💻 " + now.take(28) + if (now.length > 28) "…" else "", true, actions.openPcRemote)
+                        SpotifyChip(now.take(28) + if (now.length > 28) "…" else "", true, actions.openPcRemote, icon = com.example.mussicbrave.ui.components.Ico.Computer)
                     }
                     SpotifyChip("Todo", filter == 0, { filter = 0 })
                     SpotifyChip("Música", filter == 1, { filter = 1 })
@@ -300,7 +298,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             androidx.compose.material3.Icon(
-                                androidx.compose.material.icons.Icons.Default.Lock, null,
+                                Ico.Lock, null,
                                 tint = Color.White, modifier = Modifier.size(14.dp)
                             )
                             Spacer(Modifier.width(4.dp))
@@ -409,7 +407,7 @@ fun HomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             androidx.compose.material3.Icon(
-                                androidx.compose.material.icons.Icons.Default.AutoAwesome, null,
+                                Ico.AutoAwesome, null,
                                 tint = SpotifyGreen, modifier = Modifier.size(22.dp)
                             )
                         }
@@ -440,7 +438,7 @@ fun HomeScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         androidx.compose.material3.Icon(
-                            androidx.compose.material.icons.Icons.Default.Group, null,
+                            Ico.Group, null,
                             tint = Color(0xFFFF4FA3), modifier = Modifier.size(22.dp)
                         )
                     }

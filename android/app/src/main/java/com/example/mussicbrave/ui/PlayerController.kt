@@ -307,7 +307,13 @@ class PlayerController(
     }
 
     /** Para pasar la música al PC: dónde va la canción actual (ms) y pausar aquí. */
-    val currentPositionMs: Long get() = player.currentPosition.coerceAtLeast(0)
+    val currentPositionMs: Long get() {
+        val told = player.currentPosition
+        // El mando calcula la posición entre aviso y aviso, y al saltar o seguir se va hasta un cuarto de segundo:
+        // se le pregunta al propio reproductor (salvo que aún no haya atendido un salto recién pedido)
+        val real = PlaybackService.live?.takeIf { it.currentMediaItemIndex == player.currentMediaItemIndex }?.currentPosition ?: told
+        return (if (kotlin.math.abs(real - told) < 1000) real else told).coerceAtLeast(0)
+    }
 
     fun pause() {
         player.pause()
@@ -384,7 +390,7 @@ class PlayerController(
     }
 
     /** Posición actual en segundos. MediaController la extrapola sola, así que la barra avanza suave. */
-    fun estimatedPosition(): Float = player.currentPosition.coerceAtLeast(0L) / 1000f
+    fun estimatedPosition(): Float = currentPositionMs / 1000f
 
     /** Pide al servicio que actualice el corazón de la notificación (tras dar "me gusta" desde la app). */
     fun refreshNotificationLike() {

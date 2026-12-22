@@ -66,6 +66,7 @@ internal object MediaFoundation {
     private val CHANNELS = guid("37e48bf5-645e-4c5b-89de-ada9e29b696a")
     private val RATE = guid("5faeeae7-0290-4c31-9e8a-c534f68d9dba")
     private val FRAME_SIZE = guid("1652c33d-d6b2-4012-b834-72030849a37d")
+    private val APERTURE = guid("d7388766-18fe-48c6-a177-ee894867c8c4")
     private val NULL_GUID = guid("00000000-0000-0000-0000-000000000000")
     private const val FIRST_AUDIO = 0xFFFFFFFD.toInt()
     private const val FIRST_VIDEO = 0xFFFFFFFC.toInt()
@@ -111,6 +112,11 @@ internal object MediaFoundation {
         /** Tamaño con el que descodifica (múltiplo de 16: puede sobrar algo por abajo o por la derecha). */
         var width = 0; private set
         var height = 0; private set
+        /** Lo que hay que enseñar de eso; lo demás es relleno (verde). */
+        var left = 0; private set
+        var top = 0; private set
+        var shownWidth = 0; private set
+        var shownHeight = 0; private set
 
         private val ref = PointerByReference()
         private val flags = IntByReference(); private val time = LongByReference()
@@ -143,8 +149,24 @@ internal object MediaFoundation {
                     val size = LongByReference()
                     ok(type.com(8, FRAME_SIZE, size)) // GetUINT64
                     width = (size.value ushr 32).toInt(); height = size.value.toInt()
+                    crop(type)
                 }
             } finally { type.release() }
+        }
+
+        /** Qué parte de la imagen se ve: lo dice el descodificador o, si no, la medida que trae el propio vídeo. */
+        private fun crop(type: Pointer) {
+            left = 0; top = 0; shownWidth = width; shownHeight = height
+            val area = Memory(16) // MFVideoArea: desde dónde (parte entera en 2 y 6) y qué tamaño
+            if (type.com(15, APERTURE, area, 16, length) >= 0) { // GetBlob
+                left = area.getShort(2).toInt(); top = area.getShort(6).toInt(); shownWidth = area.getInt(8); shownHeight = area.getInt(12)
+            } else if (reader.com(5, stream, 0, ref) >= 0) { // GetNativeMediaType
+                val native = ref.value
+                try { val size = LongByReference(); if (native.com(8, FRAME_SIZE, size) >= 0) { shownWidth = (size.value ushr 32).toInt(); shownHeight = size.value.toInt() } } finally { native.release() }
+            }
+            // Medidas imposibles: se enseña todo. El color va de dos en dos puntos
+            if (left < 0 || top < 0 || shownWidth !in 2..width - left || shownHeight !in 2..height - top) { left = 0; top = 0; shownWidth = width; shownHeight = height }
+            left = left and 1.inv(); top = top and 1.inv()
         }
 
         /** Salta a [seconds] (al fotograma completo anterior). */

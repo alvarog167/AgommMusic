@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.player
 
+import com.example.mussicbrave.ui.components.Ico
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -11,9 +12,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.animation.core.snap
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.animateFloat
@@ -22,8 +20,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Computer
 import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
@@ -31,8 +27,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
@@ -94,17 +88,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -270,7 +253,7 @@ fun MiniPlayer(
                 IconButton(onClick = { if (!sending) { sending = true; handOffToPc(ctx, controller, scope) { sending = false } } }) {
                     if (sending) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     else Icon(
-                        androidx.compose.material.icons.Icons.Default.Computer, "Escuchar en el PC",
+                        Ico.SendToPc, "Escuchar en el PC",
                         tint = if (com.example.mussicbrave.PcLink.online) Color(0xFF1ED760) else Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(22.dp)
                     )
@@ -288,7 +271,7 @@ fun MiniPlayer(
                     label = "miniPlay"
                 ) { playing ->
                     Icon(
-                        if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (playing) Ico.Pause else Ico.PlayArrow,
                         contentDescription = if (playing) "Pausar" else "Reproducir",
                         tint = Color.White,
                         modifier = Modifier.size(30.dp)

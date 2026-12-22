@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,11 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,19 +32,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.filled.DragHandle
 import sh.calvin.reorderable.ReorderableItem
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Shuffle
 import kotlinx.coroutines.launch
-import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -277,7 +265,7 @@ fun CollectionScreen(
                             MusicCollection.Liked -> LikedCover(coverModifier, coverShape, iconSize = 52.dp)
                             MusicCollection.Downloads -> DownloadsCover(coverModifier, coverShape, iconSize = 52.dp)
                             MusicCollection.History -> GradientCover(
-                                listOf(Color(0xFF1E3264), Color(0xFF477D95)), Icons.Default.History, coverModifier, coverShape, iconSize = 52.dp
+                                listOf(Color(0xFF1E3264), Color(0xFF477D95)), Ico.History, coverModifier, coverShape, iconSize = 52.dp
                             )
                             is MusicCollection.Mix -> MixCover(collection.category, coverModifier)
                             is MusicCollection.Curated if collection.style != null -> MadeForYouCover(collection.style, coverModifier.clip(coverShape), animated = true)
@@ -364,11 +352,11 @@ fun CollectionScreen(
                                 IconButton(onClick = {
                                     if (!com.example.mussicbrave.playback.DownloadFiles.openFolder(fctx))
                                         android.widget.Toast.makeText(fctx, "Están en Música/AgommMusic", android.widget.Toast.LENGTH_LONG).show()
-                                }) { Icon(androidx.compose.material.icons.Icons.Default.FolderOpen, "Abrir la carpeta de descargas", tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp)) }
+                                }) { Icon(Ico.FolderOpen, "Abrir la carpeta de descargas", tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp)) }
                             }
                             if (collection is MusicCollection.UserPlaylist && (songs?.size ?: 0) > 1) {
                                 IconButton(onClick = { editOrder = true }) {
-                                    Icon(Icons.Default.SwapVert, "Editar orden", tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp))
+                                    Icon(Ico.SwapVert, "Editar orden", tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp))
                                 }
                             }
                             // Escuchar esta lista en el PC vinculado
@@ -382,14 +370,14 @@ fun CollectionScreen(
                                         android.widget.Toast.makeText(ctx, if (ok) "«" + collection.title + "» suena en el PC" else "No llego al PC: ¿está AgommMusic abierta en el PC?", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }) {
-                                    Icon(Icons.Default.Computer, "Escuchar en el PC", tint = if (com.example.mussicbrave.PcLink.online) com.example.mussicbrave.ui.theme.SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(26.dp))
+                                    Icon(Ico.SendToPc, "Escuchar en el PC", tint = if (com.example.mussicbrave.PcLink.online) com.example.mussicbrave.ui.theme.SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(26.dp))
                                 }
                             }
                             if (collection is MusicCollection.UserPlaylist) {
                                 IconButton(onClick = {
                                     library.playlists.firstOrNull { it.id == collection.id }?.let(actions.showPlaylistOptions)
                                 }) {
-                                    Icon(Icons.Default.MoreHoriz, "Opciones", tint = SpotifyTextSecondary)
+                                    Icon(Ico.MoreHoriz, "Opciones", tint = SpotifyTextSecondary)
                                 }
                             }
                         }
@@ -441,7 +429,7 @@ fun CollectionScreen(
                                     Text(song.artist, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Icon(
-                                    Icons.Default.DragHandle, "Mover",
+                                    Ico.DragHandle, "Mover",
                                     tint = if (dragging) SpotifyGreen else SpotifyTextSecondary,
                                     modifier = Modifier
                                         .size(44.dp)
@@ -549,7 +537,7 @@ fun CollectionScreen(
                         .background(Color.Black.copy(alpha = 0.35f * (1f - collapse))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver", tint = Color.White)
+                    Icon(Ico.ArrowBack, "Volver", tint = Color.White)
                 }
             }
             Text(
@@ -688,7 +676,7 @@ private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: In
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(16.dp))
+            Icon(Ico.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             BasicTextField(
                 value = text,
@@ -706,7 +694,7 @@ private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: In
             )
             if (text.isNotEmpty()) {
                 Icon(
-                    Icons.Default.Close, "Borrar", tint = SpotifyTextSecondary,
+                    Ico.Close, "Borrar", tint = SpotifyTextSecondary,
                     modifier = Modifier
                         .size(18.dp)
                         .clickable { onTextChange("") }

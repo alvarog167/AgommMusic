@@ -20,14 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -128,21 +120,21 @@ fun WindowTitleBar(focused: Boolean) {
             Spacer(Modifier.width(10.dp))
             Text("AgommMusic", color = TextMain, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(18.dp))
-            TitleIcon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás", size = 18, enabled = Nav.canBack) { Nav.back() }
+            TitleIcon(Ico.ArrowBack, "Atrás", size = 18, enabled = Nav.canBack) { Nav.back() }
             Spacer(Modifier.width(6.dp))
-            TitleIcon(Icons.AutoMirrored.Filled.ArrowForward, "Adelante", size = 18, enabled = Nav.canForward) { Nav.forward() }
+            TitleIcon(Ico.ArrowForward, "Adelante", size = 18, enabled = Nav.canForward) { Nav.forward() }
         }
         // Centro: inicio y buscador, como en Spotify
         Row(verticalAlignment = Alignment.CenterVertically) {
             val home = Nav.screen == Screen.Home
-            TitleIcon(if (home) Icons.Filled.Home else Icons.Outlined.Home, "Inicio", active = home) { Nav.go(Screen.Home) }
+            TitleIcon(if (home) Ico.HomeFilled else Ico.Home, "Inicio", active = home) { Nav.go(Screen.Home) }
             Spacer(Modifier.width(8.dp))
             // En la pantalla de buscar ya está el buscador grande
             if (Nav.screen == Screen.Search) Spacer(Modifier.width(360.dp)) else SearchPill()
         }
         Row(Modifier.weight(1f), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            TitleIcon(Icons.Default.Insights, "Tu resumen", size = 19, active = Nav.screen == Screen.Stats) { Nav.go(Screen.Stats) }
-            TitleIcon(Icons.Default.Settings, "Ajustes", size = 19, active = Nav.screen == Screen.Settings) { Nav.go(Screen.Settings) }
+            TitleIcon(Ico.Insights, "Tu resumen", size = 19, active = Nav.screen == Screen.Stats) { Nav.go(Screen.Stats) }
+            TitleIcon(Ico.Settings, "Ajustes", size = 19, active = Nav.screen == Screen.Settings) { Nav.go(Screen.Settings) }
         }
     }
 }
@@ -174,7 +166,7 @@ private fun SearchPill() {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Outlined.Search, null, tint = if (hovered) TextMain else TextSub, modifier = Modifier.size(20.dp))
+        Icon(Ico.Search, null, tint = if (hovered) TextMain else TextSub, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text("¿Qué quieres escuchar?", color = TextSub, fontSize = 13.sp, modifier = Modifier.weight(1f))
         Text("Ctrl+L", color = TextSub.copy(alpha = 0.6f), fontSize = 11.sp)

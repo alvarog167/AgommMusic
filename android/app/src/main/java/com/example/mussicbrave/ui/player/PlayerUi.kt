@@ -445,7 +445,7 @@ private fun Actions(p: Pieces, lyricsOpen: Boolean, toggleLyrics: () -> Unit) {
         if (PcLink.linkedName != null) {
             var sending by remember { mutableStateOf(false) }
             if (sending) Box(Modifier.size(46.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)) }
-            else GlassIcon(Ico.Computer, "Escuchar en el PC") { sending = true; handOffToPc(context, p.controller, scope) { sending = false } }
+            else GlassIcon(Ico.SendToPc, "Escuchar en el PC") { sending = true; handOffToPc(context, p.controller, scope) { sending = false } }
         }
         SleepButton(timer, p.onOpenSleepTimer)
         GlassIcon(Ico.Share, "Compartir") { p.onShare(p.song) }
@@ -496,7 +496,7 @@ internal fun LyricsPane(controller: PlayerController, song: Song, state: LyricsS
                     drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.05f to Color.Black, bottom() to Color.Black, end().coerceIn(bottom(), 1f) to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                 }.verticalScroll(rememberScrollState()).padding(start = side, end = side, top = 24.dp, bottom = 320.dp)) { Text(l.plain, style = look.plainStyle()) }
             else -> LyricsView(
-                l, rememberSmoothPositionMs(controller, rememberTicker(controller.isPlaying, 60)), look, Modifier.fillMaxSize(), bottom, end,
+                l, remember(controller) { LyricsClock(controller) }, look, Modifier.fillMaxSize(), bottom, end,
                 onHold = { i ->
                     // Esa frase y la siguiente
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)

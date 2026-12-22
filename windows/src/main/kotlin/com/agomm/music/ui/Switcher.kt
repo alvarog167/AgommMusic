@@ -18,8 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -110,7 +108,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(PanelHover).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Search, null, tint = TextSub)
+                Icon(Ico.Search, null, tint = TextSub)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (q.isEmpty()) Text("Ir a una playlist, canción o artista…", color = TextSub)
@@ -133,7 +131,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
                     ) {
                         if (j is Jump.Search) {
                             Box(Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Green.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Search, null, tint = Green)
+                                Icon(Ico.Search, null, tint = Green)
                             }
                         } else Thumb(j.image, Modifier.size(44.dp), if (j is Jump.ToArtist) 22.dp else 6.dp)
                         Spacer(Modifier.width(12.dp))

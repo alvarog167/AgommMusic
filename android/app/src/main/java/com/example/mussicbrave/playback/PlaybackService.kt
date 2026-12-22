@@ -120,6 +120,7 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)  // mantiene CPU y wifi despiertos con la pantalla apagada
             .build()
         player.addListener(PlayerEvents(player))
+        live = player
 
         // Igualar volumen entre canciones (activado por defecto, como en Spotify)
         leveler.enabled = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getBoolean(KEY_LEVEL_VOLUME, true)
@@ -466,6 +467,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
     override fun onDestroy() {
+        live = null
         com.example.mussicbrave.PcLink.live(this, "music", false)
         stopAlarmNow = null
         saveSession()
@@ -974,6 +976,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        /** El reproductor de verdad, para saber con exactitud por dónde va (hilo principal). */
+        var live: ExoPlayer? = null; private set
         const val YT_SCHEME = "yt"
         const val COMMAND_TOGGLE_LIKE = "com.example.mussicbrave.TOGGLE_LIKE"
         const val COMMAND_REFRESH_LIKE = "com.example.mussicbrave.REFRESH_LIKE"

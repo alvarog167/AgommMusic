@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -33,16 +34,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -160,7 +151,7 @@ fun LibraryScreen(
             Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 UserAvatar(Modifier.bounceClick(0.9f, actions.openSettings))
                 Spacer(Modifier.width(12.dp))
-                Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = SpotifyTextSecondary, modifier = Modifier.size(22.dp))
+                Icon(Ico.QueueMusic, null, tint = SpotifyTextSecondary, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Tu biblioteca",
@@ -170,14 +161,14 @@ fun LibraryScreen(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = actions.goToSearch) {
-                    Icon(Icons.Default.Search, "Buscar", tint = SpotifyTextSecondary, modifier = Modifier.size(21.dp))
+                    Icon(Ico.Search, "Buscar", tint = SpotifyTextSecondary, modifier = Modifier.size(21.dp))
                 }
                 IconButton(onClick = {
                     addPressedCount++
                     actions.createPlaylist()
                 }) {
                     Icon(
-                        Icons.Default.Add, "Crear playlist", tint = SpotifyTextSecondary,
+                        Ico.Add, "Crear playlist", tint = SpotifyTextSecondary,
                         modifier = Modifier
                             .size(24.dp)
                             .graphicsLayer { rotationZ = addRotation }
@@ -202,7 +193,7 @@ fun LibraryScreen(
                             .bounceClick(0.85f) { filter = -1 },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Close, "Quitar filtro", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Ico.Close, "Quitar filtro", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
                 AnimatedVisibility(visible = filter == -1 || filter == 0, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
@@ -236,7 +227,7 @@ fun LibraryScreen(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.SwapVert, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Ico.SwapVert, null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Recientes", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     IconButton(onClick = { gridMode = !gridMode }) {
@@ -246,7 +237,7 @@ fun LibraryScreen(
                             label = "gridToggle"
                         ) { grid ->
                             Icon(
-                                if (grid) Icons.AutoMirrored.Filled.List else Icons.Default.GridView,
+                                if (grid) Ico.List else Ico.GridView,
                                 if (grid) "Ver como lista" else "Ver como cuadrícula",
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
@@ -296,7 +287,7 @@ fun LibraryScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (entry.pinned) {
                                     Icon(
-                                        Icons.Default.PushPin, null, tint = SpotifyGreen,
+                                        Ico.PushPin, null, tint = SpotifyGreen,
                                         modifier = Modifier
                                             .size(13.dp)
                                             .graphicsLayer { rotationZ = 45f }
@@ -356,7 +347,7 @@ private fun EntryCover(entry: LibraryEntry, library: LibraryState, modifier: Mod
         MusicCollection.Downloads -> DownloadsCover(modifier, shape)
         MusicCollection.History -> GradientCover(
             listOf(Color(0xFF1E3264), Color(0xFF477D95)),
-            Icons.Default.History,
+            Ico.History,
             modifier,
             shape
         )

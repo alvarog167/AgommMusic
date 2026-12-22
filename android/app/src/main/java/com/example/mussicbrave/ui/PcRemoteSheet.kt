@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -23,17 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Computer
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -136,7 +126,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Computer, null, tint = SpotifyGreen, modifier = Modifier.size(20.dp))
+                Icon(Ico.Computer, null, tint = SpotifyGreen, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (offline) "No llego al PC" else "Sonando en " + (state?.optString("pc") ?: PcLink.linkedName ?: "el PC"),
@@ -202,24 +192,24 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 val shuffle = state?.optBoolean("shuffle") == true
                 val shuffleColor by animateColorAsState(if (shuffle) SpotifyGreen else Color.White, tween(200))
-                IconButton({ send("shuffle") {} }) { Icon(Icons.Default.Shuffle, "Aleatorio", tint = shuffleColor) }
-                IconButton({ send("prev") {} }) { Icon(Icons.Default.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(36.dp)) }
+                IconButton({ send("shuffle") {} }) { Icon(Ico.Shuffle, "Aleatorio", tint = shuffleColor) }
+                IconButton({ send("prev") {} }) { Icon(Ico.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(36.dp)) }
                 Box(
                     Modifier.size(68.dp).clip(CircleShape).background(Color.White).clickable { send("toggle") {} },
                     contentAlignment = Alignment.Center
-                ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(38.dp)) }
-                IconButton({ send("next") {} }) { Icon(Icons.Default.SkipNext, "Siguiente", tint = Color.White, modifier = Modifier.size(36.dp)) }
+                ) { Icon(if (playing) Ico.Pause else Ico.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(38.dp)) }
+                IconButton({ send("next") {} }) { Icon(Ico.SkipNext, "Siguiente", tint = Color.White, modifier = Modifier.size(36.dp)) }
                 Spacer(Modifier.size(48.dp))
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.VolumeDown, null, tint = SpotifyTextSecondary)
+                Icon(Ico.VolumeDown, null, tint = SpotifyTextSecondary)
                 Box(Modifier.weight(1f)) {
                     RemoteSlider(volume, SpotifyGreen, { draggingVolume = true; volume = it }) {
                         draggingVolume = false; send("volume") { put("value", volume.toDouble()) }
                     }
                 }
-                Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = SpotifyTextSecondary)
+                Icon(Ico.VolumeUp, null, tint = SpotifyTextSecondary)
             }
             // Traer al móvil lo que suena en el PC (mismo segundo)
             androidx.compose.material3.Button(
@@ -234,7 +224,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black),
                 modifier = Modifier.padding(top = 6.dp)
             ) {
-                Icon(androidx.compose.material.icons.Icons.Default.PhoneAndroid, null, modifier = Modifier.size(18.dp))
+                Icon(Ico.SendToPhone, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Escuchar en este móvil", fontWeight = FontWeight.Bold)
             }
@@ -243,7 +233,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
             var sleepMenu by remember { mutableStateOf(false) }
             Box {
                 androidx.compose.material3.TextButton(onClick = { sleepMenu = true }) {
-                    Icon(androidx.compose.material.icons.Icons.Default.Bedtime, null, tint = if (sleepMs != 0L) SpotifyGreen else Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Ico.Bedtime, null, tint = if (sleepMs != 0L) SpotifyGreen else Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
@@ -265,7 +255,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
             // Poner el PC en pantalla completa (portada grande y letra), útil con el PC conectado a la tele
             Spacer(Modifier.height(4.dp))
             androidx.compose.material3.TextButton(onClick = { send("ui") { put("value", "nowplaying"); put("tab", 0) } }) {
-                Icon(Icons.Default.Computer, null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
+                Icon(Ico.Computer, null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Ver en grande en el PC (con la letra)", color = SpotifyGreen, fontWeight = FontWeight.SemiBold)
             }

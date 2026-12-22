@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -21,13 +22,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.animateContentSize
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -49,18 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -241,7 +226,7 @@ private fun AlarmList(
                 .padding(vertical = 22.dp, horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(Icons.Default.Alarm, contentDescription = null, tint = if (next == null) SpotifyTextSecondary else SpotifyGreen, modifier = Modifier.size(30.dp))
+            Icon(Ico.Alarm, contentDescription = null, tint = if (next == null) SpotifyTextSecondary else SpotifyGreen, modifier = Modifier.size(30.dp))
             Spacer(Modifier.height(6.dp))
             AnimatedContent(
                 targetState = next?.let { "Alarma en " + untilText(it.second - System.currentTimeMillis()) } ?: "Todas las alarmas apagadas",
@@ -267,7 +252,7 @@ private fun AlarmList(
                 Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(Icons.Default.Alarm, contentDescription = null, tint = SpotifyTextSecondary, modifier = Modifier.size(48.dp))
+                Icon(Ico.Alarm, contentDescription = null, tint = SpotifyTextSecondary, modifier = Modifier.size(48.dp))
                 Spacer(Modifier.height(12.dp))
                 Text("Aún no tienes alarmas", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("Despierta con tu playlist favorita, con el volumen subiendo poco a poco.", color = SpotifyTextSecondary, fontSize = 13.sp)
@@ -322,7 +307,7 @@ private fun AlarmList(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = Color.Black)
+                Icon(Ico.Add, contentDescription = null, tint = Color.Black)
                 Spacer(Modifier.width(6.dp))
                 Text("Nueva alarma", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
@@ -333,7 +318,7 @@ private fun AlarmList(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = Color.White.copy(alpha = if (alarms.isEmpty()) 0.4f else 1f))
+                Icon(Ico.CreateNewFolder, contentDescription = null, tint = Color.White.copy(alpha = if (alarms.isEmpty()) 0.4f else 1f))
                 Spacer(Modifier.width(6.dp))
                 Text("Nuevo grupo", color = Color.White.copy(alpha = if (alarms.isEmpty()) 0.4f else 1f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
@@ -350,7 +335,7 @@ private fun AlarmList(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Alarm, contentDescription = null, tint = Color(0xFF4A9BE8), modifier = Modifier.size(28.dp))
+            Icon(Ico.Alarm, contentDescription = null, tint = Color(0xFF4A9BE8), modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Usar mi música en el Reloj de Samsung", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -394,7 +379,7 @@ private fun GroupCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                Icons.Default.ExpandMore, contentDescription = if (expanded) "Plegar grupo" else "Desplegar grupo",
+                Ico.ExpandMore, contentDescription = if (expanded) "Plegar grupo" else "Desplegar grupo",
                 tint = SpotifyTextSecondary, modifier = Modifier.graphicsLayer { rotationZ = arrow }
             )
             Spacer(Modifier.width(6.dp))
@@ -406,7 +391,7 @@ private fun GroupCard(
                     color = SpotifyTextSecondary, fontSize = 12.sp
                 )
             }
-            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "Editar grupo $name", tint = SpotifyTextSecondary) }
+            IconButton(onClick = onEdit) { Icon(Ico.Edit, contentDescription = "Editar grupo $name", tint = SpotifyTextSecondary) }
             Switch(
                 checked = anyOn, onCheckedChange = onToggleAll,
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = SpotifyGreen),
@@ -440,7 +425,7 @@ private fun GroupVolumeRow(@Suppress("UNUSED_PARAMETER") volume: Int = -1, @Supp
         Text("Volumen de alarma del móvil", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                if (level < 1f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                if (level < 1f) Ico.VolumeOff else Ico.VolumeUp,
                 contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)
             )
             SpotifySlider(
@@ -484,7 +469,7 @@ private fun GroupEditor(
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White) }
+            IconButton(onClick = onBack) { Icon(Ico.ArrowBack, contentDescription = "Volver", tint = Color.White) }
             Text(if (existingName == null) "Nuevo grupo" else "Editar grupo", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             if (onUngroup != null) {
                 TextButton(onClick = onUngroup) { Text("Deshacer grupo", color = Color(0xFFE35A5A), fontWeight = FontWeight.SemiBold) }
@@ -498,7 +483,7 @@ private fun GroupEditor(
                 Modifier.size(84.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clip(RoundedCornerShape(26.dp))
                     .background(Brush.linearGradient(listOf(SpotifyGreen, Color(0xFF0F7A3A)))),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Alarm, contentDescription = null, tint = Color.Black, modifier = Modifier.size(42.dp)) }
+            ) { Icon(Ico.Alarm, contentDescription = null, tint = Color.Black, modifier = Modifier.size(42.dp)) }
             Spacer(Modifier.height(14.dp))
             BasicTextField(
                 value = name,
@@ -565,7 +550,7 @@ private fun GroupEditor(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.CheckCircle, contentDescription = null, tint = SpotifyGreen,
+                        Ico.CheckCircle, contentDescription = null, tint = SpotifyGreen,
                         modifier = Modifier.size(30.dp).graphicsLayer { scaleX = checkScale; scaleY = checkScale; alpha = checkScale }
                     )
                 }
@@ -621,7 +606,7 @@ private fun AlarmCard(
             .background(Color(0xFFB3261E).copy(alpha = (-offset.value / threshold).coerceIn(0f, 1f))),
         contentAlignment = Alignment.CenterEnd
     ) {
-    Icon(Icons.Default.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.padding(end = 24.dp).size(26.dp))
+    Icon(Ico.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.padding(end = 24.dp).size(26.dp))
     Row(
         Modifier
             .graphicsLayer { translationX = offset.value }
@@ -664,7 +649,7 @@ private fun AlarmCard(
                 Text("Se salta la próxima vez", color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.MusicNote, contentDescription = null, tint = if (a.enabled) SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(14.dp))
+                Icon(Ico.MusicNote, contentDescription = null, tint = if (a.enabled) SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(a.title, color = if (a.enabled) SpotifyGreen else SpotifyTextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -699,13 +684,13 @@ private fun AlarmEditor(
     Column(Modifier.verticalScroll(rememberScrollState())) {
         // Barra superior: volver · título · eliminar
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver sin guardar", tint = Color.White) }
+            IconButton(onClick = onCancel) { Icon(Ico.ArrowBack, contentDescription = "Volver sin guardar", tint = Color.White) }
             Text(
                 if (initial.id == 0) "Nueva alarma" else "Editar alarma",
                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f)
             )
             if (initial.id != 0) {
-                IconButton(onClick = { onDelete(a) }) { Icon(Icons.Default.Delete, contentDescription = "Eliminar alarma", tint = Color(0xFFE35A5A)) }
+                IconButton(onClick = { onDelete(a) }) { Icon(Ico.Delete, contentDescription = "Eliminar alarma", tint = Color(0xFFE35A5A)) }
             }
         }
 
@@ -985,7 +970,7 @@ private fun PreviewButton(songs: List<com.example.mussicbrave.Song>, volume: Int
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            if (playing) Icons.Default.Stop else Icons.Default.PlayArrow,
+            if (playing) Ico.Stop else Ico.PlayArrow,
             contentDescription = null, tint = if (playing) Color.Black else Color.White, modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.width(6.dp))
@@ -1171,7 +1156,7 @@ private fun AlarmVolume(volume: Int, onChange: (Int) -> Unit) {
     var level by remember(volume) { mutableStateOf(if (volume < 0) MusicAlarm.DEFAULT_OWN_VOLUME.toFloat() else volume.toFloat()) }
     Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            if (level < 1f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            if (level < 1f) Ico.VolumeOff else Ico.VolumeUp,
             contentDescription = null, tint = if (usePhone) SpotifyTextSecondary else Color.White
         )
         Spacer(Modifier.width(8.dp))
@@ -1339,7 +1324,7 @@ private fun PermissionRow(text: String, onClick: () -> Unit) {
             .background(Color(0xFF3A2A10)).clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFFFB74D), modifier = Modifier.size(20.dp))
+        Icon(Ico.Warning, contentDescription = null, tint = Color(0xFFFFB74D), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(text, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
         Text("Permitir", color = Color(0xFFFFB74D), fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -1365,11 +1350,11 @@ private fun SourceRow(
                 Modifier.size(48.dp).clip(RoundedCornerShape(4.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFFC4EFD9)))),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+            ) { Icon(Ico.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
             covers.isEmpty() -> Box(
                 Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.1f)),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.MusicNote, contentDescription = null, tint = SpotifyTextSecondary) }
+            ) { Icon(Ico.MusicNote, contentDescription = null, tint = SpotifyTextSecondary) }
             else -> MosaicCover(covers, Modifier.size(48.dp))
         }
         Spacer(Modifier.width(12.dp))
@@ -1377,6 +1362,6 @@ private fun SourceRow(
             Text(title, color = if (selected) SpotifyGreen else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = SpotifyTextSecondary, fontSize = 12.sp)
         }
-        if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Elegida", tint = SpotifyGreen, modifier = Modifier.size(24.dp))
+        if (selected) Icon(Ico.CheckCircle, contentDescription = "Elegida", tint = SpotifyGreen, modifier = Modifier.size(24.dp))
     }
 }

@@ -181,7 +181,7 @@ private fun BigLyrics(song: Song, scale: Float) {
         when {
             l == null -> Text("Buscando la letra…", color = Color.White.copy(alpha = 0.45f), style = look.style.copy(fontSize = (size * 0.7f).sp), modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
             !l.isSynced -> Column(Modifier.fillMaxSize().smoothVerticalScroll().padding(start = 24.dp, top = 90.dp, end = 48.dp, bottom = 90.dp)) { Text(l.plain, style = look.plainStyle()) }
-            else -> LyricsView(l, rememberSmoothPositionMs(rememberTicker(Player.isPlaying, 60)), look, Modifier.fillMaxSize()) { Player.seek(it) }
+            else -> LyricsView(l, remember { LyricsClock() }, look, Modifier.fillMaxSize()) { Player.seek(it) }
         }
     }
 }

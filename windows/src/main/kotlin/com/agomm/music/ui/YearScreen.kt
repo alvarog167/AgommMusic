@@ -37,8 +37,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -128,7 +126,7 @@ fun YearScreen() {
         }
         Box(Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 24.dp).size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))
             .bounceClick { Nav.back() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Close, "Cerrar", tint = Color.White)
+            Icon(Ico.Close, "Cerrar", tint = Color.White)
         }
     }
 }

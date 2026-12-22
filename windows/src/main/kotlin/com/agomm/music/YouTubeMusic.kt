@@ -13,7 +13,9 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 /** Canción de YouTube Music con los IDs de sus artistas (para agrupar por artista sin depender del nombre). */
-data class MusicTrack(val song: Song, val artistIds: List<String>, val durationSec: Int = 0)
+data class MusicTrack(val song: Song, val artistIds: List<String>, val durationSec: Int = 0) {
+    init { YouTubeMusic.learnArtists(song.artist, artistIds) }
+}
 
 data class RelatedArtist(val channelId: String, val name: String, val thumbnailUrl: String?, val subtitle: String)
 
@@ -40,11 +42,30 @@ object YouTubeMusic {
 
     private const val CLIENT_VERSION = "1.20241023.01.00"
     private const val MAX_PARALLEL = 6
+    private const val REST_MS = 60_000L
     private const val HOUR = 60 * 60 * 1000L
 
     private val limiter = Semaphore(MAX_PARALLEL)
     private val memory = ConcurrentHashMap<String, Pair<Long, String>>()
     @Volatile private var cacheDir: File? = null
+    /** Artistas que ya han salido en alguna canción: su nombre → su página, sin tener que buscarlos. */
+    private val knownArtists = ConcurrentHashMap<String, String>()
+    /** YouTube Music ha dicho que le pedimos demasiado: hasta entonces no se le pide nada. */
+    @Volatile private var restUntil = 0L
+    val resting get() = System.currentTimeMillis() < restUntil
+
+    internal fun learnArtists(names: String, ids: List<String>) {
+        if (ids.isEmpty()) return
+        val split = names.split(", ")
+        if (split.size == ids.size) split.forEachIndexed { i, n -> if (ids[i].startsWith("UC")) knownArtists[n.trim().lowercase()] = ids[i] }
+    }
+
+    /** La página del artista que se llama así, o null si no se encuentra. */
+    suspend fun artistNamed(name: String): Pair<String, String>? {
+        knownArtists[name.trim().lowercase()]?.let { return it to name }
+        val found = searchArtists(name)
+        return (found.firstOrNull { it.name.equals(name.trim(), true) } ?: found.firstOrNull())?.let { it.channelId to it.name }
+    }
 
     fun init(base: File) {
         if (cacheDir != null) return
@@ -404,6 +425,7 @@ object YouTubeMusic {
 
     private suspend fun post(endpoint: String, body: JSONObject): JSONObject? = limiter.withPermit {
         withContext(Dispatchers.IO) {
+            if (resting) return@withContext null
             try {
                 val connection = URL("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
                     .openConnection() as HttpURLConnection
@@ -421,12 +443,18 @@ object YouTubeMusic {
                     .put("gl", "ES")))
                 val started = System.currentTimeMillis()
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }
-                if (connection.responseCode !in 200..299) return@withContext null
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    System.err.println("YTMusic $endpoint: HTTP $code")
+                    if (code == 403 || code == 429) restUntil = System.currentTimeMillis() + REST_MS
+                    return@withContext null
+                }
                 val text = connection.inputStream.bufferedReader().use { it.readText() }
                 val parsed = JSONObject(text)
                 println("YTMusic " + "$endpoint ${text.length / 1024} KB en ${System.currentTimeMillis() - started} ms")
                 parsed
             } catch (e: Exception) {
+                System.err.println("YTMusic $endpoint: $e")
                 null
             }
         }

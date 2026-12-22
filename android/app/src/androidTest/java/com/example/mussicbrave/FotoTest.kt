@@ -66,7 +66,7 @@ class FotoTest {
         seed(PlaylistDatabaseHelper(context))
         sh("pm grant com.example.mussicbrave android.permission.POST_NOTIFICATIONS")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            val player = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync().get()
+            context.getSharedPreferences("settings", 0).edit().putInt("whats_new", if (args.getString("nuevo") != null) 0 else 99).putBoolean("spotify_offer_shown", true).commit(); val player = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync().get()
             scenario.onActivity { it.setContent { SpotifyTheme { MussicApp(player) } } }
             Thread.sleep(3500)
             val m = context.resources.displayMetrics; val w = m.widthPixels; val h = m.heightPixels
@@ -95,6 +95,8 @@ class FotoTest {
                         Thread.sleep(2500)
                     }
                     "seg" -> { ui { player.seekTo((v.toFloat() * 1000).toLong()) }; Thread.sleep(700) }
+                    // Como si hubiera un PC vinculado: solo para ver sus botones, no se guarda ni se conecta a nada
+                    "pc" -> { ui { PcLink::class.java.declaredMethods.first { it.name == "setLinkedName" }.apply { isAccessible = true }.invoke(PcLink, "PC de prueba") }; Thread.sleep(600) }
                     "textos" -> log(all(auto.rootInActiveWindow).joinToString(" | "))
                 }
             }

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -32,11 +33,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -254,7 +250,7 @@ fun ArtistScreen(
                             com.example.mussicbrave.ui.components.ShuffleGlyph(controller.shuffle, controller.smartShuffle, SpotifyTextSecondary, 28.dp)
                         }
                         IconButton(onClick = { popular.firstOrNull()?.let { actions.openCollection(MusicCollection.Radio(it)) } }) {
-                            Icon(Icons.Default.Radio, "Radio del artista", tint = SpotifyTextSecondary, modifier = Modifier.size(26.dp))
+                            Icon(Ico.Radio, "Radio del artista", tint = SpotifyTextSecondary, modifier = Modifier.size(26.dp))
                         }
                         Spacer(Modifier.width(8.dp))
                         loaded?.page?.let { page ->
@@ -296,7 +292,7 @@ fun ArtistScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.CloudOff, null, tint = SpotifyTextSecondary, modifier = Modifier.size(48.dp))
+                        Icon(Ico.CloudOff, null, tint = SpotifyTextSecondary, modifier = Modifier.size(48.dp))
                         Text(
                             "No se ha podido cargar el perfil de $name",
                             color = Color.White,
@@ -538,7 +534,7 @@ fun ArtistScreen(
                         .background(Color.Black.copy(alpha = 0.35f * (1f - collapse))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver", tint = Color.White)
+                    Icon(Ico.ArrowBack, "Volver", tint = Color.White)
                 }
             }
             Text(

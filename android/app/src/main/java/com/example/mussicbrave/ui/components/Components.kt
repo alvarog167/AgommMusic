@@ -38,35 +38,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.DownloadForOffline
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.example.mussicbrave.playback.OfflineDownloads
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -202,7 +189,7 @@ fun Artwork(
 ) {
     Box(modifier.clip(shape).background(SpotifyHighlight), contentAlignment = Alignment.Center) {
         if (url == null) {
-            Icon(Icons.Default.MusicNote, contentDescription = null, tint = SpotifyTextSubdued)
+            Icon(Ico.MusicNote, contentDescription = null, tint = SpotifyTextSubdued)
         } else {
             val zoom = if (isLetterboxed(url)) 1.34f else 1f
             val fallbackPainter = fallbackUrl?.let { rememberAsyncImagePainter(it) }
@@ -243,7 +230,7 @@ fun GradientCover(
 
 @Composable
 fun LikedCover(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(6.dp), iconSize: Dp = 24.dp) {
-    GradientCover(listOf(LikedGradientStart, LikedGradientEnd), Icons.Default.Favorite, modifier, shape, iconSize)
+    GradientCover(listOf(LikedGradientStart, LikedGradientEnd), Ico.Favorite, modifier, shape, iconSize)
 }
 
 /** Mosaico 2x2 con las portadas de una playlist (o una sola si hay menos de 4). */
@@ -321,7 +308,7 @@ fun LikeButton(
         }
     ) {
         Icon(
-            if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            if (liked) Ico.Favorite else Ico.FavoriteBorder,
             contentDescription = if (liked) "Quitar de Me gusta" else "Me gusta",
             tint = tint,
             modifier = Modifier
@@ -364,7 +351,7 @@ fun PlayCircleButton(
             label = "playIcon"
         ) { playing ->
             Icon(
-                if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (playing) Ico.Pause else Ico.PlayArrow,
                 contentDescription = if (playing) "Pausar" else "Reproducir",
                 tint = contentColor,
                 modifier = Modifier.size(size * 0.55f)
@@ -436,7 +423,7 @@ fun SongRow(
                 contentAlignment = Alignment.CenterStart
             ) {
                 Icon(
-                    Icons.AutoMirrored.Filled.PlaylistAdd, "Añadir a la cola", tint = Color.Black,
+                    Ico.PlaylistAdd, "Añadir a la cola", tint = Color.Black,
                     modifier = Modifier.graphicsLayer {
                         val p = (offset.value / threshold).coerceIn(0f, 1f)
                         scaleX = 0.6f + 0.4f * p
@@ -523,10 +510,10 @@ fun SongRow(
         }
         // El corazón a la derecha (solo si te gusta), como en el PC
         if (isLiked) {
-            Icon(Icons.Default.Favorite, "Te gusta", tint = SpotifyGreen, modifier = Modifier.padding(horizontal = 4.dp).size(18.dp))
+            Icon(Ico.Favorite, "Te gusta", tint = SpotifyGreen, modifier = Modifier.padding(horizontal = 4.dp).size(18.dp))
         }
         IconButton(onClick = onMore) {
-            Icon(Icons.Default.MoreHoriz, contentDescription = "Más opciones", tint = SpotifyTextSecondary)
+            Icon(Ico.MoreHoriz, contentDescription = "Más opciones", tint = SpotifyTextSecondary)
         }
     }
     }
@@ -565,7 +552,8 @@ fun SpotifyChip(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
 ) {
     val bg by animateColorAsState(if (selected) Color.White else Color.White.copy(alpha = 0.08f), tween(250), label = "chipBg")
     val fg by animateColorAsState(if (selected) Color.Black else Color.White, tween(250), label = "chipFg")
@@ -576,7 +564,10 @@ fun SpotifyChip(
             .background(bg)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
-        Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            icon?.let { Icon(it, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
+            Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }
 
@@ -612,7 +603,7 @@ fun DownloadButton(songs: List<Song>, onDownload: () -> Unit, onRemove: () -> Un
                     strokeWidth = 3.dp,
                     modifier = Modifier.size(26.dp)
                 )
-                Icon(Icons.Default.ArrowDownward, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(Ico.ArrowDownward, null, tint = Color.White, modifier = Modifier.size(14.dp))
             }
             done -> Icon(AppIcons.Downloaded, "Quitar descarga", tint = SpotifyGreen, modifier = Modifier.size(28.dp))
             else -> Icon(AppIcons.Download, "Descargar", tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp))
@@ -625,7 +616,7 @@ val LocalDownloadedSongs = staticCompositionLocalOf<List<Song>> { emptyList() }
 
 @Composable
 fun DownloadsCover(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(6.dp), iconSize: Dp = 24.dp) {
-    GradientCover(listOf(Color(0xFF148A08), Color(0xFF1ED760)), Icons.Default.DownloadForOffline, modifier, shape, iconSize)
+    GradientCover(listOf(Color(0xFF148A08), Color(0xFF1ED760)), Ico.DownloadForOffline, modifier, shape, iconSize)
 }
 
 /** Icono de aleatorio: verde si está activo y con destello si es el aleatorio inteligente. */
@@ -654,7 +645,7 @@ fun ShuffleGlyph(
             )
             if (sparkle > 0.01f) {
                 Icon(
-                    androidx.compose.material.icons.Icons.Default.AutoAwesome, null, tint = SpotifyGreen,
+                    Ico.AutoAwesome, null, tint = SpotifyGreen,
                     modifier = Modifier
                         .size(size * 0.5f)
                         .align(Alignment.TopEnd)

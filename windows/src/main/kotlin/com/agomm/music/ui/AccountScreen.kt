@@ -19,10 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -167,7 +163,7 @@ private fun Field(
         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }, onDone = { onDone() }),
         trailingIcon = if (password) { {
             IconButton(onClick = { show = !show }, modifier = Modifier.focusProperties { canFocus = false }) {
-                Icon(if (show) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Ver contraseña", tint = TextSub)
+                Icon(if (show) Ico.VisibilityOff else Ico.Visibility, "Ver contraseña", tint = TextSub)
             }
         } } else null,
         colors = OutlinedTextFieldDefaults.colors(
@@ -208,7 +204,7 @@ fun AccountCard() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Green.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.AccountCircle, null, tint = Green)
+                Icon(Ico.AccountCircle, null, tint = Green)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {

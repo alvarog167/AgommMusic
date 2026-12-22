@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.components.Ico
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.animation.AnimatedContent
@@ -13,7 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.filled.History
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,11 +44,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +51,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -270,7 +264,7 @@ private fun SearchField(
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(24.dp))
+        Icon(Ico.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(12.dp))
         BasicTextField(
             value = value,
@@ -292,13 +286,13 @@ private fun SearchField(
         )
         AnimatedVisibility(visible = value.isNotEmpty(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
             IconButton(onClick = onClear) {
-                Icon(Icons.Default.Close, "Borrar", tint = SpotifyTextSecondary, modifier = Modifier.size(20.dp))
+                Icon(Ico.Close, "Borrar", tint = SpotifyTextSecondary, modifier = Modifier.size(20.dp))
             }
         }
         if (onVoice != null) {
             AnimatedVisibility(visible = value.isEmpty(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                 IconButton(onClick = onVoice) {
-                    Icon(Icons.Default.Mic, "Buscar por voz", tint = SpotifyTextSecondary)
+                    Icon(Ico.Mic, "Buscar por voz", tint = SpotifyTextSecondary)
                 }
             }
         }
@@ -357,7 +351,7 @@ private fun BrowseGrid(actions: AppActions, state: SearchState, bottomPadding: D
                             Box(
                                 Modifier.size(32.dp).clip(CircleShape).clickable { state.removeRecent(text) },
                                 contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Default.Close, "Quitar", tint = SpotifyTextSecondary, modifier = Modifier.size(14.dp)) }
+                            ) { Icon(Ico.Close, "Quitar", tint = SpotifyTextSecondary, modifier = Modifier.size(14.dp)) }
                         }
                     }
                 }
@@ -441,7 +435,7 @@ private fun EmptyResults(query: String) {
             .padding(top = 64.dp, start = 32.dp, end = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(Icons.Default.SearchOff, null, tint = SpotifyTextSecondary, modifier = Modifier.size(56.dp))
+        Icon(Ico.SearchOff, null, tint = SpotifyTextSecondary, modifier = Modifier.size(56.dp))
         Spacer(Modifier.height(16.dp))
         Text(
             "No se han encontrado resultados para \"${query.trim()}\"",
@@ -633,7 +627,7 @@ private fun SuggestionList(query: String, suggestions: List<String>, onPick: (St
                     .enterAnimation("sugg-$suggestion", index),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(22.dp))
+                Icon(Ico.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(16.dp))
                 val typed = query.trim()
                 Text(
@@ -651,7 +645,7 @@ private fun SuggestionList(query: String, suggestions: List<String>, onPick: (St
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
-                    Icons.AutoMirrored.Filled.CallMade,
+                    Ico.CallMade,
                     null,
                     tint = SpotifyTextSecondary,
                     modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f }

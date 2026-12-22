@@ -22,9 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -115,11 +112,11 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
             ) {
                 GreenPlayButton(56.dp) { if (top.isNotEmpty()) Player.play(top, source = name) }
                 Spacer(Modifier.width(20.dp))
-                HoverIcon(ShuffleIcon, "Aleatorio", size = 28.dp) {
+                HoverIcon(Ico.Shuffle, "Aleatorio", size = 28.dp) {
                     if (top.isNotEmpty()) Player.play(top, top.indices.random(), source = name, shuffled = true)
                 }
                 Spacer(Modifier.width(8.dp))
-                HoverIcon(Icons.Default.Radio, "Radio del artista", size = 26.dp) { top.firstOrNull()?.let { Player.startRadio(it) } }
+                HoverIcon(Ico.Radio, "Radio del artista", size = 26.dp) { top.firstOrNull()?.let { Player.startRadio(it) } }
                 Spacer(Modifier.width(16.dp))
                 val following = com.agomm.music.Followed.isFollowing(channelId)
                 PillButton(if (following) "Siguiendo" else "Seguir", filled = false) {

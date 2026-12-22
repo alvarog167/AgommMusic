@@ -12,8 +12,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("AgommMusic")]
 [assembly: AssemblyCompany("AgommMusic")]
 [assembly: AssemblyDescription("AgommMusic")]
-[assembly: AssemblyVersion("3.8.0.0")]
-[assembly: AssemblyFileVersion("3.8.0.0")]
+[assembly: AssemblyVersion("3.9.0.0")]
+[assembly: AssemblyFileVersion("3.9.0.0")]
 
 // Abre AgommMusic con el Java que va incluido (carpeta runtime), sin ventana de consola.
 // Antes de abrirla pone la versión nueva que haya descargado la app; si la nueva no arranca

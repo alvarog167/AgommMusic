@@ -25,9 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -93,8 +90,8 @@ fun ShelfRow(contentPadding: PaddingValues = PaddingValues(0.dp), state: LazyLis
     val seen = remember { HashSet<Any>() }
     Box(Modifier.hoverable(src).smoothWheel(state, vertical = false)) {
         LazyRow(state = state, contentPadding = contentPadding) { RevealScope(this, true, seen).content() }
-        ShelfArrow(hovered && state.canScrollBackward, Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Anteriores", Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) { page(-1) }
-        ShelfArrow(hovered && state.canScrollForward, Icons.AutoMirrored.Filled.KeyboardArrowRight, "Siguientes", Modifier.align(Alignment.CenterEnd).padding(end = 14.dp)) { page(1) }
+        ShelfArrow(hovered && state.canScrollBackward, Ico.KeyboardArrowLeft, "Anteriores", Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) { page(-1) }
+        ShelfArrow(hovered && state.canScrollForward, Ico.KeyboardArrowRight, "Siguientes", Modifier.align(Alignment.CenterEnd).padding(end = 14.dp)) { page(1) }
     }
 }
 

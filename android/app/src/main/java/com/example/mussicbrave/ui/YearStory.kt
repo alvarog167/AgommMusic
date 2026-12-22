@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -44,8 +45,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -201,7 +200,7 @@ fun YearStory(r: TasteEngine.YearRecap, onPlay: (List<Song>, Int, String) -> Uni
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Tu ${r.year}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Box(Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).bounceClick(0.9f) { onDismiss() }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Close, "Cerrar", tint = Color.White)
+                        Icon(Ico.Close, "Cerrar", tint = Color.White)
                     }
                 }
             }

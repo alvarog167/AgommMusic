@@ -23,10 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,7 +96,7 @@ fun colorFor(key: Any): Color = palette[abs(key.hashCode()) % palette.size]
 fun Thumb(url: String?, modifier: Modifier = Modifier, corner: Dp = 6.dp) {
     Box(modifier.clip(RoundedCornerShape(corner)).background(Elevated)) {
         if (url.isNullOrBlank()) {
-            Icon(Icons.Default.MusicNote, null, tint = TextSub, modifier = Modifier.align(Alignment.Center).fillMaxSize(0.45f))
+            Icon(Ico.MusicNote, null, tint = TextSub, modifier = Modifier.align(Alignment.Center).fillMaxSize(0.45f))
         } else {
             val zoom = if (url.contains("i.ytimg.com")) 1.34f else 1f
             AsyncImage(
@@ -121,7 +117,7 @@ fun PlaylistCover(songs: List<Song>, modifier: Modifier = Modifier, corner: Dp =
             modifier.clip(RoundedCornerShape(corner))
                 .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5)))),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.Favorite, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.4f)) }
+        ) { Icon(Ico.Favorite, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.4f)) }
         return
     }
     val thumbs = songs.map { it.thumbnailUrl }.distinct()
@@ -160,7 +156,7 @@ fun GreenPlayButton(size: Dp = 48.dp, modifier: Modifier = Modifier, onClick: ()
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Icon(Icons.Default.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(size * 0.55f)) }
+    ) { Icon(Ico.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(size * 0.55f)) }
 }
 
 /** Icono que se ilumina al pasar el ratón. */

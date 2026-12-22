@@ -3,8 +3,8 @@ package com.agomm.music.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import com.agomm.music.AudioSync
 import com.agomm.music.Lyrics
 import com.agomm.music.LyricsRepository
@@ -12,8 +12,11 @@ import com.agomm.music.Player
 import com.agomm.music.Song
 import com.agomm.music.SongClock
 import com.agomm.music.VideoStreams
+import com.agomm.music.windowShown
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 /**
  * La letra de [song]: se busca en cuanto cambia la canción, esperando como mucho 2 s a saber su
@@ -43,11 +46,39 @@ fun rememberLyrics(song: Song?): State<Lyrics?> =
     }
 
 /**
- * El milisegundo que está sonando, seguido. Es una función para leerla solo al dibujar: así no se
- * rehace toda la letra en cada paso.
+ * El compás de la letra: unas 60 veces por segundo y siempre a la misma distancia (cada 4 pasadas en una
+ * pantalla de 240 Hz, cada 2 en una de 144), también con otra ventana delante o con un videoclip.
  */
-@Composable
-fun rememberSmoothPositionMs(ticker: State<Long>): () -> Long {
-    val clock = remember { SongClock() }
-    return remember(ticker) { { ticker.value; (clock.now() * 1000).toLong() } }
+class LyricsClock {
+    private val song = SongClock()
+    private var due = 0L
+
+    /** Hay algo que seguir, y se ve. */
+    val playing: Boolean get() = Player.isPlaying && windowShown
+
+    /** El milisegundo de la canción en el instante [nanos]. */
+    fun at(nanos: Long): Long = (song.now(nanos) * 1000).toLong()
+
+    /** Espera al siguiente dibujo y lo prepara con [step]. */
+    suspend fun frame(step: (Long) -> Unit) {
+        val wait = due - System.nanoTime()
+        if (wait > 1_000_000) delay(wait / 1_000_000)
+        withFrameNanos { t ->
+            // Mientras llegue a su hora, los pasos son iguales
+            val at = if (pace > 0 && abs(t - due) < pace / 2) due else t
+            due = at + pace
+            step(at)
+            LyricsBeat.ring()
+        }
+    }
+
+    suspend fun calm() {}
+
+    private companion object {
+        /** De un dibujo al siguiente (0: en cada pasada de la pantalla). */
+        val pace: Long by lazy {
+            val hz = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.displayMode.refreshRate }.getOrDefault(0)
+            if (hz in 1..119) 0 else if (hz <= 0) 16_666_667 else 1_000_000_000L * (hz / 60) / hz
+        }
+    }
 }

@@ -61,7 +61,7 @@ object Ico {
     val GraphicEq by ico("=M4.2 10.4v3.2M8.1 6.8v10.4M12 4.4v15.2M15.9 8v8M19.8 10.4v3.2")
     val Equalizer by GraphicEq.let { lazyOf(it) }
     val QueueMusic by ico("M4 6.5h16M4 12h8M4 17.5h6", "#M15.2 12.7v7.1a.5 .5 0 0 0 .76 .43l5.6 -3.55a.5 .5 0 0 0 0 -.86l-5.6 -3.55a.5 .5 0 0 0 -.76 .43Z")
-    val PlaylistPlay by QueueMusic.let { lazyOf(it) }
+    val PlaylistPlay by ico("#M4 4.2v5.6a.5 .5 0 0 0 .76 .43l4.5 -2.8a.5 .5 0 0 0 0 -.86l-4.5 -2.8a.5 .5 0 0 0 -.76 .43Z", "M13.4 7H20M4 13.6h16M4 18.8h16")
     val PlaylistAdd by ico("M4 6.5h13M4 12h8M4 17.5h6M17 12.6v8M13 16.6h8")
     val Lyrics by ico("M7.5 4.3h9a4 4 0 0 1 4 4v4.6a4 4 0 0 1 -4 4h-4.6l-3.7 3a.7 .7 0 0 1 -1.2 -.5v-2.5a4 4 0 0 1 -4 -4V8.3a4 4 0 0 1 4 -4Z", "M8.2 10.6h7.6")
     val Mic by ico("M12 3.4a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3Z", "M5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3.2")
@@ -74,6 +74,10 @@ object Ico {
     private const val HOUSE = "M4 11.1a3 3 0 0 1 1.1 -2.32l5 -4.1a3 3 0 0 1 3.8 0l5 4.1A3 3 0 0 1 20 11.1V16.4a4 4 0 0 1 -4 4H8a4 4 0 0 1 -4 -4Z"
     val Sidebar by ico(box(3.4, 4.4, 17.2, 15.2, 4.4), "M9.6 4.6v14.8")
     val Home by ico(HOUSE)
+    /** Los del menú cuando su página está abierta: los mismos, con más peso. */
+    val HomeFilled by ico("#$HOUSE")
+    val SearchFilled by ico("=" + dot(10.8, 10.8, 6.6), "=M15.8 15.8l4.6 4.6")
+    val QueueMusicFilled by ico("=M4 6.5h16M4 12h8M4 17.5h6", "#M15.2 12.7v7.1a.5 .5 0 0 0 .76 .43l5.6 -3.55a.5 .5 0 0 0 0 -.86l-5.6 -3.55a.5 .5 0 0 0 -.76 .43Z")
     val Search by ico(dot(10.8, 10.8, 6.6), "M15.8 15.8l4.6 4.6")
     val SearchOff by ico(dot(10.8, 10.8, 6.6), "M15.8 15.8l4.6 4.6M9 9l3.6 3.6M12.6 9L9 12.6")
     val LibraryMusic by ico("M4.4 4.8v14.4M8.6 4.8v14.4", "M12.7 5.9l2.7 -.75a1.1 1.1 0 0 1 1.35 .76l3.1 11.3a1.1 1.1 0 0 1 -.77 1.35l-2.7 .75a1.1 1.1 0 0 1 -1.35 -.76L11.93 7.25A1.1 1.1 0 0 1 12.7 5.9Z")
@@ -88,6 +92,9 @@ object Ico {
     val List by ico("M8.8 6.5h11M8.8 12h11M8.8 17.5h11", "=M4.6 6.5h.01M4.6 12h.01M4.6 17.5h.01")
     val PhoneAndroid by ico(box(6.4, 2.9, 11.2, 18.2, 3.8), "M11 17.7h2")
     val Computer by ico(box(3.2, 4.4, 17.6, 12.0, 3.6), "M9 19.8h6")
+    /** Pasar lo que suena al PC o al móvil: su pantalla, con una flecha que entra. */
+    val SendToPc by ico(box(3.2, 4.0, 17.6, 12.8, 3.6), "M9 20h6M12 13.4V7.6M9.5 9.9L12 7.4l2.5 2.5")
+    val SendToPhone by ico(box(6.2, 2.9, 11.6, 18.2, 3.8), "M11 18h2M12 14.4V7.8M9.6 10L12 7.6l2.4 2.4")
     val SettingsRemote by ico(box(7.6, 2.9, 8.8, 18.2, 3.0), dot(12.0, 7.8, 1.7), "M12 13h.01M12 16.4h.01")
 
     // ---------------------------------------------------------------- Personas y cosas

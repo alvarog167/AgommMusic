@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,9 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -246,7 +244,7 @@ private fun BlendCard(b: Blend.Info, onOpen: () -> Unit, onPlay: () -> Unit) {
         }
         if (mix.songs.isNotEmpty()) IconButton(onClick = onPlay) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(SpotifyGreen), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.PlayArrow, "Reproducir", tint = Color.Black)
+                Icon(Ico.PlayArrow, "Reproducir", tint = Color.Black)
             }
         }
     }
@@ -261,7 +259,7 @@ private fun BlendDetail(b: Blend.Info, onBack: () -> Unit, onPlay: (List<Song>, 
     var confirmLeave by remember { mutableStateOf(false) }
 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás", tint = Color.White) }
+        IconButton(onClick = onBack) { Icon(Ico.ArrowBack, "Atrás", tint = Color.White) }
     }
     Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         BlendCover(b.me, b.friend, 112)

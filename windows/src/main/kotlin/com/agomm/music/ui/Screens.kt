@@ -38,39 +38,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Policy
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.LibraryAdd
-import androidx.compose.material.icons.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Computer
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DragIndicator
 import sh.calvin.reorderable.ReorderableItem
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.DownloadForOffline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -169,7 +139,7 @@ fun HomeScreen() {
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
                     items(similar, key = { "b" + seed.id + it.id }) { s ->
-                        Card(s.title, s.artist, { Thumb(s.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) }) {
+                        Card(s.title, s.artist, artist = true, cover = { Thumb(s.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) }) {
                             Player.play(similar, similar.indexOf(s), source = "Porque escuchaste " + seed.title)
                         }
                     }
@@ -211,7 +181,7 @@ fun HomeScreen() {
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
                     items(again, key = { "ag" + it.id }) { s ->
-                        Card(s.title, s.artist, { Thumb(s.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) }) {
+                        Card(s.title, s.artist, artist = true, cover = { Thumb(s.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) }) {
                             Player.play(again, again.indexOf(s), source = "Volver a escuchar")
                         }
                     }
@@ -223,7 +193,7 @@ fun HomeScreen() {
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
                     items(LibraryStore.history.take(20), key = { "h" + it.id }) { s ->
-                        Card(s.title, s.artist, { Thumb(s.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) }) {
+                        Card(s.title, s.artist, artist = true, cover = { Thumb(s.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) }) {
                             Player.startRadio(s)
                         }
                     }
@@ -279,7 +249,7 @@ private fun LinkBanner() {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).padding(24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.PhoneAndroid, null, tint = Green, modifier = Modifier.size(48.dp))
+        Icon(Ico.PhoneAndroid, null, tint = Green, modifier = Modifier.size(48.dp))
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
             Text("Usa el móvil como mando", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -348,7 +318,7 @@ private fun Shelf(title: String) {
 
 /** Tarjeta de estantería: al pasar el ratón se aclara y sube el botón verde. */
 @Composable
-fun Card(title: String, subtitle: String, cover: @Composable () -> Unit, onOpen: (() -> Unit)? = null, onPlay: () -> Unit) {
+fun Card(title: String, subtitle: String, cover: @Composable () -> Unit, artist: Boolean = false, onOpen: (() -> Unit)? = null, onPlay: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     // Al pasar el ratón la portada crece un poco y se despega del fondo
@@ -371,7 +341,8 @@ fun Card(title: String, subtitle: String, cover: @Composable () -> Unit, onOpen:
         }
         Spacer(Modifier.height(10.dp))
         Text(title, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, color = TextSub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (artist) ArtistLink(subtitle)
+        else Text(subtitle, color = TextSub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -475,7 +446,7 @@ fun SearchScreen() {
             Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp).width(480.dp).height(48.dp).clip(RoundedCornerShape(50)).background(PanelHover).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Search, null, tint = TextSub)
+            Icon(Ico.Search, null, tint = TextSub)
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text("¿Qué te apetece escuchar?", color = TextSub, fontSize = 15.sp)
@@ -486,7 +457,7 @@ fun SearchScreen() {
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { Nav.textFocused = it.isFocused; focused = it.isFocused }
                 )
             }
-            if (query.isNotEmpty()) HoverIcon(Icons.Default.Close, "Borrar", size = 18.dp) { query = "" }
+            if (query.isNotEmpty()) HoverIcon(Ico.Close, "Borrar", size = 18.dp) { query = "" }
         }
         androidx.compose.animation.AnimatedVisibility(suggestions.isNotEmpty() && typedByUser) {
             Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp).smoothHorizontalScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -497,7 +468,7 @@ fun SearchScreen() {
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Search, null, tint = TextSub, modifier = Modifier.size(14.dp))
+                        Icon(Ico.Search, null, tint = TextSub, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(sug, color = TextMain, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
@@ -519,7 +490,7 @@ fun SearchScreen() {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(r, color = TextMain, fontSize = 14.sp, maxLines = 1, softWrap = false)
-                                    HoverIcon(Icons.Default.Close, "Quitar", size = 14.dp) { SearchHelp.forget(r) }
+                                    HoverIcon(Ico.Close, "Quitar", size = 14.dp) { SearchHelp.forget(r) }
                                 }
                             }
                         }
@@ -607,7 +578,7 @@ private fun TopResult(song: Song, onPlay: () -> Unit) {
             Thumb(song.thumbnailUrl, Modifier.size(96.dp), 6.dp)
             Spacer(Modifier.height(16.dp))
             Text(song.title, color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist, color = TextSub, fontSize = 14.sp)
+            ArtistLink(song.artist, TextSub, 14.sp)
         }
         androidx.compose.animation.AnimatedVisibility(hovered, Modifier.align(Alignment.BottomEnd), enter = fadeIn() + slideInVertically { it / 3 }, exit = fadeOut()) {
             GreenPlayButton(52.dp, onClick = onPlay)
@@ -681,7 +652,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
             ) {
                 GreenPlayButton(56.dp) { Player.play(shown, source = title) }
                 Spacer(Modifier.width(20.dp))
-                HoverIcon(ShuffleIcon, "Aleatorio", size = 28.dp, active = Player.shuffle && Player.queueSource == title) {
+                HoverIcon(Ico.Shuffle, "Aleatorio", size = 28.dp, active = Player.shuffle && Player.queueSource == title) {
                     if (shown.isNotEmpty()) Player.play(shown, shown.indices.random(), source = title, shuffled = true)
                 }
                 Spacer(Modifier.width(8.dp))
@@ -695,14 +666,14 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                     val all = songs.all { com.agomm.music.Downloads.isDownloaded(it.id) }
                     val prog = com.agomm.music.Downloads.progress
                     HoverIcon(
-                        if (all) Icons.Default.DownloadDone else Icons.Default.Download,
+                        if (all) Ico.DownloadDone else Ico.Download,
                         if (all) "Descargada" else "Descargar", size = 28.dp, active = all
                     ) {
                         if (all) { com.agomm.music.Downloads.remove(songs); Nav.toast("Quitada de Descargas") }
                         else { com.agomm.music.Downloads.download(songs); Nav.toast("Descargando " + songsLabel(songs.size) + " para escuchar sin conexión") }
                     }
                     if (prog != null) Text("${prog.first}/${prog.second}", color = Green, fontSize = 12.sp)
-                    HoverIcon(Icons.Default.Share, "Copiar enlace para compartir", size = 24.dp) {
+                    HoverIcon(Ico.Share, "Copiar enlace para compartir", size = 24.dp) {
                         if (playlistId == null || com.agomm.music.Account.email == null) {
                             com.agomm.music.SharedPlaylist.copyToClipboard(com.agomm.music.SharedPlaylist.buildLink(title, songs))
                             Nav.toast("Enlace copiado: pégalo en WhatsApp o donde quieras")
@@ -719,7 +690,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                         }
                     }
                     if (playlistId != null && com.agomm.music.Account.email != null && LibraryStore.shareInfo(playlistId)?.optBoolean("own", true) != false) {
-                        HoverIcon(Icons.Default.GroupAdd, "Invitar a colaborar (copia el enlace)", size = 24.dp) {
+                        HoverIcon(Ico.GroupAdd, "Invitar a colaborar (copia el enlace)", size = 24.dp) {
                             Nav.toast("Preparando la invitación…")
                             Thread {
                                 val l = com.agomm.music.PlaylistShare.links(playlistId)
@@ -734,7 +705,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                     // Meter todas las canciones en otra playlist
                     Box {
                         var toOther by remember { mutableStateOf(false) }
-                        HoverIcon(Icons.Default.LibraryAdd, "Añadir a otra playlist", size = 24.dp) { toOther = true }
+                        HoverIcon(Ico.LibraryAdd, "Añadir a otra playlist", size = 24.dp) { toOther = true }
                         androidx.compose.material3.DropdownMenu(toOther, { toOther = false }, containerColor = Elevated) {
                             LibraryStore.playlists.filter { it.id != playlistId }.forEach { p ->
                                 androidx.compose.material3.DropdownMenuItem({ Text(p.name, color = TextMain) }, onClick = {
@@ -750,7 +721,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                     // Meter aquí todas las canciones de otra playlist
                     Box {
                         var fromOther by remember { mutableStateOf(false) }
-                        HoverIcon(Icons.Default.PlaylistAdd, "Añadir canciones de otra playlist", size = 26.dp) { fromOther = true }
+                        HoverIcon(Ico.PlaylistAdd, "Añadir canciones de otra playlist", size = 26.dp) { fromOther = true }
                         androidx.compose.material3.DropdownMenu(fromOther, { fromOther = false }, containerColor = Elevated) {
                             val others = LibraryStore.playlists.filter { it.id != playlistId }
                             if (others.isEmpty()) androidx.compose.material3.DropdownMenuItem({ Text("No tienes otras playlists", color = TextSub) }, onClick = { fromOther = false })
@@ -774,8 +745,8 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                 }
                 if (playlistId != null) {
                     Spacer(Modifier.width(8.dp))
-                    HoverIcon(Icons.Default.Edit, "Cambiar nombre", size = 24.dp) { renaming = true }
-                    HoverIcon(Icons.Default.Delete, "Borrar playlist", size = 24.dp) { confirmDelete = true }
+                    HoverIcon(Ico.Edit, "Cambiar nombre", size = 24.dp) { renaming = true }
+                    HoverIcon(Ico.Delete, "Borrar playlist", size = 24.dp) { confirmDelete = true }
                 }
                 Spacer(Modifier.weight(1f))
                 if (songs.size > 5) {
@@ -784,7 +755,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                         Modifier.width(220.dp).height(36.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Search, null, tint = TextSub, modifier = Modifier.size(16.dp))
+                        Icon(Ico.Search, null, tint = TextSub, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (filter.isEmpty()) Text("Buscar en la lista", color = TextSub, fontSize = 13.sp)
@@ -794,7 +765,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                                 modifier = Modifier.fillMaxWidth().onFocusChanged { Nav.textFocused = it.isFocused }
                             )
                         }
-                        if (filter.isNotEmpty()) HoverIcon(Icons.Default.Close, "Borrar", size = 14.dp) { filter = "" }
+                        if (filter.isNotEmpty()) HoverIcon(Ico.Close, "Borrar", size = 14.dp) { filter = "" }
                     }
                     Spacer(Modifier.width(8.dp))
                     Box {
@@ -838,7 +809,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                 ) {
                     if (dragEnabled) {
                         Icon(
-                            Icons.Default.DragIndicator, "Arrastrar para ordenar", tint = TextSub.copy(alpha = 0.6f),
+                            Ico.DragIndicator, "Arrastrar para ordenar", tint = TextSub.copy(alpha = 0.6f),
                             modifier = Modifier.padding(start = 4.dp).size(20.dp).pointerHoverIcon(PointerIcon.Hand)
                                 .draggableHandle(onDragStopped = {
                                     if (playlistId != null && dragOrder.map { it.id } != songs.map { it.id }) LibraryStore.reorderPlaylist(playlistId, dragOrder)
@@ -954,7 +925,7 @@ fun LinkScreen() {
 @Composable
 private fun SecurityLine(text: String, ok: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.Lock, null, tint = if (ok) Green else TextSub, modifier = Modifier.size(17.dp))
+        Icon(Ico.Lock, null, tint = if (ok) Green else TextSub, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(12.dp))
         Text(text, color = TextSub, fontSize = 14.sp)
     }
@@ -1096,7 +1067,7 @@ private fun StatsCard() {
                 val min = x.ago / 60_000
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(col(x.kind).copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                        Icon(if (x.kind == "windows") Icons.Default.Computer else Icons.Default.PhoneAndroid, null, tint = col(x.kind), modifier = Modifier.size(16.dp))
+                        Icon(if (x.kind == "windows") Ico.Computer else Ico.PhoneAndroid, null, tint = col(x.kind), modifier = Modifier.size(16.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -1130,20 +1101,20 @@ fun SettingsScreen() {
             Text("Ajustes", color = TextMain, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             if (com.agomm.music.Stats.available) StatsCard()
             SettingCard(
-                Icons.Default.SystemUpdateAlt, "Actualizaciones · versión " + com.agomm.music.AppRelease.name,
+                Ico.SystemUpdateAlt, "Actualizaciones · versión " + com.agomm.music.AppRelease.name,
                 com.agomm.music.Updater.ready?.let { "La versión $it está lista" } ?: com.agomm.music.Updater.status.ifBlank { "Se descargan solas y se ponen al volver a abrir la app" }
             ) {
                 val up = com.agomm.music.Updater
                 if ((up.ready != null || up.available != null) && up.canInstall) PillButton("Actualizar") { up.dismissed = false; up.updateNow() }
                 else PillButton("Buscar", filled = false) { up.checkNow() }
             }
-            SettingCard(Icons.Default.PhoneAndroid, "Móvil", if (LinkServer.isLinked) "Vinculado con " + LinkServer.deviceName else "Sin vincular") {
+            SettingCard(Ico.PhoneAndroid, "Móvil", if (LinkServer.isLinked) "Vinculado con " + LinkServer.deviceName else "Sin vincular") {
                 PillButton(if (LinkServer.isLinked) "Ver" else "Vincular", filled = !LinkServer.isLinked) { Nav.go(Screen.Link) }
             }
             if (com.agomm.music.Account.available) AccountCard()
             // Spotify: vincular la cuenta e importar desde aquí cuando quieras (la ventana del principio sale solo una vez)
             var spotifyLinked by remember(Nav.showSpotifyAccount) { mutableStateOf(com.agomm.music.SpotifyAccount.isSignedIn()) }
-            SettingCard(androidx.compose.material.icons.Icons.Default.LibraryMusic, "Spotify",
+            SettingCard(Ico.LibraryMusic, "Spotify",
                 if (spotifyLinked) "Cuenta vinculada · importa tus listas y tus Me gusta" else "Vincula tu cuenta para importar tus listas y tus Me gusta") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (spotifyLinked) PillButton("Desvincular", filled = false) {
@@ -1152,7 +1123,7 @@ fun SettingsScreen() {
                     PillButton(if (spotifyLinked) "Importar" else "Vincular") { Nav.showSpotifyAccount = true }
                 }
             }
-            SettingCard(Icons.Default.Storage, "Música guardada en el PC", "Ocupa " + (cache / (1024 * 1024)) + " MB de 1 GB · lo que más escuchas suena al instante") {
+            SettingCard(Ico.Storage, "Música guardada en el PC", "Ocupa " + (cache / (1024 * 1024)) + " MB de 1 GB · lo que más escuchas suena al instante") {
                 PillButton("Vaciar", filled = false) { Player.clearCache(); cache = Player.cacheBytes(); Nav.toast("Caché vaciada") }
             }
             Column(Modifier.width(640.dp).clip(RoundedCornerShape(12.dp)).background(PanelHover).padding(18.dp)) {
@@ -1187,20 +1158,20 @@ fun SettingsScreen() {
                 ThinSlider(com.agomm.music.Settings.crossfadeSec / 12f, Modifier.fillMaxWidth(),
                     onChange = { com.agomm.music.Settings.changeCrossfade((it * 12).toInt()) }, onCommit = { com.agomm.music.Settings.changeCrossfade((it * 12).toInt()) })
             }
-            SettingCard(Icons.Default.HighQuality, "Calidad de audio", if (com.agomm.music.Settings.quality == 1) "Alta · el mejor sonido" else "Ahorro · gasta menos datos") {
+            SettingCard(Ico.HighQuality, "Calidad de audio", if (com.agomm.music.Settings.quality == 1) "Alta · el mejor sonido" else "Ahorro · gasta menos datos") {
                 PillButton(if (com.agomm.music.Settings.quality == 1) "Alta" else "Ahorro", filled = com.agomm.music.Settings.quality == 1) {
                     com.agomm.music.Settings.changeQuality(1 - com.agomm.music.Settings.quality)
                 }
             }
-            SettingCard(Icons.Default.GraphicEq, "Ecualizador", if (com.agomm.music.Equalizer.enabled) "Activado · " + com.agomm.music.Equalizer.preset else "Desactivado") {
+            SettingCard(Ico.GraphicEq, "Ecualizador", if (com.agomm.music.Equalizer.enabled) "Activado · " + com.agomm.music.Equalizer.preset else "Desactivado") {
                 PillButton("Abrir", filled = false) { Nav.showEqualizer = true }
             }
-            SettingCard(Icons.Default.DownloadForOffline, "Descargas", "Ocupan " + (com.agomm.music.Downloads.bytes() / (1024 * 1024)) + " MB · " + songsLabel(com.agomm.music.Downloads.songs.size)) {
+            SettingCard(Ico.DownloadForOffline, "Descargas", "Ocupan " + (com.agomm.music.Downloads.bytes() / (1024 * 1024)) + " MB · " + songsLabel(com.agomm.music.Downloads.songs.size)) {
                 PillButton("Abrir carpeta", filled = false) { com.agomm.music.Downloads.openFolder() }
                 PillButton("Ver", filled = false) { Nav.go(Screen.Downloads) }
             }
             SettingCard(
-                Icons.Default.Folder, "Carpeta de descargas",
+                Ico.Folder, "Carpeta de descargas",
                 com.agomm.music.Downloads.dir.absolutePath + (if (com.agomm.music.Downloads.isDefaultDir) " · carpeta por defecto" else "")
             ) {
                 PillButton("Cambiar", filled = false) {
@@ -1219,19 +1190,19 @@ fun SettingsScreen() {
             SettingSwitchRow("Abrir al encender el PC", "AgommMusic se abre sola (minimizada) al iniciar Windows", com.agomm.music.Settings.startWithWindows) { com.agomm.music.Settings.changeStartWithWindows(it) }
             SettingSwitchRow("Avisar al cambiar de canción", "Un aviso de Windows con la canción nueva cuando AgommMusic está en segundo plano", com.agomm.music.Settings.songNotifications) { com.agomm.music.Settings.changeSongNotifications(it) }
             SettingSwitchRow("Seguir sonando al cerrar", "Al cerrar la ventana se queda en el icono junto al reloj", com.agomm.music.Settings.closeToTray) { com.agomm.music.Settings.changeCloseToTray(it) }
-            SettingCard(Icons.Default.Keyboard, "Atajos de teclado", "Pulsa F1 en cualquier momento para verlos") {
+            SettingCard(Ico.Keyboard, "Atajos de teclado", "Pulsa F1 en cualquier momento para verlos") {
                 PillButton("Ver", filled = false) { Nav.showShortcuts = true }
             }
-            SettingCard(Icons.Default.Policy, "Privacidad", "Qué datos se guardan y tus derechos") {
+            SettingCard(Ico.Policy, "Privacidad", "Qué datos se guardan y tus derechos") {
                 PillButton("Ver", filled = false) { Legal.open(Legal.PRIVACY) }
             }
-            SettingCard(Icons.Default.Gavel, "Condiciones de uso y aviso legal", "Las normas de la app") {
+            SettingCard(Ico.Gavel, "Condiciones de uso y aviso legal", "Las normas de la app") {
                 PillButton("Ver", filled = false) { Legal.open(Legal.TERMS) }
             }
-            SettingCard(Icons.Default.Code, "Licencias", "Código abierto (GPLv3) y librerías que usa") {
+            SettingCard(Ico.Code, "Licencias", "Código abierto (GPLv3) y librerías que usa") {
                 PillButton("Ver", filled = false) { Legal.showLicenses = true }
             }
-            SettingCard(Icons.Default.Computer, "AgommMusic para Windows", "Versión " + com.agomm.music.AppRelease.name + " · software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify") {}
+            SettingCard(Ico.Computer, "AgommMusic para Windows", "Versión " + com.agomm.music.AppRelease.name + " · software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify") {}
         }
     }
     LicensesDialog()

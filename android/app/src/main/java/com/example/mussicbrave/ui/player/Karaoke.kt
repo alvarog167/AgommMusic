@@ -3,7 +3,6 @@ package com.example.mussicbrave.ui.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import com.example.mussicbrave.Lyrics
@@ -76,24 +75,32 @@ fun rememberTicker(active: Boolean, fps: Int): State<Long> =
 class SongClock(private val controller: PlayerController) {
     private var value = 0.0; private var at = 0L
 
-    fun now(): Long {
-        val t = System.nanoTime(); val real = controller.currentPositionMs.toDouble()
-        val passed = (t - at) / 1e6
-        val mine = value + if (controller.isPlaying && !controller.isBuffering) passed else 0.0
+    /** El milisegundo que suena en el instante [t], que puede ser de hace un momento. */
+    fun now(t: Long = System.nanoTime()): Long {
+        val playing = controller.isPlaying && !controller.isBuffering
+        val real = controller.currentPositionMs - if (playing) (System.nanoTime() - t) / 1e6 else 0.0
+        val passed = ((t - at) / 1e6).coerceAtLeast(0.0)
+        val mine = value + if (playing) passed else 0.0
         val off = real - mine
-        // Las diferencias pequeñas se corrigen poco a poco
-        value = if (abs(off) > 120) real else mine + off * (passed / 300).coerceIn(0.0, 1.0)
+        // El reproductor da la posición a escalones (en algunos móviles, de un cuarto de segundo): se sigue su
+        // media, sin tirones. Solo se salta de golpe cuando de verdad han movido la canción
+        value = if (abs(off) > 500) real else mine + off * (1 - kotlin.math.exp(-passed / 600))
         at = t
         return value.toLong()
     }
 }
 
-/**
- * El milisegundo que está sonando. Es una función para leerla solo al dibujar: así no se rehace toda
- * la letra en cada paso.
- */
-@Composable
-fun rememberSmoothPositionMs(controller: PlayerController, ticker: State<Long>): () -> Long {
-    val clock = remember(controller) { SongClock(controller) }
-    return remember(ticker, clock) { { ticker.value; clock.now() } }
+/** El compás de la letra: el de la pantalla. */
+class LyricsClock(private val controller: PlayerController) {
+    private val song = SongClock(controller)
+    val playing: Boolean get() = controller.isPlaying
+
+    /** El milisegundo de la canción en el instante [nanos]. */
+    fun at(nanos: Long): Long = song.now(nanos)
+
+    /** Espera al siguiente dibujo y lo prepara con [step]. */
+    suspend fun frame(step: (Long) -> Unit) = withFrameNanos(step)
+
+    /** Con la app fuera de la vista no sigue: no gasta batería. */
+    suspend fun calm() = withFrameNanos { }
 }

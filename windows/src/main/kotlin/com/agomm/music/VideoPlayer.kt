@@ -126,7 +126,7 @@ class VideoPlayer(private val source: VideoSource?, private val file: File? = nu
                     if (first) { first = false; base = if (source == null) 0.0 else source.start(index) - t }
                     // Los que ya llegan tarde no se preparan (pero que se vea algo aunque el ordenador no dé más)
                     t + base > clock.now() - 0.05 || System.currentTimeMillis() - queuedAt > 400 && !fresh
-                }) { t, data, size -> made = frame(t + base, data, size, r.width, r.height) }
+                }) { t, data, size -> made = frame(t + base, data, size, r) }
                 errors = 0
                 if (read == null) {
                     // Se acabó la parte: la siguiente sigue justo detrás
@@ -160,20 +160,22 @@ class VideoPlayer(private val source: VideoSource?, private val file: File? = nu
 
     private var yBytes = ByteArray(0); private var uvBytes = ByteArray(0); private var uBytes = ByteArray(0); private var vBytes = ByteArray(0)
 
-    private fun frame(at: Double, data: Pointer, size: Int, width: Int, height: Int): Frame {
-        val stride = size * 2 / 3 / height
-        val w = minOf(width, stride)
+    private fun frame(at: Double, data: Pointer, size: Int, r: MediaFoundation.Reader): Frame {
+        val height = r.height; val stride = size * 2 / 3 / height
         if (yBytes.size != stride * height) { yBytes = ByteArray(stride * height); uvBytes = ByteArray(stride * (height / 2)); uBytes = ByteArray(uvBytes.size / 2); vBytes = ByteArray(uvBytes.size / 2) }
         data.read(0, yBytes, 0, yBytes.size)
         data.read(yBytes.size.toLong(), uvBytes, 0, uvBytes.size)
-        // 1080 se descodifica como 1088: lo que sobra no se enseña
-        val h = if (height == 1088) 1080 else height
         // El color viene mezclado (U, V, U, V…) y Skiko no sabe leerlo así: se separa
         for (i in uBytes.indices) { uBytes[i] = uvBytes[2 * i]; vBytes[i] = uvBytes[2 * i + 1] }
-        return Frame(at, gray(yBytes, w, h, stride), gray(uBytes, w / 2, h / 2, stride / 2), gray(vBytes, w / 2, h / 2, stride / 2))
+        // Se descodifica con medidas redondeadas (1080 → 1088, 1350 → 1360): el relleno, que es verde, no se enseña
+        val w = minOf(r.shownWidth, stride - r.left); val h = r.shownHeight; val x = r.left; val y = r.top
+        val half = stride / 2; val from = y / 2 * half + x / 2
+        return Frame(at, gray(yBytes, w, h, stride, y * stride + x), gray(uBytes, (w + 1) / 2, (h + 1) / 2, half, from), gray(vBytes, (w + 1) / 2, (h + 1) / 2, half, from))
     }
 
-    private fun gray(bytes: ByteArray, w: Int, h: Int, stride: Int) = Image.makeRaster(ImageInfo(ColorInfo(ColorType.GRAY_8, ColorAlphaType.OPAQUE, null), w, h), bytes, stride)
+    private fun gray(bytes: ByteArray, w: Int, h: Int, stride: Int, from: Int) = ImageInfo(ColorInfo(ColorType.GRAY_8, ColorAlphaType.OPAQUE, null), w, h).let { info ->
+        if (from == 0) Image.makeRaster(info, bytes, stride) else Image.makeRaster(info, bytes.copyOfRange(from, bytes.size), stride)
+    }
 
     // ------------------------------------------------------------------ Enseñar (en el hilo de la ventana)
 
@@ -248,9 +250,11 @@ class VideoPlayer(private val source: VideoSource?, private val file: File? = nu
 class SongClock {
     private var value = 0.0; private var valueAt = 0L
 
-    @Synchronized fun now(): Double {
-        val t = System.nanoTime(); val real = Player.preciseMs; val playing = Player.isPlaying && !Player.isLoading
-        val passed = (t - valueAt) / 1e6
+    /** En el instante [t], que puede ser de hace un momento. */
+    @Synchronized fun now(t: Long = System.nanoTime()): Double {
+        val playing = Player.isPlaying && !Player.isLoading
+        val real = Player.preciseMs - if (playing) (System.nanoTime() - t) / 1e6 else 0.0
+        val passed = ((t - valueAt) / 1e6).coerceAtLeast(0.0)
         val mine = value + if (playing) passed else 0.0
         val off = real - mine
         // Las diferencias pequeñas se corrigen poco a poco

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,14 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -276,7 +269,7 @@ fun SpotifyAccountSheet(
 @Composable
 private fun TopBar(showSignOut: Boolean, onClose: () -> Unit, onSignOut: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Cerrar", tint = Color.White) }
+        IconButton(onClick = onClose) { Icon(Ico.Close, "Cerrar", tint = Color.White) }
         Spacer(Modifier.weight(1f))
         if (showSignOut) {
             Text(
@@ -385,7 +378,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Search, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+        Icon(Ico.Search, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text("Buscar en tus listas", color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
@@ -397,7 +390,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             )
         }
         if (query.isNotEmpty()) {
-            Icon(Icons.Default.Close, "Borrar", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp).clickable { onQuery("") })
+            Icon(Ico.Close, "Borrar", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp).clickable { onQuery("") })
         }
     }
 }
@@ -422,7 +415,7 @@ private fun LikedCard(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Favorite, null, tint = Color.White, modifier = Modifier.size(28.dp))
+            Icon(Ico.Favorite, null, tint = Color.White, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -437,8 +430,8 @@ private fun LikedCard(
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 Text("¿Dónde las guardo?", color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DestinationChip(Modifier.weight(1f), Icons.Default.Favorite, "En mis Me gusta", "Sin repetir las que ya tienes", toApp) { onToApp(true) }
-                    DestinationChip(Modifier.weight(1f), Icons.Default.QueueMusic, "Playlist nueva", "Una lista «Me gusta» aparte", !toApp) { onToApp(false) }
+                    DestinationChip(Modifier.weight(1f), Ico.Favorite, "En mis Me gusta", "Sin repetir las que ya tienes", toApp) { onToApp(true) }
+                    DestinationChip(Modifier.weight(1f), Ico.QueueMusic, "Playlist nueva", "Una lista «Me gusta» aparte", !toApp) { onToApp(false) }
                 }
                 Spacer(Modifier.height(6.dp))
             }
@@ -495,7 +488,7 @@ private fun PlaylistRow(entry: SpotifyAccount.Entry, count: Int?, checked: Boole
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)).background(Surface), contentAlignment = Alignment.Center) {
             if (entry.art != null) AsyncImage(entry.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Icon(Icons.Default.QueueMusic, null, tint = SpotifyTextSecondary)
+            else Icon(Ico.QueueMusic, null, tint = SpotifyTextSecondary)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -530,7 +523,7 @@ private fun SelectCircle(checked: Boolean, onLight: Boolean) {
         contentAlignment = Alignment.Center
     ) {
         AnimatedVisibility(checked, enter = scaleIn(spring(dampingRatio = 0.5f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
-            Icon(Icons.Default.Check, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+            Icon(Ico.Check, null, tint = Color.Black, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -543,7 +536,7 @@ private fun ProgressList(modifier: Modifier, steps: List<Pair<SpotifyAccount.Ent
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(if (entry.id == null) LikedGradient else SolidColor(Surface)), contentAlignment = Alignment.Center) {
                     if (entry.art != null) AsyncImage(entry.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    else Icon(if (entry.id == null) Icons.Default.Favorite else Icons.Default.QueueMusic, null, tint = Color.White)
+                    else Icon(if (entry.id == null) Ico.Favorite else Ico.QueueMusic, null, tint = Color.White)
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -573,12 +566,12 @@ private fun ProgressList(modifier: Modifier, steps: List<Pair<SpotifyAccount.Ent
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                     when (step) {
-                        ImportStep.Waiting -> Icon(Icons.Default.Schedule, null, tint = SpotifyTextSecondary, modifier = Modifier.size(22.dp))
+                        ImportStep.Waiting -> Icon(Ico.Schedule, null, tint = SpotifyTextSecondary, modifier = Modifier.size(22.dp))
                         is ImportStep.Reading, is ImportStep.Searching -> CircularProgressIndicator(color = SpotifyGreen, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
                         is ImportStep.Done -> Box(Modifier.size(24.dp).clip(CircleShape).background(SpotifyGreen), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Check, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            Icon(Ico.Check, null, tint = Color.Black, modifier = Modifier.size(16.dp))
                         }
-                        is ImportStep.Failed -> Icon(Icons.Default.ErrorOutline, null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(24.dp))
+                        is ImportStep.Failed -> Icon(Ico.ErrorOutline, null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(24.dp))
                     }
                 }
             }

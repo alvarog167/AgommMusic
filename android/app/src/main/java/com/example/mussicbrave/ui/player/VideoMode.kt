@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +67,7 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
     }
     // Ancho entre alto de la imagen: hay videoclips cuadrados y verticales
     var ratio by remember { mutableFloatStateOf(16f / 9f) }
+    var zoom by remember { mutableFloatStateOf(1f) }
     // Al cerrar, la siguiente vuelve a su propio audio (la que suena no se corta)
     DisposableEffect(Unit) { onDispose { controller.useSongs(current = false); video.release() } }
 
@@ -75,7 +78,7 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
     DisposableEffect(song.id) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() { state = 1 }
-            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0 && v.height > 0) { ratio = v.width * v.pixelWidthHeightRatio / v.height; onRatio(ratio) } }
+            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0 && v.height > 0) { ratio = v.width * v.pixelWidthHeightRatio / v.height; zoom = zoomFor(v.width, v.height); onRatio(ratio) } }
         }
         video.addListener(listener)
         onDispose { video.removeListener(listener) }
@@ -156,7 +159,8 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
         com.example.mussicbrave.ui.components.SoftBackground(song.thumbnailUrl, Modifier.fillMaxSize())
         AndroidView(
             factory = { ctx -> android.view.TextureView(ctx).also { video.setVideoTextureView(it) } },
-            modifier = if (kotlin.math.abs(maxWidth / maxHeight - ratio) < 0.05f) Modifier.fillMaxSize() else Modifier.aspectRatio(ratio, maxWidth / maxHeight > ratio)
+            modifier = (if (kotlin.math.abs(maxWidth / maxHeight - ratio) < 0.05f) Modifier.fillMaxSize() else Modifier.aspectRatio(ratio, maxWidth / maxHeight > ratio))
+                .clipToBounds().graphicsLayer { scaleX = zoom; scaleY = zoom }
         )
         when (state) {
             0 -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
@@ -172,4 +176,13 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
             }
         }
     }
+}
+
+/**
+ * Los vídeos se descodifican con medidas múltiplo de 16 y el relleno es verde: con algunas medidas,
+ * hay móviles que lo dejan ver en los bordes. Se amplía lo justo para que quede fuera.
+ */
+private fun zoomFor(width: Int, height: Int): Float {
+    val extra = maxOf((16 - width % 16) % 16 / width.toFloat(), if (width % 16 == 0 && height == 1080) 0f else (16 - height % 16) % 16 / height.toFloat())
+    return 1f + 2 * extra.coerceAtMost(0.02f) + 2f / minOf(width, height)
 }

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,10 +24,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -85,7 +82,7 @@ fun CloudSheet(onDismiss: () -> Unit, onRestored: (com.example.mussicbrave.Backu
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(SpotifyGreen.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Cloud, null, tint = SpotifyGreen)
+                    Icon(Ico.Cloud, null, tint = SpotifyGreen)
                 }
                 Spacer(Modifier.size(14.dp))
                 Column {
@@ -115,7 +112,7 @@ private fun field(value: String, onChange: (String) -> Unit, label: String, pass
         modifier = Modifier.fillMaxWidth(),
         visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = ImeAction.Next),
-        trailingIcon = if (password) { { IconButton(onClick = { show = !show }, modifier = Modifier.focusProperties { canFocus = false }) { Icon(if (show) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Ver contraseña", tint = SpotifyTextSecondary) } } } else null,
+        trailingIcon = if (password) { { IconButton(onClick = { show = !show }, modifier = Modifier.focusProperties { canFocus = false }) { Icon(if (show) Ico.VisibilityOff else Ico.Visibility, "Ver contraseña", tint = SpotifyTextSecondary) } } } else null,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = SpotifyGreen,
             focusedBorderColor = SpotifyGreen, unfocusedBorderColor = Color.White.copy(alpha = 0.25f),

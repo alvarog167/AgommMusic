@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.spring
@@ -11,7 +12,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.filled.Close
 import androidx.activity.compose.BackHandler
 import android.content.Intent
 import androidx.compose.runtime.collectAsState
@@ -60,13 +60,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -845,7 +838,7 @@ fun MussicApp(
                         clipboardPlaylist = null
                     }) { Text("Abrir", color = Color.White, fontWeight = FontWeight.Black) }
                     IconButton(onClick = { clipboardPlaylist = null }) {
-                        Icon(Icons.Default.Close, "Cerrar", tint = Color.White)
+                        Icon(Ico.Close, "Cerrar", tint = Color.White)
                     }
                 }
             }

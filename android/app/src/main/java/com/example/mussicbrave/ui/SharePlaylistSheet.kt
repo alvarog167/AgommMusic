@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -16,11 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -125,7 +121,7 @@ fun SharePlaylistSheet(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ShareButton(
-                icon = if (copied) Icons.Default.Check else Icons.Default.Link,
+                icon = if (copied) Ico.Check else Ico.Link,
                 label = if (loadingLinks) "Preparando…" else if (copied) "¡Copiado!" else "Copiar enlace",
                 highlighted = copied,
                 modifier = Modifier.weight(1f)
@@ -137,7 +133,7 @@ fun SharePlaylistSheet(
                 copied = true
             }
             ShareButton(
-                icon = Icons.Default.Share,
+                icon = Ico.Share,
                 label = if (preparing) "Preparando…" else "Compartir",
                 highlighted = true,
                 modifier = Modifier.weight(1f)
@@ -165,7 +161,7 @@ fun SharePlaylistSheet(
         // Colaborar: quien lo abra (con cuenta) podrá añadir y quitar canciones
         if (collabText != null) {
             ShareButton(
-                icon = Icons.Default.GroupAdd,
+                icon = Ico.GroupAdd,
                 label = "Invitar a colaborar",
                 highlighted = false,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth()

@@ -2,9 +2,6 @@ package com.agomm.music.ui
 
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
@@ -39,17 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -90,7 +76,6 @@ import com.agomm.music.Equalizer
 import com.agomm.music.LibraryStore
 import com.agomm.music.Lyrics
 import com.agomm.music.LyricsRepository
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.ui.draw.blur
 import com.agomm.music.PlayLog
 import com.agomm.music.Player
@@ -163,7 +148,7 @@ fun SleepTimerButton(tint: Color = TextSub) {
     val now by produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(1000); value = System.currentTimeMillis() } }
     Box {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HoverIcon(Icons.Default.Bedtime, "Temporizador", tint = tint, size = 20.dp, active = SleepTimer.active) { open = true }
+            HoverIcon(Ico.Bedtime, "Temporizador", tint = tint, size = 20.dp, active = SleepTimer.active) { open = true }
             if (SleepTimer.endsAt > 0) Text(formatTime(SleepTimer.endsAt - now), color = Green, fontSize = 11.sp)
         }
         DropdownMenu(open, { open = false }, containerColor = Elevated) {
@@ -293,7 +278,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextMain, unfocusedTextColor = TextMain, focusedBorderColor = Green, cursorColor = Green),
                         modifier = Modifier.weight(1f).onFocusChanged { Nav.textFocused = it.isFocused }
                     )
-                    HoverIcon(Icons.Default.ContentPaste, "Pegar") { SharedPlaylist.readClipboard()?.let { link = it.trim(); csv = null } }
+                    HoverIcon(Ico.ContentPaste, "Pegar") { SharedPlaylist.readClipboard()?.let { link = it.trim(); csv = null } }
                 }
                 Text(com.agomm.music.SpotifyImporter.FULL_IMPORT_HINT, color = TextSub, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 // Desde la cuenta de Spotify: Me gusta y listas privadas, eligiendo cuáles
@@ -302,7 +287,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
                         .clickable { onDismiss(); Nav.showSpotifyAccount = true }.padding(vertical = 11.dp),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.GraphicEq, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                    Icon(Ico.GraphicEq, null, tint = Color.Black, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Importar desde mi cuenta de Spotify", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
@@ -527,10 +512,10 @@ internal fun UpNext() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Añadida por el aleatorio inteligente
                                 if (s.id in Player.smartIds) {
-                                    Icon(androidx.compose.material.icons.Icons.Default.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(14.dp))
+                                    Icon(Ico.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
                                 }
-                                Text(s.artist, color = TextMain.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                ArtistLink(s.artist, TextMain.copy(alpha = 0.7f), 14.sp) { Nav.nowPlaying = false }
                             }
                         }
                     }

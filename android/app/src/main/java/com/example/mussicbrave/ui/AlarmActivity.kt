@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.ui.components.Ico
 import android.app.KeyguardManager
 import android.os.Build
 import android.os.Bundle
@@ -35,9 +36,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -203,7 +201,7 @@ private fun AlarmScreen(sourceTitle: String, snoozeMinutes: Int?, onSnooze: () -
                 Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Alarm, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
+                Icon(Ico.Alarm, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
                 Text(sourceTitle, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -284,7 +282,7 @@ private fun AlarmScreen(sourceTitle: String, snoozeMinutes: Int?, onSnooze: () -
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                 ) {
-                    Icon(Icons.Default.Snooze, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Icon(Ico.Snooze, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.size(8.dp))
                     Text("Posponer $snoozeMinutes min", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 }

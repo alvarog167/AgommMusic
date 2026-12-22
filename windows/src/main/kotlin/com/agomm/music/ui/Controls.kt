@@ -1,8 +1,5 @@
 package com.agomm.music.ui
 
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.AutoAwesome
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedContent
@@ -29,9 +26,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -78,23 +72,6 @@ fun Modifier.bounceClick(scaleDown: Float = 0.9f, hoverScale: Float = 1.06f, onC
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
 }
 
-/** Aleatorio: el mismo dibujo que en el móvil (dos flechas que se cruzan). */
-val ShuffleIcon: ImageVector by lazy {
-    ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
-        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
-            moveTo(2.8f, 6.8f); lineTo(5.6f, 6.8f)
-            curveTo(8.6f, 6.8f, 10.4f, 9.2f, 12f, 12f)
-            curveTo(13.6f, 14.8f, 15.4f, 17.2f, 18.4f, 17.2f); lineTo(20.6f, 17.2f)
-            moveTo(2.8f, 17.2f); lineTo(5.6f, 17.2f)
-            curveTo(7.6f, 17.2f, 9f, 16.1f, 10.2f, 14.6f)
-            moveTo(13.8f, 9.4f)
-            curveTo(15f, 7.9f, 16.4f, 6.8f, 18.4f, 6.8f); lineTo(20.6f, 6.8f)
-            moveTo(18.1f, 4.2f); lineTo(20.8f, 6.8f); lineTo(18.1f, 9.4f)
-            moveTo(18.1f, 14.6f); lineTo(20.8f, 17.2f); lineTo(18.1f, 19.8f)
-        }
-    }.build()
-}
-
 /** Play / pausa: círculo blanco con el icono negro que cambia con zoom. */
 @Composable
 fun PlayCircleButton(playing: Boolean, size: Dp, loading: Boolean = false, container: Color = Color.White, content: Color = Color.Black, onClick: () -> Unit) {
@@ -109,7 +86,7 @@ fun PlayCircleButton(playing: Boolean, size: Dp, loading: Boolean = false, conta
                 playing,
                 transitionSpec = { (scaleIn(initialScale = 0.5f) + fadeIn(tween(150))) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut(tween(100))) }
             ) { p ->
-                Icon(if (p) Icons.Default.Pause else Icons.Default.PlayArrow, if (p) "Pausar" else "Reproducir", tint = content, modifier = Modifier.size(size * 0.55f))
+                Icon(if (p) Ico.Pause else Ico.PlayArrow, if (p) "Pausar" else "Reproducir", tint = content, modifier = Modifier.size(size * 0.55f))
             }
         }
     }
@@ -141,10 +118,10 @@ fun ShuffleButton(active: Boolean, size: Dp, inactive: Color = TextSub, smart: B
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {
         Box {
-            Icon(ShuffleIcon, if (smart) "Aleatorio inteligente" else "Aleatorio", tint = tint, modifier = Modifier.size(size))
+            Icon(Ico.Shuffle, if (smart) "Aleatorio inteligente" else "Aleatorio", tint = tint, modifier = Modifier.size(size))
             if (sparkle > 0.01f) {
                 Icon(
-                    androidx.compose.material.icons.Icons.Default.AutoAwesome, null, tint = Green,
+                    Ico.AutoAwesome, null, tint = Green,
                     modifier = Modifier.size(size * 0.5f).align(Alignment.TopEnd).graphicsLayer {
                         translationX = size.toPx() * 0.25f
                         translationY = -size.toPx() * 0.2f
@@ -202,7 +179,7 @@ fun LikeButton(liked: Boolean, size: Dp, inactive: Color = TextSub, onToggle: ()
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            if (liked) androidx.compose.material.icons.Icons.Default.Favorite else androidx.compose.material.icons.Icons.Default.FavoriteBorder,
+            if (liked) Ico.Favorite else Ico.FavoriteBorder,
             if (liked) "Quitar de Me gusta" else "Me gusta", tint = tint,
             modifier = Modifier.size(size).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
         )

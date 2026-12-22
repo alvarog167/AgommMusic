@@ -1,6 +1,5 @@
 package com.agomm.music.ui
 
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -38,36 +37,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DragIndicator
 import sh.calvin.reorderable.ReorderableItem
 import androidx.compose.ui.draw.shadow
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.DownloadForOffline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.SystemUpdateAlt
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -231,14 +202,14 @@ private fun Sidebar(modifier: Modifier) {
         Column(Modifier.weight(1f).fillMaxWidth().panel()) {
             Row(Modifier.padding(start = if (c) 18.dp else 12.dp, end = 10.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Tocar el icono pliega o despliega la barra (como en Spotify)
-                HoverIcon(Icons.AutoMirrored.Filled.QueueMusic, if (c) "Desplegar biblioteca" else "Plegar biblioteca", size = 22.dp) { Nav.toggleSidebar() }
+                HoverIcon(Ico.QueueMusic, if (c) "Desplegar biblioteca" else "Plegar biblioteca", size = 22.dp) { Nav.toggleSidebar() }
                 if (!c) {
                 Spacer(Modifier.width(4.dp))
                 Text("Tu biblioteca", color = TextMain, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
-                HoverIcon(Icons.Default.Search, "Buscar en tu biblioteca", size = 19.dp, active = finding) { finding = !finding; find = "" }
+                HoverIcon(Ico.Search, "Buscar en tu biblioteca", size = 19.dp, active = finding) { finding = !finding; find = "" }
                 Box {
                     var addMenu by remember { mutableStateOf(false) }
-                    HoverIcon(Icons.Default.Add, "Crear o importar", size = 20.dp) { addMenu = true }
+                    HoverIcon(Ico.Add, "Crear o importar", size = 20.dp) { addMenu = true }
                     androidx.compose.material3.DropdownMenu(addMenu, { addMenu = false }, containerColor = Elevated) {
                         androidx.compose.material3.DropdownMenuItem({ Text("Nueva playlist", color = TextMain) }, onClick = { addMenu = false; creating = true })
                         androidx.compose.material3.DropdownMenuItem({ Text("Importar de Spotify / YouTube", color = TextMain) }, onClick = { addMenu = false; Nav.showImport = true })
@@ -290,14 +261,14 @@ private fun Sidebar(modifier: Modifier) {
                 if (f.isEmpty()) item {
                     LibraryItem("Descargas", "Sin conexión · " + songsLabel(com.agomm.music.Downloads.songs.size), Nav.screen == Screen.Downloads, compact = c, cover = {
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF148A08), Color(0xFF1ED760)))), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.DownloadForOffline, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                            Icon(Ico.DownloadForOffline, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
                     }) { Nav.go(Screen.Downloads) }
                 }
                 if (f.isEmpty()) item {
                     LibraryItem("Escuchado recientemente", "Historial", Nav.screen == Screen.History, compact = c, cover = {
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1E3264), Color(0xFF477D95)))), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.History, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                            Icon(Ico.History, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
                     }) { Nav.go(Screen.History) }
                 }
@@ -317,7 +288,7 @@ private fun Sidebar(modifier: Modifier) {
             com.agomm.music.Updater.ready?.let { v ->
                 HoverRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), selected = true, onClick = { com.agomm.music.Updater.restart() }) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.SystemUpdateAlt, "Actualizar", tint = Green)
+                        Icon(Ico.SystemUpdateAlt, "Actualizar", tint = Green)
                         if (!c) {
                             Spacer(Modifier.width(12.dp))
                             Column {
@@ -364,7 +335,7 @@ private fun DeviceChip(compact: Boolean = false) {
     HoverRow(Modifier.fillMaxWidth().padding(8.dp), onClick = { Nav.go(Screen.Link) }) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Icon(Icons.Default.PhoneAndroid, null, tint = if (LinkServer.isLinked) Green else TextSub)
+                Icon(Ico.PhoneAndroid, null, tint = if (LinkServer.isLinked) Green else TextSub)
                 if (online) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(Green))
             }
             if (compact) return@Row
@@ -403,7 +374,7 @@ private fun PlayerBar() {
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.widthIn(max = 220.dp)) {
                             Text(s.title, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(s.artist, color = TextSub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            ArtistLink(s.artist, TextSub, 12.sp)
                         }
                         Spacer(Modifier.width(8.dp))
                         val liked = LibraryStore.isLiked(s.id)
@@ -416,9 +387,9 @@ private fun PlayerBar() {
         Column(Modifier.weight(0.4f), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ShuffleButton(Player.shuffle, 20.dp, smart = Player.smartShuffle) { Player.cycleShuffle() }
-                ControlIcon(Icons.Default.SkipPrevious, "Anterior", 28.dp) { Player.previous() }
+                ControlIcon(Ico.SkipPrevious, "Anterior", 28.dp) { Player.previous() }
                 PlayCircleButton(Player.isPlaying, 40.dp, loading = Player.isLoading && Player.isPlaying) { Player.toggle() }
-                ControlIcon(Icons.Default.SkipNext, "Siguiente", 28.dp) { Player.next() }
+                ControlIcon(Ico.SkipNext, "Siguiente", 28.dp) { Player.next() }
                 Spacer(Modifier.width(36.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,21 +411,21 @@ private fun PlayerBar() {
         // Derecha: letra, cola, volumen
         Row(Modifier.weight(0.3f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (LinkServer.isLinked && Player.current != null) {
-                HoverIcon(Icons.Default.PhoneAndroid, "Continuar en el móvil", size = 19.dp, active = LinkServer.pendingHandoff != null) {
+                HoverIcon(Ico.SendToPhone, "Continuar en el móvil", size = 19.dp, active = LinkServer.pendingHandoff != null) {
                     if (LinkServer.handOffToPhone()) Nav.toast("Abre AgommMusic en el móvil y seguirá justo aquí")
                 }
             }
             SleepTimerButton()
-            HoverIcon(Icons.Default.GraphicEq, "Ecualizador", size = 20.dp, active = com.agomm.music.Equalizer.enabled) { Nav.showEqualizer = true }
-            HoverIcon(Icons.Default.Lyrics, "Letra", size = 18.dp, active = Nav.side == SidePanel.Lyrics) { Nav.toggleSide(SidePanel.Lyrics) }
-            HoverIcon(Icons.AutoMirrored.Filled.QueueMusic, "Cola", size = 20.dp, active = Nav.side == SidePanel.Queue) { Nav.toggleSide(SidePanel.Queue) }
+            HoverIcon(Ico.GraphicEq, "Ecualizador", size = 20.dp, active = com.agomm.music.Equalizer.enabled) { Nav.showEqualizer = true }
+            HoverIcon(Ico.Lyrics, "Letra", size = 18.dp, active = Nav.side == SidePanel.Lyrics) { Nav.toggleSide(SidePanel.Lyrics) }
+            HoverIcon(Ico.QueueMusic, "Cola", size = 20.dp, active = Nav.side == SidePanel.Queue) { Nav.toggleSide(SidePanel.Queue) }
             HoverIcon(
-                if (Player.muted || Player.volume == 0f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                if (Player.muted || Player.volume == 0f) Ico.VolumeOff else Ico.VolumeUp,
                 "Volumen", size = 20.dp
             ) { Player.toggleMute() }
             ThinSlider(if (Player.muted) 0f else Player.volume, Modifier.width(110.dp), onChange = { Player.changeVolume(it) }, onCommit = { Player.changeVolume(it) })
-            HoverIcon(Icons.Default.PictureInPictureAlt, "Minirreproductor", size = 18.dp) { Nav.miniPlayer = true }
-            HoverIcon(Icons.Default.OpenInFull, "Pantalla completa", size = 18.dp) { if (Player.current != null) Nav.nowPlaying = true }
+            HoverIcon(Ico.PictureInPictureAlt, "Minirreproductor", size = 18.dp) { Nav.miniPlayer = true }
+            HoverIcon(Ico.OpenInFull, "Pantalla completa", size = 18.dp) { if (Player.current != null) Nav.nowPlaying = true }
         }
     }
 }
@@ -472,7 +443,7 @@ private fun PlayPauseButton() {
         if (Player.isLoading && Player.isPlaying) {
             CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
         } else {
-            Icon(if (Player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(24.dp))
+            Icon(if (Player.isPlaying) Ico.Pause else Ico.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -500,7 +471,7 @@ private fun LyricsPanel() {
             }
             return@Column
         }
-        LyricsView(l, rememberSmoothPositionMs(rememberTicker(Player.isPlaying)), SideLyrics, Modifier.fillMaxSize().padding(horizontal = 20.dp)) { Player.seek(it) }
+        LyricsView(l, remember { LyricsClock() }, SideLyrics, Modifier.fillMaxSize().padding(horizontal = 20.dp)) { Player.seek(it) }
     }
 }
 
@@ -546,7 +517,7 @@ private fun QueuePanel() {
                         Modifier.shadow(elev, RoundedCornerShape(6.dp)).background(if (dragging) Elevated else Color.Transparent, RoundedCornerShape(6.dp)),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.DragIndicator, "Arrastrar", tint = TextSub.copy(alpha = 0.5f),
+                        Icon(Ico.DragIndicator, "Arrastrar", tint = TextSub.copy(alpha = 0.5f),
                             modifier = Modifier.size(18.dp).pointerHoverIcon(PointerIcon.Hand).draggableHandle())
                         Box(Modifier.weight(1f)) {
                             QueueRow(s, false, onRemove = { Player.removeFromQueue(idx + 1 + i) }) { Player.jumpTo(idx + 1 + i) }
@@ -569,13 +540,13 @@ private fun QueueRow(s: com.agomm.music.Song, current: Boolean, onRemove: (() ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Añadida por el aleatorio inteligente
                     if (s.id in Player.smartIds) {
-                        Icon(androidx.compose.material.icons.Icons.Default.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(12.dp))
+                        Icon(Ico.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     ArtistLink(s.artist, TextSub, 12.sp)
                 }
             }
-            if (onRemove != null && hovered) HoverIcon(Icons.Default.Close, "Quitar de la cola", size = 16.dp, onClick = onRemove)
+            if (onRemove != null && hovered) HoverIcon(Ico.Close, "Quitar de la cola", size = 16.dp, onClick = onRemove)
         }
     }
 }

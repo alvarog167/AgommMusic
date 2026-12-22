@@ -9,8 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,11 +64,11 @@ fun MiniPlayer(onExpand: () -> Unit) {
                     loading = Player.isLoading && Player.isPlaying, height = 16.dp
                 ) { if (dur > 0) Player.seek((it * dur).toLong()) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ControlIcon(Icons.Default.SkipPrevious, "Anterior", 22.dp) { Player.previous() }
+                    ControlIcon(Ico.SkipPrevious, "Anterior", 22.dp) { Player.previous() }
                     PlayCircleButton(Player.isPlaying, 34.dp) { Player.toggle() }
-                    ControlIcon(Icons.Default.SkipNext, "Siguiente", 22.dp) { Player.next() }
+                    ControlIcon(Ico.SkipNext, "Siguiente", 22.dp) { Player.next() }
                     Spacer(Modifier.weight(1f))
-                    HoverIcon(Icons.Default.OpenInNew, "Volver a la ventana grande", tint = TextMain, size = 18.dp) { onExpand() }
+                    HoverIcon(Ico.OpenInNew, "Volver a la ventana grande", tint = TextMain, size = 18.dp) { onExpand() }
                 }
             }
         }
@@ -116,8 +108,8 @@ object SearchHelp {
 @Composable
 fun MiniWindowButtons(onMinimize: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        MiniWindowButton(androidx.compose.material.icons.Icons.Default.Remove, "Minimizar", Color.White.copy(alpha = 0.14f), onMinimize)
-        MiniWindowButton(androidx.compose.material.icons.Icons.Default.Close, "Cerrar", Color(0xFFE5484D), onClose)
+        MiniWindowButton(Ico.Remove, "Minimizar", Color.White.copy(alpha = 0.14f), onMinimize)
+        MiniWindowButton(Ico.Close, "Cerrar", Color(0xFFE5484D), onClose)
     }
 }
 
