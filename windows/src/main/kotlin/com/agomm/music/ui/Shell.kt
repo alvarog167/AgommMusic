@@ -84,7 +84,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -105,7 +107,8 @@ import com.agomm.music.songsLabel
 /** Toda la ventana: barra lateral + contenido + (letra / cola) y abajo el reproductor. */
 @Composable
 fun App() = Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 2.dp)) {
+    val covered by animateFloatAsState(if (Nav.nowPlaying && Player.current != null) 1f else 0f, tween(300))
+    Column(Modifier.fillMaxSize().drawWithContent { if (covered < 1f) drawContent() }.graphicsLayer { alpha = 1f - covered }.padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 2.dp)) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
             val sideWidth by androidx.compose.animation.core.animateDpAsState(
                 if (Nav.sidebarCollapsed) 84.dp else 300.dp, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)
@@ -210,8 +213,8 @@ fun App() = Box(Modifier.fillMaxSize()) {
     // Reproduciendo a pantalla completa: sube desde abajo como en el móvil
     AnimatedVisibility(
         Nav.nowPlaying && Player.current != null,
-        enter = slideInVertically(tween(380)) { it } + fadeIn(tween(250)),
-        exit = slideOutVertically(tween(320)) { it } + fadeOut(tween(250))
+        enter = slideInVertically(tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 10 } + fadeIn(tween(320)),
+        exit = slideOutVertically(tween(260)) { it / 12 } + fadeOut(tween(220))
     ) { NowPlayingScreen { Nav.nowPlaying = false } }
 }
 
@@ -497,32 +500,11 @@ private fun LyricsPanel() {
             }
             return@Column
         }
-        val position = rememberSmoothPositionMs()
-        val current = rememberCurrentLine(l, position)
-        val state = rememberLazyListState()
-        LaunchedEffect(current) { if (current > 2) state.animateScrollToItem(current - 2) else state.animateScrollToItem(0) }
-        WithScrollbar(state, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.smoothWheel(state).padding(horizontal = 20.dp), state = state) {
-                itemsIndexed(l.synced) { i, line ->
-                    val c by animateColorAsState(
-                        when {
-                            i == current -> Color.White.copy(alpha = 0.4f)
-                            i < current -> Color.White.copy(alpha = 0.55f)
-                            else -> Color.Black.copy(alpha = 0.55f)
-                        }, tween(250)
-                    )
-                    KaraokeText(
-                        line.text.ifBlank { "♪" },
-                        progressAt = if (i == current) ({ lineProgress(l, i, position()) }) else null,
-                        dimColor = c, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp,
-                        modifier = Modifier.fillMaxWidth().clickable { Player.seek(line.timeMs) }.padding(vertical = 6.dp)
-                    )
-                }
-                item { Spacer(Modifier.height(200.dp)) }
-            }
-        }
+        LyricsView(l, rememberSmoothPositionMs(rememberTicker(Player.isPlaying)), SideLyrics, Modifier.fillMaxSize().padding(horizontal = 20.dp)) { Player.seek(it) }
     }
 }
+
+private val SideLyrics = LyricsLook(androidx.compose.ui.text.TextStyle(fontFamily = Figtree, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold), gap = 18.dp, anchor = 0.3f)
 
 @Composable
 private fun QueuePanel() {

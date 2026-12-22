@@ -1,7 +1,5 @@
 package com.agomm.music
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -14,23 +12,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.nio.ByteBuffer
-import java.util.Locale
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.math.roundToLong
 
 /**
  * Videoclips al momento, sin bajarlos enteros:
  *  1) La dirección se pide a YouTube con una sola llamada (cliente visionOS), en unos 100 ms.
  *  2) Del vídeo solo se leen la cabecera, con la lista de sus trozos de unos 5 s, y los trozos que
  *     hacen falta desde el segundo en el que va la canción.
- * JavaFX no abre estos MP4 desde internet, pero sí listas HLS: un servidor local, solo accesible
- * desde este ordenador, le da la lista y los trozos.
+ * Los descodifica [VideoPlayer].
  */
 object VideoStreams {
     private const val UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
@@ -50,35 +41,19 @@ object VideoStreams {
         /** El audio del propio videoclip, si dura distinto que la canción y tiene que sonar el suyo. */
         internal val audioUrl: String?,
         /** Lo que dura la canción de solo audio (0 si no se sabe). */
-        val songSeconds: Int
-    ) {
+        val songSeconds: Int,
+        /** Ancho entre alto. */
+        val aspect: Float
+    ) : VideoSource {
         val ownAudio get() = audioUrl != null
         internal val at = System.currentTimeMillis()
         val seconds = fragments.last().let { it.start + it.seconds }
-        val count get() = fragments.size
+        override val count get() = fragments.size
 
-        /** Prepara el vídeo para empezar justo en [second] (o en el principio de su trozo si no se puede recortar). */
-        internal fun cutAt(second: Double): Cut {
-            val i = fragments.indexOfLast { it.start <= second }.coerceAtLeast(0)
-            val f = fragments[i]
-            val data = ahead?.takeIf { i == 0 && it.first == id }?.second ?: fragment(i)
-            val start = (f.start * scale).roundToLong()
-            val inside = ((second - f.start).coerceIn(0.0, f.seconds - 0.1) * scale).roundToLong()
-            val (first, skipped) = (if (inside > 0) runCatching { trim(data, inside) }.getOrNull() else null) ?: (data to 0L)
-            val back = start + skipped
-            return Cut(i, shifted(first, back), back, back.toDouble() / scale)
-        }
-
-        internal fun playlist(cut: Cut) = buildString {
-            // TARGETDURATION a 0 a propósito: JavaFX pinta la imagen esos segundos por delante de su reloj
-            append("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:0\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"init.mp4\"\n")
-            for (i in cut.index until fragments.size) {
-                val f = fragments[i]
-                val seconds = if (i == cut.index) f.start + f.seconds - cut.start else f.seconds
-                append(String.format(Locale.US, "#EXTINF:%.5f,\n%d.m4s\n", seconds, i))
-            }
-            append("#EXT-X-ENDLIST\n")
-        }
+        override fun indexAt(second: Double) = fragments.indexOfLast { it.start <= second }.coerceAtLeast(0)
+        override fun start(index: Int) = fragments[index].start
+        override fun end(index: Int) = fragments[index].let { it.start + it.seconds }
+        override fun bytes(index: Int) = init + (ahead?.takeIf { index == 0 && it.first == id }?.second ?: fragment(index))
 
         internal fun fragment(index: Int): ByteArray {
             val f = fragments[index]
@@ -92,88 +67,7 @@ object VideoStreams {
             }
         }
 
-        /** El trozo con su reloj atrasado [back]: la lista empieza a contar en su principio. */
-        internal fun shifted(data: ByteArray, back: Long): ByteArray {
-            if (back == 0L) return data
-            val out = data.copyOf()
-            val b = ByteBuffer.wrap(out)
-            for (i in 0 until minOf(out.size - 16, 4096)) {
-                if (b.getInt(i) != TFDT) continue
-                // En el primer trozo recortado el reloj se queda en 0
-                if (out[i + 4].toInt() == 1) b.putLong(i + 8, (b.getLong(i + 8) - back).coerceAtLeast(0))
-                else b.putInt(i + 8, ((b.getInt(i + 8).toLong() and 0xffffffffL) - back).coerceAtLeast(0).toInt())
-                break
-            }
-            return out
-        }
     }
-
-    /** El vídeo abierto en un punto: su primer trozo recortado y el segundo exacto en el que empieza. */
-    class Cut internal constructor(internal val index: Int, internal val first: ByteArray, internal val back: Long, val start: Double)
-
-    /**
-     * Hace que el trozo empiece en [skip] (en unidades de su reloj). Para dibujar un fotograma hacen
-     * falta todos los anteriores del trozo, así que no se quitan: se les da una duración mínima y
-     * JavaFX los pasa de golpe. Devuelve el trozo y cuánto se ha saltado, o null si no tiene la
-     * forma esperada.
-     */
-    private fun trim(data: ByteArray, skip: Long): Pair<ByteArray, Long>? {
-        val b = ByteBuffer.wrap(data)
-        fun box(from: Int, to: Int, type: Int): Int? {
-            var at = from
-            while (at + 8 <= to) { val size = b.getInt(at); if (size < 8) return null; if (b.getInt(at + 4) == type) return at; at += size }
-            return null
-        }
-        val moof = box(0, data.size, 0x6d6f6f66) ?: return null
-        val moofEnd = moof + b.getInt(moof)
-        val traf = box(moof + 8, moofEnd, 0x74726166) ?: return null
-        val trafEnd = traf + b.getInt(traf)
-        val tfhd = box(traf + 8, trafEnd, 0x74666864) ?: return null
-        val trun = box(traf + 8, trafEnd, 0x7472756e) ?: return null
-        val trunEnd = trun + b.getInt(trun)
-        if (box(trunEnd, trafEnd, 0x7472756e) != null) return null // más de una tanda: no es lo de siempre
-
-        val hf = b.getInt(tfhd + 8) and 0xffffff
-        if (hf and 1 != 0) return null
-        val defaultDuration = if (hf and 8 != 0) b.getInt(tfhd + 16 + (if (hf and 2 != 0) 4 else 0)) else 0
-        val rf = b.getInt(trun + 8) and 0xffffff
-        if (rf and 1 == 0) return null
-        val hasDuration = rf and 0x100 != 0
-        if (!hasDuration && defaultDuration == 0) return null
-        val n = b.getInt(trun + 12)
-        val extra = java.lang.Integer.bitCount(rf and 0x600) * 4 // tamaño y marcas: se copian igual
-        var p = trun + 20 + if (rf and 4 != 0) 4 else 0
-        val header = p
-        val dts = LongArray(n + 1); val pts = LongArray(n); val copied = IntArray(n)
-        for (i in 0 until n) {
-            val d = if (hasDuration) b.getInt(p).also { p += 4 } else defaultDuration
-            copied[i] = p; p += extra
-            dts[i + 1] = dts[i] + d
-            pts[i] = dts[i] + if (rf and 0x800 != 0) b.getInt(p).also { p += 4 } else 0
-        }
-        val delay = pts[0]
-        val limit = skip + delay
-        val squeezed = 2L * n // lo que ocupan todos los fotogramas saltados: milésimas
-        if (limit <= squeezed) return null
-        fun clock(t: Long) = if (t < limit) t * squeezed / limit else t - limit + squeezed
-
-        val sample = 8 + extra
-        val newTrun = header - trun + n * sample
-        val grown = newTrun - (trunEnd - trun)
-        val out = ByteBuffer.allocate(data.size + grown)
-        out.put(data, 0, header)
-        for (i in 0 until n) {
-            out.putInt((clock(dts[i + 1]) - clock(dts[i])).toInt())
-            out.put(data, copied[i], extra)
-            out.putInt((clock(pts[i]) - clock(dts[i])).toInt())
-        }
-        out.put(data, trunEnd, data.size - trunEnd)
-        out.putInt(moof, b.getInt(moof) + grown).putInt(traf, b.getInt(traf) + grown).putInt(trun, newTrun)
-        out.putInt(trun + 8, b.getInt(trun + 8) or 0x900).putInt(trun + 16, b.getInt(trun + 16) + grown)
-        return out.array() to limit - squeezed
-    }
-
-    private const val TFDT = 0x74666474 // "tfdt": el reloj de cada trozo
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val found = ConcurrentHashMap<String, Deferred<Video?>>()
@@ -259,7 +153,7 @@ object VideoStreams {
     /** [song]: título, artista y segundos si es una canción de solo audio (canal «… - Topic»). */
     private class Answer(val format: JSONObject, val song: Triple<String, String, Int>?, val audioUrl: String?)
 
-    /** El H.264 más alto hasta 720p (a igual altura, el de menos fotogramas), con una dirección que no se corta. */
+    /** El H.264 más alto hasta 1080p (a igual altura, el de menos fotogramas), con una dirección que no se corta. */
     private fun formatOf(videoId: String): Answer {
         var bad: String? = null
         var why = "sin vídeo"
@@ -289,7 +183,7 @@ object VideoStreams {
     }
 
     private fun pick(formats: JSONArray): JSONObject? = (0 until formats.length()).map { formats.getJSONObject(it) }
-        .filter { f -> f.optString("mimeType").let { it.startsWith("video/mp4") && "avc1" in it } && f.optInt("height") in 1..720 && f.has("url") && f.has("indexRange") && f.has("initRange") }
+        .filter { f -> f.optString("mimeType").let { it.startsWith("video/mp4") && "avc1" in it } && minOf(f.optInt("height"), f.optInt("width")) in 1..1080 && f.has("url") && f.has("indexRange") && f.has("initRange") }
         .maxWithOrNull(compareBy({ it.optInt("height") }, { -it.optInt("fps") }))
 
     /** El mejor audio M4A, en el idioma original si está doblado. */
@@ -342,58 +236,8 @@ object VideoStreams {
         if (fragments.isEmpty() || scale == 0L) return null
         val initEnd = f.getJSONObject("initRange").getString("end").toInt()
         return Video(id, url, f.optInt("itag"), f.optString("contentLength"), head.copyOf(initEnd + 1), scale, fragments,
-            official?.takeIf { !it.first.sameLength }?.second?.audioUrl, asked.song?.third ?: 0)
+            official?.takeIf { !it.first.sameLength }?.second?.audioUrl, asked.song?.third ?: 0,
+            if (f.optInt("width") > 0 && f.optInt("height") > 0) f.getInt("width").toFloat() / f.getInt("height") else 16f / 9)
     }
 
-    // ------------------------------------------------------------------ Servidor local para JavaFX
-
-    /** Parte secreta de la dirección: otros programas o páginas no pueden pedirle nada. */
-    private val secret = UUID.randomUUID().toString()
-
-    private val server: HttpServer by lazy {
-        HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
-            executor = Executors.newCachedThreadPool { r -> Thread(r, "video-local").apply { isDaemon = true } }
-            createContext("/$secret/") { serve(it) }
-            start()
-        }
-    }
-
-    private val opened = ConcurrentHashMap<Int, Pair<Video, Cut>>()
-    private val openCount = java.util.concurrent.atomic.AtomicInteger()
-
-    /** Abre [video] en [second]: su dirección local y el segundo exacto en el que empieza. */
-    suspend fun open(video: Video, second: Double): Pair<String, Double> = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val cut = video.cutAt(second)
-        val n = openCount.incrementAndGet()
-        opened[n] = video to cut
-        opened.keys.removeIf { it < n - 3 }
-        "http://127.0.0.1:${server.address.port}/$secret/$n/v.m3u8" to cut.start
-    }
-
-    private fun serve(x: HttpExchange) {
-        try {
-            val (n, name) = x.requestURI.path.removePrefix("/$secret/").split('/')
-            val (video, cut) = opened[n.toInt()] ?: throw IOException("vídeo cerrado")
-            if (x.requestMethod == "HEAD") {
-                x.responseHeaders.add("Content-Type", if (name.endsWith("m3u8")) "application/vnd.apple.mpegurl" else "video/mp4")
-                x.sendResponseHeaders(200, -1)
-                return
-            }
-            val body = when {
-                name.endsWith("m3u8") -> { x.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl"); video.playlist(cut).toByteArray() }
-                name == "init.mp4" -> { x.responseHeaders.add("Content-Type", "video/mp4"); video.init }
-                else -> {
-                    val i = name.substringBefore('.').toInt()
-                    x.responseHeaders.add("Content-Type", "video/mp4")
-                    if (i == cut.index) cut.first else video.shifted(video.fragment(i), cut.back)
-                }
-            }
-            x.sendResponseHeaders(200, body.size.toLong())
-            x.responseBody.write(body)
-        } catch (e: Exception) {
-            // Si ya se cerró el vídeo no hay a quién contestar
-            if (System.getenv("AGOMM_TEST") != null) println("    servidor ${x.requestURI.path.substringAfterLast('/')}: $e")
-            runCatching { x.sendResponseHeaders(502, -1) }
-        } finally { x.close() }
-    }
 }

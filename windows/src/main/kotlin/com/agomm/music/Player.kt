@@ -60,6 +60,11 @@ object Player {
         private set
     /** Se está viendo el videoclip: las canciones que entren suenan ya con el audio del suyo. */
     @Volatile var videoShown = false
+    /**
+     * El milisegundo que suena ahora mismo: [positionMs] solo se renueva cinco veces por segundo. Medido
+     * contra el sonido que sale, va clavado (5-15 ms).
+     */
+    val preciseMs: Double get() = player?.takeIf { !isLoading }?.currentTime?.toMillis() ?: positionMs.toDouble()
     /** Lo que suena de verdad. */
     private val heard: String? get() = clip ?: current?.id
 
@@ -79,7 +84,7 @@ object Player {
                     positionMs = p.currentTime.toMillis().toLong().coerceAtLeast(0)
                     val d = p.totalDuration
                     if (d != null && !d.isUnknown && !d.isIndefinite) durationMs = d.toMillis().toLong()
-                    if (isPlaying && !isLoading) listenedMs += 200
+                    if (isPlaying && !isLoading) { listenedMs += 200; listenedOf = durationMs }
                     maybeCrossfade()
                 }
                 delay(200)
@@ -202,18 +207,8 @@ object Player {
         smartJob?.cancel()
         smartJob = scope.launch {
             val count = (base.size / 3).coerceIn(3, 30)
-            val known = queue.map { it.id }.toSet()
-            val out = LinkedHashMap<String, Song>()
             // Radios de varias canciones de la cola, para que se parezcan a toda la lista y no a una sola
-            withContext(Dispatchers.IO) {
-                for (seed in base.shuffled().take(5)) {
-                    if (out.size >= count) break
-                    runCatching { YouTubeMusic.radio(seed.id) }.getOrDefault(emptyList()).map { it.song }
-                        .filter { it.id !in known }.shuffled().take(count / 4 + 2)
-                        .forEach { out.putIfAbsent(it.id, it) }
-                }
-            }
-            val extra = out.values.take(count)
+            val extra = runCatching { Recommender.similarTo(base, count) }.getOrDefault(emptyList())
             if (!smartShuffle || extra.isEmpty()) return@launch
             smartIds = smartIds + extra.map { it.id }
             // Se reparten al azar entre las que quedan por sonar
@@ -311,7 +306,7 @@ object Player {
     fun startRadio(seed: Song) {
         play(listOf(seed), source = "Radio de " + seed.title)
         scope.launch {
-            val more = YouTubeMusic.radio(seed.id).map { it.song }.filter { it.id != seed.id }
+            val more = Recommender.radioOf(seed)
             if (current?.id == seed.id) queue = queue + more
         }
     }
@@ -354,13 +349,16 @@ object Player {
     }
 
     private var listenedMs = 0L
+    /** Lo que dura la canción que se está contando. */
+    private var listenedOf = 0L
     private var listenedSong: Song? = null
 
     /** Guarda cuánto rato sonó la canción anterior (para "Tu resumen"). */
     private fun flushListened() {
         val s = listenedSong
-        if (s != null && listenedMs > 0) PlayLog.record(s, listenedMs)
+        if (s != null && listenedMs > 0) PlayLog.record(s, listenedMs, listenedOf)
         listenedMs = 0
+        listenedOf = 0
         listenedSong = current
     }
 
@@ -524,6 +522,12 @@ object Player {
         } finally { if (job.isCompleted) resolving.remove(video.id) }
     }
 
+    /** La voz de [song], para ajustar su letra; null si no se puede leer. */
+    suspend fun voiceOf(song: Song): Array<FloatArray>? = SongSound.voice(song.id) { runCatching { audioFile(song) }.getOrNull() }
+
+    /** Los archivos de audio de [song] y de su videoclip, bajándolos si hace falta. */
+    suspend fun audioOf(song: Song, video: VideoStreams.Video): Pair<File, File>? = clipFile(video)?.let { audioFile(song) to it }
+
     // ------------------------------------------------------------------ Fundido entre canciones
 
     private var fading: MediaPlayer? = null
@@ -586,7 +590,7 @@ object Player {
 
     private fun prefetch() {
         queue.getOrNull(index + 1)?.let { s -> scope.launch { runCatching { Loudness.fetch(s.id) }; runCatching { audioFile(s) } } }
-        if (videoShown) queue.getOrNull(index + 1)?.let { s -> scope.launch { VideoStreams.find(s.id).await()?.takeIf { it.ownAudio }?.let { clipFile(it) } } }
+        if (videoShown) queue.getOrNull(index + 1)?.let { s -> scope.launch { VideoStreams.find(s.id).await()?.takeIf { it.ownAudio }?.let { clipFile(it); AudioSync.offsetsFor(s, it) } } }
     }
 
     /** Al acabar la cola, sigue con canciones parecidas (como en el móvil). */
@@ -598,7 +602,8 @@ object Player {
             return
         }
         scope.launch {
-            val more = YouTubeMusic.radio(seed.id).map { it.song }.filter { s -> queue.none { it.id == s.id } }
+            val more = Recommender.next(queue, index)
+            if (current?.id != seed.id) return@launch // mientras tanto has puesto otra cosa
             if (more.isNotEmpty()) {
                 queue = queue + more
                 index++

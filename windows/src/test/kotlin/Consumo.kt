@@ -49,7 +49,7 @@ fun main() {
                 }
                 if (System.getenv("CRECE") != null) {
                     // ¿Crece al usarla? Ir y venir por las pantallas
-                    repeat(24) { n ->
+                    repeat(System.getenv("VUELTAS")?.toInt() ?: 24) { n ->
                         listOf(Screen.Liked, Screen.Search, Screen.Settings, Screen.Home).forEach { Nav.go(it); delay(250) }
                         Nav.nowPlaying = true; delay(500); Nav.nowPlaying = false; delay(400)
                         if (n % 6 == 5) println("  tras ${n + 1} vueltas: " + kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { memory() } + " MB CPU")

@@ -127,11 +127,14 @@ fun HomeScreen() {
         else -> "Buenas noches"
     }
     val again by produceState<List<Song>>(emptyList()) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.agomm.music.PlayLog.entries(System.currentTimeMillis() - 60L * 24 * 3600_000)
-                .groupBy { it.song.id }.entries.sortedByDescending { it.value.size }.take(12).map { it.value.first().song }
-        }
+        // Lo que más pones, sin que salgan todas del mismo artista
+        value = with(com.agomm.music.Taste) { com.agomm.music.Recommender.taste().onRepeat().spread(2).take(12) }
     }
+    // Si llega una lista nueva delante («Para esta tarde»), que se vea y no quede escondida a la izquierda
+    val madeForYouState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val firstTitle = com.agomm.music.Recommender.all.firstOrNull()?.title
+    var shownTitle by remember { mutableStateOf(firstTitle) }
+    LaunchedEffect(firstTitle) { if (shownTitle != firstTitle) { shownTitle = firstTitle; madeForYouState.scrollToItem(0) } }
     ScrollColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
         item {
             // La cabecera toma el color de la portada de lo que suena (como en Spotify)
@@ -145,11 +148,11 @@ fun HomeScreen() {
             }
         }
         val recs = com.agomm.music.Recommender
-        val madeForYou = recs.mixes + listOfNotNull(recs.discovery)
+        val madeForYou = recs.all
         if (madeForYou.isNotEmpty()) {
             item { Shelf("Hecho para ti") }
             item {
-                ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
+                ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), state = madeForYouState) {
                     items(madeForYou, key = { "c" + it.key }) { c ->
                         Card(c.title, c.subtitle, { MixCover(c, Modifier.fillMaxSize()) }, onOpen = { Nav.go(Screen.CuratedView(c.key)) }) {
                             Player.play(c.songs, source = c.title)
@@ -161,11 +164,11 @@ fun HomeScreen() {
             item { Shelf("Hecho para ti") }
             item { Text("Preparando tus mixes…", color = TextSub, modifier = Modifier.padding(horizontal = 24.dp)) }
         }
-        recs.because?.let { (seed, similar) ->
+        recs.because.forEach { (seed, similar) ->
             item { Shelf("Porque escuchaste «" + seed.title + "»") }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
-                    items(similar, key = { "b" + it.id }) { s ->
+                    items(similar, key = { "b" + seed.id + it.id }) { s ->
                         Card(s.title, s.artist, { Thumb(s.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) }) {
                             Player.play(similar, similar.indexOf(s), source = "Porque escuchaste " + seed.title)
                         }

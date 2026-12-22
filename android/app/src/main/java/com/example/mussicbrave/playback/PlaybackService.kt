@@ -188,7 +188,7 @@ class PlaybackService : MediaLibraryService() {
             val cached = withContext(Dispatchers.IO) { com.example.mussicbrave.recommend.TasteEngine.loadCached(this@PlaybackService) }
             val now = System.currentTimeMillis()
             val today = ((now + java.util.TimeZone.getDefault().getOffset(now)) / (24 * 60 * 60 * 1000L)).toInt()
-            if (cached == null || cached.dayKey != today) {
+            if (cached == null || cached.dayKey != today || cached.nowMix == null) {
                 runCatching { com.example.mussicbrave.recommend.TasteEngine.compute(this@PlaybackService, db, cached) }
                 PlaybackEvents.notifyCarLibraryChanged()
             }
@@ -199,7 +199,7 @@ class PlaybackService : MediaLibraryService() {
                 val session = mediaSession ?: return@collectLatest
                 autoLibrary.invalidateRecs()
                 listOf(
-                    AutoLibrary.FOR_YOU, AutoLibrary.FOR_YOU_SONGS, AutoLibrary.DISCOVER, AutoLibrary.RADAR,
+                    AutoLibrary.FOR_YOU, AutoLibrary.NOW, AutoLibrary.FOR_YOU_SONGS, AutoLibrary.DISCOVER, AutoLibrary.RADAR,
                     AutoLibrary.ON_REPEAT, AutoLibrary.REWIND, AutoLibrary.ARTISTS,
                     AutoLibrary.RECENT, AutoLibrary.LIKED, AutoLibrary.PLAYLISTS, AutoLibrary.DOWNLOADS
                 ).forEach { id ->
@@ -501,6 +501,13 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** Las posiciones de la cola en el orden del aleatorio. */
+    private fun shuffleTurns(player: Player): IntArray {
+        val timeline = player.currentTimeline
+        return generateSequence(timeline.getFirstWindowIndex(true)) { timeline.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, true) }
+            .takeWhile { it != C.INDEX_UNSET }.toList().toIntArray()
+    }
+
     /** Cambia de dónde sale el audio de una canción de la cola; si es la que suena, sigue en el mismo segundo. */
     private fun useAudio(player: ExoPlayer, index: Int, clip: String?, clipMs: Long) {
         val item = player.getMediaItemAt(index)
@@ -510,9 +517,7 @@ class PlaybackService : MediaLibraryService() {
         val length = if (clip != null) clipMs else (VideoFinder.known(item.mediaId)?.songSeconds ?: 0) * 1000L
         val position = player.currentPosition.let { if (length > 0) it.coerceAtMost((length - 10_000).coerceAtLeast(0)) else it }
         // Media3 quita la canción y la mete de nuevo, con otro turno en el aleatorio: se le deja el suyo
-        val timeline = player.currentTimeline
-        val order = generateSequence(timeline.getFirstWindowIndex(true)) { timeline.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, true) }
-            .takeWhile { it != C.INDEX_UNSET }.toList().toIntArray()
+        val order = shuffleTurns(player)
         swapping = current
         try {
             player.replaceMediaItem(index, item.withClip(clip))
@@ -633,6 +638,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             prefetchAround()
             updateLikeButton() // refresca también el botón de aleatorio
+            maybeAutoplay() // la que suena puede haber pasado a ser la última
         }
 
         /** Obtiene por adelantado el audio de las 2 siguientes y de la anterior para que cambiar sea casi instantáneo. */
@@ -695,23 +701,34 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        /** Si detrás de la que suena ya no hay nada; con aleatorio cuenta su turno, no su sitio en la lista. */
+        private fun isLastTurn(): Boolean {
+            val timeline = player.currentTimeline
+            val index = player.currentMediaItemIndex
+            return index in 0 until timeline.windowCount &&
+                timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled) == C.INDEX_UNSET
+        }
+
         /** Al llegar a la última canción de la cola añadimos canciones parecidas, como el autoplay de Spotify. */
         private fun maybeAutoplay() {
             val current = player.currentMediaItem ?: return
-            if (!autoplayEnabled || player.currentMediaItemIndex != player.mediaItemCount - 1) return
+            if (!autoplayEnabled || !isLastTurn()) return
             val seedId = current.mediaId
             val seed = current.toSong()
             scope.launch {
-                val known = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+                val queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
+                val known = queue.map { it.id }.toSet()
                 // Autoplay inteligente (YouTube Music + tus gustos); si falla, la radio clásica de YouTube
                 val smart = runCatching {
-                    com.example.mussicbrave.recommend.TasteEngine.autoplay(this@PlaybackService, db, seed, known)
+                    com.example.mussicbrave.recommend.TasteEngine.autoplay(this@PlaybackService, db, seed, queue)
                 }.getOrDefault(emptyList())
                 val more = smart.ifEmpty { YouTubeRepository.radio(seedId).filter { it.id !in known }.take(20) }
-                if (more.isNotEmpty() && player.currentMediaItem?.mediaId == seedId &&
-                    player.currentMediaItemIndex == player.mediaItemCount - 1
-                ) {
+                if (more.isNotEmpty() && player.currentMediaItem?.mediaId == seedId && isLastTurn()) {
+                    // Media3 les daría turnos al azar, casi todos ya pasados: van detrás de las que había
+                    val turns = shuffleTurns(player)
                     player.addMediaItems(more.map { it.toMediaItem() })
+                    val order = turns + IntArray(more.size) { turns.size + it }
+                    if (order.size == player.mediaItemCount) player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
                 }
             }
         }

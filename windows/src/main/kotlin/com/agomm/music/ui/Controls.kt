@@ -233,13 +233,10 @@ fun WaveSeekBar(
     val currentPreview by androidx.compose.runtime.rememberUpdatedState(onPreview)
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
 
-    // El avance normal es de menos de un píxel cada vez: solo se anima al saltar a otro punto
-    val before = remember { floatArrayOf(fraction) }
-    val jumped = kotlin.math.abs(fraction - before[0]) > 0.01f
-    androidx.compose.runtime.SideEffect { before[0] = fraction }
-    val smooth by animateFloatAsState(fraction.coerceIn(0f, 1f), if (dragging || !jumped) androidx.compose.animation.core.snap() else tween(300))
-    val f = if (dragging) dragFraction else smooth
-    val clock = rememberTicker((playing && !dragging) || loading)
+    // Todo lo que se mueve va con un reloj de 24 pasos por segundo: igual de suave a la vista y casi sin gastar
+    val ticker = rememberTicker(playing || loading, 24)
+    val song = remember { com.agomm.music.SongClock() }
+    val place by androidx.compose.runtime.rememberUpdatedState(fraction)
     val amplitude by animateDpAsState(if (playing && !dragging) 2.5.dp else 0.dp, spring(dampingRatio = 0.6f, stiffness = 120f))
     val thumb by animateDpAsState(if (dragging) 8.dp else if (hovered) 6.dp else if (playing) 4.dp else 0.dp, spring(dampingRatio = 0.45f, stiffness = 500f))
     val bubble by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f))
@@ -259,9 +256,10 @@ fun WaveSeekBar(
                 )
             }
     ) {
-        val ms = clock.value
-        val phase = (ms % 1_300) / 1_300f * 2f * Math.PI.toFloat()
-        val shimmer = -0.3f + (ms % 1_200) / 1_200f * 1.6f
+        val ms = ticker.value
+        val phase = ms % 1_300 / 1_300f * 2f * Math.PI.toFloat()
+        val shimmer = -0.3f + 1.6f * (ms % 1_200 / 1_200f)
+        val f = (if (dragging) dragFraction else if (playing && !loading && durationMs > 0) (song.now() * 1000 / durationMs).toFloat() else place).coerceIn(0f, 1f)
         val cy = size.height / 2f
         val stroke = 4.dp.toPx()
         val x = size.width * f

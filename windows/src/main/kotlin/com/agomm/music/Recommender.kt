@@ -8,11 +8,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
-import java.time.temporal.IsoFields
-import kotlin.random.Random
 
 /** Lista calculada para ti (mix, descubrimiento…). */
 data class Curated(
@@ -26,21 +28,29 @@ data class Curated(
 )
 
 /**
- * Recomendaciones en el PC, con lo que hay en tu biblioteca (me gusta, playlists y lo escuchado
- * aquí y en el móvil) y YouTube Music (radios y "también te puede gustar"):
- *  - Tus mixes: uno por cada artista que más escuchas, con sus canciones y otras parecidas.
+ * Recomendaciones en el PC: [Taste] decide con lo que escuchas (aquí y en el móvil) y YouTube Music
+ * pone las parecidas (radios y "también te puede gustar"):
+ *  - Para esta mañana / tarde / noche: lo que sueles poner a esa hora y otras del estilo.
+ *  - Tus mixes: artistas que oyes juntos, con tus canciones y otras parecidas; cambian cada día.
  *  - Descubrimiento semanal: canciones nuevas para ti; cambia cada lunes.
+ *  - En repetición y Cápsula del tiempo: lo que más pones y lo que ponías mucho.
  *  - Porque escuchaste…: parecidas a lo último que sonó.
  *  - Artistas que te pueden gustar.
  */
 object Recommender {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    var moment by mutableStateOf<Curated?>(null)
+        private set
     var mixes by mutableStateOf<List<Curated>>(emptyList())
         private set
     var discovery by mutableStateOf<Curated?>(null)
         private set
-    var because by mutableStateOf<Pair<Song, List<Song>>?>(null)
+    var onRepeat by mutableStateOf<Curated?>(null)
+        private set
+    var forgotten by mutableStateOf<Curated?>(null)
+        private set
+    var because by mutableStateOf<List<Pair<Song, List<Song>>>>(emptyList())
         private set
     var artists by mutableStateOf<List<RelatedArtist>>(emptyList())
         private set
@@ -51,17 +61,20 @@ object Recommender {
         private set
     private var releasesFor = ""
 
+    /** Todo lo de "Hecho para ti", en orden. */
+    val all: List<Curated> get() = listOfNotNull(moment) + mixes + listOfNotNull(discovery, onRepeat, forgotten)
+
     /** Sencillos y discos recientes de los artistas que sigues (los más nuevos primero). */
     private suspend fun refreshReleases() {
         val followed = Followed.artists.take(10)
         val key = followed.joinToString { it.channelId }
         if (key == releasesFor || followed.isEmpty()) return
         releasesFor = key
-        val all = kotlinx.coroutines.coroutineScope {
+        val all = coroutineScope {
             followed.map { a -> async { YouTubeMusic.artistReleases(a.channelId)?.let { r -> (r.singles + r.albums).map { it to a.name } }.orEmpty() } }.awaitAll()
         }.flatten()
         // Los más nuevos primero, alternando artistas (que no salgan todos del mismo seguidos)
-        val recent = all.filter { (it.first.year ?: 0) >= java.time.LocalDate.now().year - 1 }.distinctBy { it.first.browseId }
+        val recent = all.filter { (it.first.year ?: 0) >= LocalDate.now().year - 1 }.distinctBy { it.first.browseId }
         val byArtist = recent.groupBy { it.second }.mapValues { e -> e.value.sortedByDescending { it.first.year ?: 0 }.toMutableList() }
         val mixed = ArrayList<Pair<Release, String>>()
         while (byArtist.values.any { it.isNotEmpty() } && mixed.size < 16) {
@@ -70,14 +83,63 @@ object Recommender {
         newReleases = mixed.take(16)
     }
 
-    private var lastSignature = ""
     private val colors = listOf(0xFFE8115BL, 0xFF1E3264L, 0xFF148A08L, 0xFFBA5D07L, 0xFF7358FFL, 0xFF477D95L)
 
-    fun get(key: String): Curated? = (mixes + listOfNotNull(discovery)).firstOrNull { it.key == key }
+    fun get(key: String): Curated? = all.firstOrNull { it.key == key }
 
-    /** Recalcula al arrancar, cuando cambia mucho la biblioteca y cada pocas horas. */
+    // ------------------------------------------------------------------ Tus gustos
+
+    private val shown by lazy { ShownMemory(java.io.File(AppDirs.data, "shown.tsv")) }
+    @Volatile private var taste: Taste? = null
+    private var tasteFor = ""
+
+    /** Tus gustos ahora mismo. Se guardan un par de minutos: leer un año de escuchas tiene su coste. */
+    suspend fun taste(fresh: Boolean = false): Taste {
+        val liked = LibraryStore.liked.toList(); val listed = LibraryStore.playlists.flatMap { it.songs }; val history = LibraryStore.history.toList()
+        val key = "${PlayLog.version}/${liked.size}/${listed.size}/${history.firstOrNull()?.id}"
+        taste?.let { if (!fresh && key == tasteFor && System.currentTimeMillis() - it.now < 120_000) return it }
+        return withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val log = PlayLog.entries(now - 365 * Taste.DAY)
+            val listens = log.map { Listen(it.song, it.at, it.listenedMs, it.durationMs) } + PlayLog.skips(now - 365 * Taste.DAY).map { Listen(it.song, it.at, it.listenedMs, it.durationMs, skipped = true) }
+            // Lo del historial de antes de que se apuntaran las escuchas también dice algo
+            val ids = log.mapTo(HashSet()) { it.song.id }
+            val old = history.drop(1).filter { it.id !in ids }.mapIndexed { i, s -> Listen(s, now - 20 * Taste.DAY - i * 300_000L, 120_000) }
+            Taste(listens + old, liked, listed, shown = shown.counts(), now = now)
+        }.also { taste = it; tasteFor = key }
+    }
+
+    private suspend fun radios(seeds: List<Song>): List<Pair<Song, List<MusicTrack>>> = coroutineScope {
+        seeds.distinctBy { it.id }.map { s -> async(Dispatchers.IO) { s to runCatching { YouTubeMusic.radio(s.id) }.getOrDefault(emptyList()) } }.awaitAll()
+    }.filter { it.second.isNotEmpty() }
+
+    /** Lo que sigue al acabarse la cola: parecidas a lo último que ha sonado, a tu gusto. */
+    suspend fun next(queue: List<Song>, index: Int): List<Song> {
+        val seeds = queue.take(index + 1).takeLast(3).reversed()
+        val radios = radios(seeds)
+        if (radios.isEmpty()) return emptyList()
+        return taste().next(radios, queue)
+    }
+
+    /** Radio de [seed]: sus parecidas, sin lo que sueles saltar ni dos seguidas del mismo artista. */
+    suspend fun radioOf(seed: Song): List<Song> {
+        val t = taste(); val key = Taste.trackKey(seed)
+        return with(Taste) { YouTubeMusic.radio(seed.id).map { it.song }.filter { t.allowed(it) && trackKey(it) != key && it.id != seed.id }.distinctBy { trackKey(it) }.spread(5).apart() }
+    }
+
+    /** Canciones nuevas que pegan con una lista (aleatorio inteligente). */
+    suspend fun similarTo(list: List<Song>, count: Int): List<Song> {
+        val radios = radios(list.distinctBy { Taste.artistKey(it.artist) }.shuffled().take(6))
+        val have = list.flatMapTo(HashSet()) { listOf(Taste.trackKey(it), it.id) }
+        return with(Taste) { taste().rank(radios, new = false, random = kotlin.random.Random).filter { trackKey(it) !in have && it.id !in have }.spread(2).take(count) }
+    }
+
+    // ------------------------------------------------------------------ Cuándo se recalcula
+
+    /** Al arrancar, cuando cambia la biblioteca, al cambiar de parte del día y cada pocas horas. */
     fun start() {
         scope.launch {
+            withContext(Dispatchers.IO) { runCatching { load() } }
             while (true) {
                 runCatching { refreshReleases() }
                 refreshIfNeeded()
@@ -86,107 +148,82 @@ object Recommender {
         }
     }
 
+    private var lastSignature = ""
     private var lastRun = 0L
+    private var lastFull = ""
+    private var day = 0L       // día de los mixes
+    private var week = 0L      // semana (lunes) del descubrimiento
+    private var momentKey = "" // día y parte del día
 
     private suspend fun refreshIfNeeded() {
-        val sig = LibraryStore.liked.size.toString() + "/" + LibraryStore.playlists.sumOf { it.songs.size } + "/" +
-            LibraryStore.history.take(3).joinToString { it.id }
-        // Cada pocas horas y, sobre todo, al cambiar de día: los mixes son los de ese día
-        val stale = System.currentTimeMillis() - lastRun > 6 * 60 * 60_000L ||
-            (lastRun > 0 && LocalDate.now() != java.time.Instant.ofEpochMilli(lastRun).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
-        // Lo de "Porque escuchaste" sigue a la última canción; lo demás solo si cambió bastante
-        if (sig != lastSignature || stale) {
-            val firstTime = lastSignature.isEmpty() || stale || LibraryStore.liked.size.toString() != lastSignature.substringBefore('/')
-            lastSignature = sig
-            lastRun = System.currentTimeMillis()
-            refresh(full = firstTime || mixes.isEmpty())
-        }
+        val history = LibraryStore.history
+        val sig = "${LibraryStore.liked.size}/${LibraryStore.playlists.sumOf { it.songs.size }}/" + history.take(3).joinToString { it.id }
+        val now = System.currentTimeMillis()
+        val full = "${LibraryStore.liked.size / 5}/${LibraryStore.playlists.size}/${LocalDate.now()}/${Moment.at(Taste.hourOf(now))}"
+        if (sig == lastSignature && full == lastFull && now - lastRun < 3 * 60 * 60_000L) return
+        val all = full != lastFull || now - lastRun >= 3 * 60 * 60_000L || mixes.isEmpty()
+        lastSignature = sig; lastFull = full; lastRun = now
+        refresh(all)
     }
 
     private suspend fun refresh(full: Boolean) {
-        val liked = LibraryStore.liked
-        val history = LibraryStore.history
-        val inPlaylists = LibraryStore.playlists.flatMap { it.songs }
-        val known = (liked + history + inPlaylists).map { it.id }.toHashSet()
-        if (known.isEmpty()) return
         loading = true
         try {
-            // "Porque escuchaste…"
-            history.firstOrNull()?.let { seed ->
-                if (because?.first?.id != seed.id) {
-                    val similar = YouTubeMusic.radio(seed.id).map { it.song }.filter { it.id != seed.id }.take(20)
-                    if (similar.isNotEmpty()) because = seed to similar
-                }
+            val t = taste(fresh = true)
+            if (t.isEmpty) return
+            // Porque escuchaste…: lo último, y lo último de otro artista
+            val last = LibraryStore.history.toList().distinctBy { Taste.artistKey(it.artist) }.take(2)
+            if (last.map { it.id } != because.map { it.first.id }) {
+                because = radios(last).map { (s, r) -> s to t.because(s, r) }.filter { it.second.size >= 5 }
             }
+            onRepeat = t.onRepeat().takeIf { it.size >= 5 }?.let { Curated("on-repeat", "En repetición", "Las canciones que más has escuchado este mes.", it, "En repetición", 0xFF0D73ECL, it.first().thumbnailUrl) }
+            forgotten = t.forgotten().takeIf { it.size >= 5 }?.let { Curated("rewind", "Cápsula del tiempo", "Canciones que escuchabas mucho y hace tiempo que no suenan.", it, "Cápsula", 0xFF8C1932L, it.first().thumbnailUrl) }
             if (!full) return
 
-            // Peso de cada artista: me gusta ×3, escuchado ×2, en playlists ×1
-            val weight = HashMap<String, Double>()
-            val byArtist = HashMap<String, MutableList<Song>>()
-            fun count(list: List<Song>, w: Double) = list.forEach { s ->
-                val a = primaryArtist(s.artist).trim()
-                if (a.isBlank() || a.equals("Desconocido", true)) return@forEach
-                val k = a.lowercase()
-                weight[k] = (weight[k] ?: 0.0) + w
-                byArtist.getOrPut(k) { mutableListOf() }.add(s)
-            }
-            count(liked, 3.0)
-            count(history, 2.0)
-            count(inPlaylists, 1.0)
-            // Tus mixes: cambian cada día (como los Daily Mix). Los 3 artistas que más escuchas siempre
-            // tienen el suyo y los otros 2 se turnan; cada día parten de otra de tus canciones (otra radio)
-            // y lo que salió ayer queda para el final.
-            val day = LocalDate.now().toEpochDay()
-            val dayRnd = Random(day * 7919 + 17)
-            val yesterday = MixMemory.yesterday(day)
-            val ranked = weight.entries.sortedByDescending { it.value }.map { it.key }
-            val top = ranked.take(3) + ranked.drop(3).take(10).shuffled(dayRnd).take(2)
-            val picks = top.associateWith { k ->
-                val own = byArtist[k].orEmpty().distinctBy { it.id }
-                own to own.take(8).random(dayRnd)
-            }
-            val newMixes = kotlinx.coroutines.coroutineScope {
-                top.mapIndexed { i, k ->
-                    async {
-                        val (own, seed) = picks.getValue(k)
-                        val mixRnd = Random(day * 31 + k.hashCode())
-                        val radio = YouTubeMusic.radio(seed.id).map { it.song }.filter { it.id !in known }.distinctBy { it.id }
-                        fun List<Song>.freshFirst() = shuffled(mixRnd).sortedBy { it.id in yesterday }
-                        val songs = interleave(own.freshFirst().take(12), radio.freshFirst().take(28))
-                            .distinctBy { it.id }
-                        if (songs.size < 8) return@async null
-                        val name = primaryArtist(seed.artist)
-                        val others = songs.map { primaryArtist(it.artist) }.distinct().filter { !it.equals(name, true) }.take(3)
-                        Curated(
-                            key = "mix-$k", title = "Mix de $name",
-                            subtitle = (listOf(name) + others).joinToString(", ") + " y más",
-                            songs = songs, label = "Mix ${i + 1}", color = colors[i % colors.size], cover = seed.thumbnailUrl
-                        )
-                    }
-                }.awaitAll().filterNotNull()
-            }
-            if (newMixes.isNotEmpty()) {
-                mixes = newMixes
-                MixMemory.save(day, newMixes.flatMap { m -> m.songs.map { it.id } })
+            val now = System.currentTimeMillis()
+            val today = LocalDate.now().toEpochDay(); val hour = Taste.hourOf(now); val weekend = Taste.weekendAt(now); val part = Moment.at(hour)
+            val seeds = t.seeds(8, today)
+
+            // Lo de ahora, según la hora
+            "$today/$part".takeIf { it != momentKey || moment == null }?.let { key ->
+                val mix = withContext(Dispatchers.Default) { t.forNow(radios(t.seeds(5, today, hour, weekend)), hour, weekend, today) }
+                if (mix != null) {
+                    moment = Curated("now", part.title, text(mix.artists, part.text), mix.songs, part.title.substringAfter("Para ").replaceFirstChar { it.uppercase() }, 0xFF1DB954L, mix.cover.thumbnailUrl)
+                    momentKey = key
+                    remember(t, mix.songs, today)
+                }
             }
 
-            // Descubrimiento semanal: "también te puede gustar" de varias canciones tuyas, sin repetir lo que ya conoces
-            val week = LocalDate.now().get(IsoFields.WEEK_OF_WEEK_BASED_YEAR) + LocalDate.now().year * 100
-            val rnd = Random(week)
-            val seeds = (liked.take(30) + history.take(20)).distinctBy { it.id }.shuffled(rnd).take(6)
-            val related = kotlinx.coroutines.coroutineScope {
-                seeds.map { s -> async { YouTubeMusic.related(s.id) } }.awaitAll()
+            // Tus mixes: los de cada día
+            if (day != today || mixes.isEmpty()) {
+                val before = if (day == today) emptySet() else mixes.flatMapTo(HashSet()) { m -> m.songs.map { it.id } }
+                val radios = radios(seeds)
+                val new = withContext(Dispatchers.Default) { t.mixes(radios, today, before) }
+                if (new.isNotEmpty()) {
+                    mixes = new.mapIndexed { i, m -> Curated("mix-${i + 1}", "Mix de ${m.artists.firstOrNull() ?: "hoy"}", text(m.artists, ""), m.songs, "Mix ${i + 1}", colors[i % colors.size], m.cover.thumbnailUrl) }
+                    day = today
+                    remember(t, new.flatMap { it.songs }, today)
+                }
             }
-            val fresh = related.flatMap { it.first.map { t -> t.song } }.filter { it.id !in known }.distinctBy { it.id }.shuffled(rnd).take(30)
-            if (fresh.size >= 8) {
-                discovery = Curated(
-                    "discovery", "Descubrimiento semanal", "Canciones nuevas para ti. Cambia cada lunes.",
-                    fresh, "Descubrimiento", 0xFF5038A0L, fresh.first().thumbnailUrl
-                )
+
+            // Descubrimiento semanal, y los artistas que proponen los tuyos
+            val monday = LocalDate.now().let { it.minusDays((it.dayOfWeek.value - 1).toLong()) }.toEpochDay()
+            if (week != monday || discovery == null || artists.isEmpty()) {
+                val from = t.seeds(10, monday)
+                val related = coroutineScope { from.map { s -> async(Dispatchers.IO) { s to runCatching { YouTubeMusic.related(s.id) }.getOrDefault(emptyList<MusicTrack>() to emptyList()) } }.awaitAll() }
+                if (week != monday || discovery == null) {
+                    val fresh = withContext(Dispatchers.Default) { t.discover(radios(from) + related.map { it.first to it.second.first }.filter { it.second.isNotEmpty() }, monday) }
+                    if (fresh.size >= 8) {
+                        discovery = Curated("discovery", "Descubrimiento semanal", "Canciones nuevas para ti. Cambia cada lunes.", fresh, "Descubrimiento", 0xFF5038A0L, fresh.first().thumbnailUrl)
+                        week = monday
+                        remember(t, fresh, today)
+                    }
+                }
+                artists = t.newArtists(related.map { it.second.second }) { it.name }.filter { a -> !Followed.isFollowing(a.channelId) }.take(12)
             }
-            val knownArtists = weight.keys
-            artists = related.flatMap { it.second }.distinctBy { it.channelId }
-                .filter { it.name.lowercase() !in knownArtists }.take(12)
+            withContext(Dispatchers.IO) { runCatching { save() } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
@@ -194,35 +231,35 @@ object Recommender {
         }
     }
 
-    private fun interleave(a: List<Song>, b: List<Song>): List<Song> {
-        val out = ArrayList<Song>()
-        var i = 0
-        var j = 0
-        while (i < a.size || j < b.size) {
-            if (i < a.size) out += a[i++]
-            repeat(2) { if (j < b.size) out += b[j++] }
-        }
-        return out
-    }
-}
+    private fun text(artists: List<String>, other: String) = if (artists.isEmpty()) other else artists.take(3).joinToString(", ") + " y más"
 
-/** Recuerda qué salió en los mixes de ayer para que hoy no sean los mismos (sobrevive a cerrar la app). */
-private object MixMemory {
-    private val file = java.io.File(AppDirs.data, "mixes_day.json")
-    private fun read() = runCatching { org.json.JSONObject(file.readText()) }.getOrNull()
-    private fun ids(o: org.json.JSONObject?, k: String) =
-        o?.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
+    private suspend fun remember(t: Taste, songs: List<Song>, today: Long) = withContext(Dispatchers.IO) { shown.add(songs.filter { !t.known(it) }, today) }
 
-    fun yesterday(day: Long): Set<String> {
-        val o = read() ?: return emptySet()
-        return if (o.optLong("day") < day) ids(o, "ids") else ids(o, "prev")
+    // ------------------------------------------------------------------ Guardado: Inicio sale al instante al abrir
+
+    private val file = java.io.File(AppDirs.data, "recs.json")
+
+    private fun json(c: Curated) = JSONObject().put("k", c.key).put("t", c.title).put("s", c.subtitle).put("l", c.label).put("c", c.color).put("i", c.cover ?: "").put("songs", c.songs.toJsonArray())
+    private fun curated(o: JSONObject) = Curated(o.getString("k"), o.getString("t"), o.getString("s"), songs(o.getJSONArray("songs")), o.getString("l"), o.getLong("c"), o.getString("i").ifBlank { null })
+    private fun songs(a: JSONArray) = (0 until a.length()).map { Song.fromJson(a.getJSONObject(it)) }
+
+    private fun save() {
+        file.writeText(JSONObject().put("v", 1).put("day", day).put("week", week).put("moment", momentKey)
+            .put("mixes", JSONArray().apply { mixes.forEach { put(json(it)) } })
+            .apply { moment?.let { put("now", json(it)) }; discovery?.let { put("discovery", json(it)) } }
+            .put("artists", JSONArray().apply { artists.forEach { put(JSONObject().put("id", it.channelId).put("n", it.name).put("i", it.thumbnailUrl ?: "").put("s", it.subtitle)) } })
+            .toString())
     }
 
-    fun save(day: Long, today: List<String>) {
-        val prev = yesterday(day)
-        runCatching {
-            file.writeText(org.json.JSONObject().put("day", day).put("ids", org.json.JSONArray(today.distinct()))
-                .put("prev", org.json.JSONArray(prev.toList())).toString())
-        }
+    private fun load() {
+        val o = JSONObject(file.takeIf { it.exists() }?.readText() ?: return)
+        if (o.optInt("v") != 1) return
+        day = o.getLong("day"); week = o.getLong("week"); momentKey = o.getString("moment")
+        mixes = o.getJSONArray("mixes").let { a -> (0 until a.length()).map { curated(a.getJSONObject(it)) } }
+        // Lo de la mañana no se enseña por la noche
+        val now = System.currentTimeMillis()
+        moment = o.optJSONObject("now")?.takeIf { momentKey == "${LocalDate.now().toEpochDay()}/${Moment.at(Taste.hourOf(now))}" }?.let(::curated)
+        discovery = o.optJSONObject("discovery")?.let(::curated)
+        artists = o.getJSONArray("artists").let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { RelatedArtist(it.getString("id"), it.getString("n"), it.getString("i").ifBlank { null }, it.getString("s")) } } }
     }
 }

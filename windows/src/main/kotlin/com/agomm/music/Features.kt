@@ -327,7 +327,7 @@ object Downloads {
 
 /** Registro de lo que escuchas en el PC: qué, cuándo y cuánto rato. */
 object PlayLog {
-    data class Entry(val song: Song, val at: Long, val listenedMs: Long)
+    data class Entry(val song: Song, val at: Long, val listenedMs: Long, val durationMs: Long = 0)
 
     private val file = File(AppDirs.data, "plays.jsonl")
     /** Escuchas hechas en el móvil (llegan al sincronizar). */
@@ -339,10 +339,16 @@ object PlayLog {
     var version by androidx.compose.runtime.mutableStateOf(0)
         private set
 
-    fun record(song: Song, listenedMs: Long) {
-        if (listenedMs < 10_000 || Settings.privateSession) return
-        val line = song.toJson().put("at", System.currentTimeMillis()).put("ms", listenedMs).toString()
-        synchronized(lock) { runCatching { file.appendText(line + "\n") } }
+    /** Las que pasas a los pocos segundos: no son escuchas (no salen en el resumen), pero dicen lo que no te apetece. */
+    private val skipFile = File(AppDirs.data, "skips.jsonl")
+    fun skips(sinceMs: Long): List<Entry> = read(skipFile).filter { it.at >= sinceMs }
+
+    fun record(song: Song, listenedMs: Long, durationMs: Long = 0) {
+        if (listenedMs < 3_000 || Settings.privateSession) return
+        val line = song.toJson().put("at", System.currentTimeMillis()).put("ms", listenedMs).put("dur", durationMs).toString()
+        val skipped = listenedMs < 10_000
+        synchronized(lock) { runCatching { (if (skipped) skipFile else file).appendText(line + "\n") } }
+        if (skipped) return
         version++
         Relay.nudge(soon = false)
     }
@@ -352,7 +358,7 @@ object PlayLog {
             f.readLines().mapNotNull { l ->
                 runCatching {
                     val o = JSONObject(l)
-                    Entry(Song.fromJson(o), o.optLong("at"), o.optLong("ms"))
+                    Entry(Song.fromJson(o), o.optLong("at"), o.optLong("ms"), o.optLong("dur"))
                 }.getOrNull()
             }
         }.getOrDefault(emptyList())

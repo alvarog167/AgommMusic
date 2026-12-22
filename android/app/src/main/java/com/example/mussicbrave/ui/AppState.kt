@@ -213,7 +213,7 @@ class RecommendationState(private val context: android.content.Context, private 
         if (isLoading) return
         val now = System.currentTimeMillis()
         val today = ((now + java.util.TimeZone.getDefault().getOffset(now)) / (24 * 60 * 60 * 1000L)).toInt()
-        val due = force || home.isEmpty || home.dayKey != today || now - lastRun > 10 * 60 * 1000L
+        val due = force || home.isEmpty || home.dayKey != today || home.nowMix == null && now - lastRun > 60_000L || now - lastRun > 10 * 60 * 1000L
         if (!due) return
         isLoading = true
         lastRun = now

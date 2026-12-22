@@ -1,6 +1,5 @@
 package com.example.mussicbrave.ui.player
 
-import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,7 +49,7 @@ import kotlin.math.abs
  * y solo si se separa más de 1,5 s salta al punto correcto.
  */
 @Composable
-fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = Modifier) {
+fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = Modifier, onRatio: (Float) -> Unit = {}) {
     val context = LocalContext.current
     val video = remember {
         ExoPlayer.Builder(context)
@@ -62,6 +63,8 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
             .build()
             .apply { volume = 0f; repeatMode = Player.REPEAT_MODE_OFF }
     }
+    // Ancho entre alto de la imagen: hay videoclips cuadrados y verticales
+    var ratio by remember { mutableFloatStateOf(16f / 9f) }
     // Al cerrar, la siguiente vuelve a su propio audio (la que suena no se corta)
     DisposableEffect(Unit) { onDispose { controller.useSongs(current = false); video.release() } }
 
@@ -72,6 +75,7 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
     DisposableEffect(song.id) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() { state = 1 }
+            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0 && v.height > 0) { ratio = v.width * v.pixelWidthHeightRatio / v.height; onRatio(ratio) } }
         }
         video.addListener(listener)
         onDispose { video.removeListener(listener) }
@@ -147,10 +151,12 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
         }
     }
 
-    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+        // Lo que no llena la imagen (o mientras carga), con los colores de la portada
+        com.example.mussicbrave.ui.components.SoftBackground(song.thumbnailUrl, Modifier.fillMaxSize())
         AndroidView(
-            factory = { ctx -> SurfaceView(ctx).also { video.setVideoSurfaceView(it) } },
-            modifier = Modifier.fillMaxSize()
+            factory = { ctx -> android.view.TextureView(ctx).also { video.setVideoTextureView(it) } },
+            modifier = if (kotlin.math.abs(maxWidth / maxHeight - ratio) < 0.05f) Modifier.fillMaxSize() else Modifier.aspectRatio(ratio, maxWidth / maxHeight > ratio)
         )
         when (state) {
             0 -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))

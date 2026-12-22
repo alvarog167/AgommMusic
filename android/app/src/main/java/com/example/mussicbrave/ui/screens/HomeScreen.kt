@@ -105,6 +105,15 @@ private fun mixCollection(mix: DailyMix) = MusicCollection.Curated(
     style = CoverStyle(mix.title, "", mix.coverUrl, MixColors[(mix.number - 1) % MixColors.size])
 )
 
+/** «Para esta tarde», «Para esta noche»…: lo que sueles poner a esta hora. */
+private fun nowCollection(mix: com.example.mussicbrave.recommend.NowMix) = MusicCollection.Curated(
+    key = "now",
+    title = mix.title,
+    subtitle = mix.subtitle,
+    songs = mix.songs,
+    style = CoverStyle("Para", mix.title.substringAfter("Para "), mix.coverUrl, SpotifyGreen)
+)
+
 private fun discoverCollection(songs: List<Song>) = MusicCollection.Curated(
     key = "discover-weekly",
     title = "Descubrimiento semanal",
@@ -178,6 +187,7 @@ fun HomeScreen(
     // Listas "Hecho para ti" en el orden de Spotify
     val madeForYou = remember(home) {
         buildList {
+            home.nowMix?.let { add(nowCollection(it)) }
             home.dailyMixes.forEach { add(mixCollection(it)) }
             if (home.discoverWeekly.isNotEmpty()) add(discoverCollection(home.discoverWeekly))
             if (home.releaseRadar.isNotEmpty()) add(radarCollection(home.releaseRadar))
@@ -185,6 +195,11 @@ fun HomeScreen(
             if (home.repeatRewind.isNotEmpty()) add(rewindCollection(home.repeatRewind))
         }
     }
+    // Si llega una lista nueva delante («Para esta tarde»), que se vea y no quede escondida a la izquierda
+    val madeForYouState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val firstTitle = madeForYou.firstOrNull()?.title
+    var shownTitle by rememberSaveable { androidx.compose.runtime.mutableStateOf(firstTitle) }
+    androidx.compose.runtime.LaunchedEffect(firstTitle) { if (shownTitle != firstTitle) { shownTitle = firstTitle; madeForYouState.scrollToItem(0) } }
     val quickItems = remember(library.version, madeForYou) {
         buildList {
             add(QuickItem.Liked)
@@ -349,6 +364,7 @@ fun HomeScreen(
                 item(key = "mfy-title") { SectionTitle("Hecho para ti") }
                 item(key = "mfy") {
                     LazyRow(
+                        state = madeForYouState,
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {

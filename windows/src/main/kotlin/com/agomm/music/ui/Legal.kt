@@ -76,7 +76,7 @@ fun LicensesDialog() {
                     Text(license, color = TextSub, fontSize = 13.sp)
                 }
                 Text(
-                    "Letras: LRCLIB. La música y las letras pertenecen a sus autores. AgommMusic no está afiliada a YouTube, Google ni Spotify.",
+                    "Letras: LyricsPlus y LRCLIB. La música y las letras pertenecen a sus autores. AgommMusic no está afiliada a YouTube, Google ni Spotify.",
                     color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp)
                 )
                 LegalLink("Aviso legal") { Legal.open(Legal.NOTICE) }

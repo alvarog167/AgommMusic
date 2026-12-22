@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
-import java.util.Random
+import kotlin.random.Random
 import kotlin.math.pow
 
 /** Un "Daily Mix": tus canciones de un grupo de artistas parecidos + recomendaciones de ese estilo. */
@@ -26,6 +26,9 @@ data class DailyMix(val number: Int, val artists: List<String>, val coverUrl: St
         else -> artists.take(3).joinToString(", ") + " y más"
     }
 }
+
+/** Lo que apetece a esta hora («Para esta tarde»…). Solo vale para el día y la parte del día de [key]. */
+data class NowMix(val key: String, val title: String, val subtitle: String, val coverUrl: String, val songs: List<Song>)
 
 data class TopArtist(val name: String, val channelId: String?, val song: Song, val score: Double)
 
@@ -47,151 +50,61 @@ data class HomeRecs(
     val becauseYouListened: List<SeededSongs> = emptyList(),
     val forYou: List<Song> = emptyList(),
     val topArtists: List<TopArtist> = emptyList(),
-    val similarArtists: List<SimilarArtists> = emptyList()
+    val similarArtists: List<SimilarArtists> = emptyList(),
+    val now: NowMix? = null
 ) {
+    /** La lista de esta hora, si es de ahora (lo de la mañana no se enseña por la noche). */
+    val nowMix get() = now?.takeIf { it.key == TasteEngine.nowKey() }
     val isEmpty get() = forYou.isEmpty() && dailyMixes.isEmpty() && discoverWeekly.isEmpty()
 }
 
 /**
- * Motor de recomendaciones al estilo Spotify.
- *
- * 1. Perfil de gustos: cada escucha suma (más si la oyes entera) o resta (si la saltas pronto),
- *    pesando más lo reciente. Los me gusta y las canciones de tus playlists también suman.
- * 2. Candidatas: radios de YouTube Music de tus canciones más representativas. Una canción que
- *    aparece en varias radios a la vez encaja mejor contigo.
- * 3. Cada sección filtra y ordena esas candidatas con su propio criterio (novedad, artista, etc.),
- *    evitando lo que marcaste como "No me interesa" y lo que sueles saltar.
+ * Las recomendaciones del móvil: [Taste] decide con lo que escuchas, tus me gusta y tus playlists, y
+ * YouTube Music pone las parecidas (radios y "también te puede gustar"). De ahí sale cada sección,
+ * siempre sin lo que marcaste como "No me interesa" ni lo que sueles saltar.
  */
 object TasteEngine {
 
     private const val DAY = 24 * 60 * 60 * 1000L
-    private const val HALF_LIFE_DAYS = 21.0
-    private const val FORMAT_VERSION = 3
+    private const val FORMAT_VERSION = 4
 
-    data class Profile(
-        val songs: Map<String, Song>,
-        val songScore: Map<String, Double>,
-        val artistScore: Map<String, Double>,
-        val artistDisplay: Map<String, String>,
-        val playCounts30: Map<String, Int>,
-        val totalPlays: Map<String, Int>,
-        val lastPlayed: Map<String, Long>,
-        val skipCount: Map<String, Int>,
-        val known: Set<String>,
-        val liked: Set<String>,
-        val hiddenSongs: Set<String>,
-        val hiddenArtists: Set<String>,
-        val recentPlays: List<Song>
-    ) {
-        val isEmpty get() = songScore.isEmpty()
+    /** Clave para identificar a un artista: "Bad Bunny ft. X", "BAD BUNNY" y "BadBunnyVEVO" son el mismo. */
+    fun artistKey(artist: String): String = Taste.artistKey(artist)
 
-        fun allowed(song: Song): Boolean =
-            song.id !in hiddenSongs && artistKey(song.artist) !in hiddenArtists && (skipCount[song.id] ?: 0) < 2
+    // ------------------------------------------------------------------ Tus gustos
 
-        fun playedWithin(id: String, ms: Long) = (lastPlayed[id] ?: 0L) > System.currentTimeMillis() - ms
-    }
+    @Volatile private var cached: Taste? = null
+    @Volatile private var shownMemory: ShownMemory? = null
 
-    /** Clave para identificar a un artista: "Bad Bunny ft. X", "BAD BUNNY" y "Bad Bunny, Y" → "badbunny". */
-    fun artistKey(artist: String): String {
-        val key = primaryArtist(artist).split(" y ", " & ").first().lowercase().filter { it.isLetterOrDigit() }
-        // Canales de YouTube: "NickyJamTV", "ShakiraVEVO", "Extremoduro Oficial" → el artista
-        val suffix = channelSuffixes.firstOrNull { key.endsWith(it) && key.length - it.length >= 3 } ?: return key
-        return key.removeSuffix(suffix)
-    }
+    private fun shown(context: Context) = shownMemory ?: ShownMemory(File(context.filesDir, "shown.tsv")).also { shownMemory = it }
 
-    private val channelSuffixes = listOf("vevo", "oficial", "official", "tv", "music", "musica")
-
-    // ------------------------------------------------------------------ Perfil
-
-    @Volatile private var cachedProfile: Pair<Long, Profile>? = null
-
-    /** El perfil se cachea 2 minutos: el autoplay lo pide a menudo y leer la base de datos tiene su coste. */
-    fun profile(db: PlaylistDatabaseHelper, force: Boolean = false): Profile {
+    /** Se guardan 2 minutos: el autoplay los pide a menudo y leer un año de escuchas tiene su coste. */
+    fun taste(context: Context, db: PlaylistDatabaseHelper, force: Boolean = false): Taste {
         val now = System.currentTimeMillis()
-        cachedProfile?.let { (time, p) -> if (!force && now - time < 2 * 60 * 1000L) return p }
-        return buildProfile(db).also { cachedProfile = now to it }
+        cached?.let { if (!force && now - it.now < 2 * 60 * 1000L) return it }
+        val hidden = db.getHidden()
+        return Taste(
+            listens = db.getPlayEvents(now - 365 * DAY, limit = 20_000).map { Listen(it.song, it.timestamp, it.listenedMs, it.durationMs, it.skipped) },
+            liked = db.getLikedSongs(),
+            playlists = db.getAllPlaylistSongs(),
+            hiddenSongs = hidden.filter { it.type == PlaylistDatabaseHelper.HIDDEN_SONG }.map { it.key }.toSet(),
+            hiddenArtists = hidden.filter { it.type == PlaylistDatabaseHelper.HIDDEN_ARTIST }.map { it.key }.toSet(),
+            shown = shown(context).counts(),
+            now = now
+        ).also { cached = it }
     }
 
     fun invalidateProfile() {
-        cachedProfile = null
+        cached = null
     }
 
-    private fun buildProfile(db: PlaylistDatabaseHelper): Profile {
-        val now = System.currentTimeMillis()
-        val events = db.getPlayEvents(now - 365 * DAY)
-        val liked = db.getLikedSongs()
-        val playlistSongs = db.getAllPlaylistSongs()
-        val hidden = db.getHidden()
+    private suspend fun radios(seeds: List<Song>): List<Pair<Song, List<MusicTrack>>> = coroutineScope {
+        seeds.distinctBy { it.id }.map { s -> async { s to runCatching { YouTubeMusic.radio(s.id) }.getOrDefault(emptyList()) } }.awaitAll()
+    }.filter { it.second.isNotEmpty() }
 
-        val songs = HashMap<String, Song>()
-        val score = HashMap<String, Double>()
-        val counts30 = HashMap<String, Int>()
-        val totals = HashMap<String, Int>()
-        val last = HashMap<String, Long>()
-        val skips = HashMap<String, Int>()
-
-        events.forEach { e ->
-            val id = e.song.id
-            songs.putIfAbsent(id, e.song)
-            val ageDays = (now - e.timestamp) / DAY.toDouble()
-            val decay = 0.5.pow(ageDays / HALF_LIFE_DAYS)
-            val ratio = if (e.durationMs > 0) (e.listenedMs.toDouble() / e.durationMs).coerceIn(0.0, 1.0) else 1.0
-            val delta = if (e.skipped) {
-                skips[id] = (skips[id] ?: 0) + 1
-                -0.7 * decay
-            } else {
-                totals[id] = (totals[id] ?: 0) + 1
-                if (now - e.timestamp < 30 * DAY) counts30[id] = (counts30[id] ?: 0) + 1
-                (0.4 + 0.6 * ratio) * decay
-            }
-            score[id] = (score[id] ?: 0.0) + delta
-            last[id] = maxOf(last[id] ?: 0L, e.timestamp)
-        }
-        // Si la acabaste escuchando muchas veces, una vez que la saltaras no la condena
-        skips.keys.toList().forEach { id -> if ((totals[id] ?: 0) >= 3 * (skips[id] ?: 0)) skips.remove(id) }
-
-        liked.forEach { s ->
-            songs.putIfAbsent(s.id, s)
-            score[s.id] = (score[s.id] ?: 0.0) + 3.0
-        }
-        playlistSongs.distinctBy { it.id }.forEach { s ->
-            songs.putIfAbsent(s.id, s)
-            score[s.id] = (score[s.id] ?: 0.0) + 1.0
-        }
-
-        val artistScore = HashMap<String, Double>()
-        val artistDisplay = HashMap<String, String>()
-        score.forEach { (id, value) ->
-            val song = songs[id] ?: return@forEach
-            if (song.artist.isBlank() || song.artist == "Desconocido") return@forEach
-            val key = artistKey(song.artist)
-            if (key.isBlank()) return@forEach
-            artistScore[key] = (artistScore[key] ?: 0.0) + value
-            val name = primaryArtist(song.artist).split(" y ", " & ").first().trim()
-            // Preferimos "Bad Bunny" a "BAD BUNNY"
-            val current = artistDisplay[key]
-            if (current == null || (current == current.uppercase() && name != name.uppercase())) artistDisplay[key] = name
-        }
-
-        val hiddenSongs = hidden.filter { it.type == PlaylistDatabaseHelper.HIDDEN_SONG }.map { it.key }.toSet()
-        val hiddenArtists = hidden.filter { it.type == PlaylistDatabaseHelper.HIDDEN_ARTIST }.map { it.key }.toSet()
-
-        return Profile(
-            songs = songs,
-            songScore = score,
-            artistScore = artistScore,
-            artistDisplay = artistDisplay,
-            playCounts30 = counts30,
-            totalPlays = totals,
-            lastPlayed = last,
-            skipCount = skips,
-            known = songs.keys,
-            liked = liked.map { it.id }.toSet(),
-            hiddenSongs = hiddenSongs,
-            hiddenArtists = hiddenArtists,
-            recentPlays = events.filter { !it.skipped }.map { it.song }
-        )
-    }
+    /** Día y parte del día de ahora: al cambiar, toca otra lista de "Para esta tarde/noche…". */
+    fun nowKey(now: Long = System.currentTimeMillis()): String = "${epochDay(now)}/${Moment.at(Taste.hourOf(now))}"
+    private fun epochDay(now: Long) = (now + java.util.TimeZone.getDefault().getOffset(now)) / DAY
 
     // ------------------------------------------------------------------ "Tu resumen" (estilo Wrapped)
 
@@ -303,42 +216,45 @@ object TasteEngine {
         onProgress: suspend (HomeRecs) -> Unit = {}
     ): HomeRecs = withContext(Dispatchers.IO) {
         YouTubeMusic.init(context)
-        val profile = profile(db, force = true)
+        val taste = taste(context, db, force = true)
         val now = System.currentTimeMillis()
-        val epochDay = (now + java.util.TimeZone.getDefault().getOffset(now)) / DAY
+        val epochDay = epochDay(now)
         val dayKey = epochDay.toInt()
         val weekKey = Math.floorDiv(epochDay - 4, 7L).toInt()   // semanas que empiezan en lunes
         val radarKey = Math.floorDiv(epochDay - 1, 7L).toInt()  // semanas que empiezan en viernes
+        val hour = Taste.hourOf(now); val weekend = Taste.weekendAt(now); val nowKey = nowKey(now)
 
-        val topSeeds = topSeeds(profile, 8, dayKey)
-        val recentSeeds = profile.recentPlays.distinctBy { artistKey(it.artist) }.take(2)
+        val topSeeds = taste.seeds(8, epochDay)
+        val recentSeeds = db.getRecentHistory(30).filter { taste.allowed(it) }.distinctBy { artistKey(it.artist) }.take(2)
+        val hourSeeds = if (previous?.now?.key == nowKey) emptyList() else taste.seeds(5, epochDay, hour, weekend)
         // Primero las radios de lo que escuchas ahora: son las que piden las primeras secciones
-        val seeds = (recentSeeds + topSeeds).distinctBy { it.id }
-            .ifEmpty { fallbackSeeds() }
+        val radios = radios((recentSeeds + topSeeds + hourSeeds).ifEmpty { fallbackSeeds() })
+        val byId = radios.associate { it.first.id to it }
+        fun of(seeds: List<Song>) = seeds.mapNotNull { byId[it.id] }
+        val general = of(recentSeeds + topSeeds).distinctBy { it.first.id }.ifEmpty { radios }
 
-        val radios: Map<String, List<MusicTrack>> = coroutineScope {
-            seeds.map { s -> async { s.id to YouTubeMusic.radio(s.id) } }.awaitAll()
-        }.filter { it.second.isNotEmpty() }.toMap()
-
-        val artistIds = HashMap<String, String>()
-        radios.values.flatten().forEach { t -> registerArtistIds(t, artistIds) }
+        // Los canales y los nombres como los escribe YouTube Music ("Nicky Jam", no "NickyJamTV")
+        // Hay artistas distintos con el mismo nombre: vale el que más sale en tus radios
+        val votes = HashMap<String, HashMap<String, Int>>()
         val ytmNames = HashMap<String, String>()
-        radios.values.flatten().forEach { t ->
+        radios.forEach { (_, l) -> l.forEach { t ->
+            t.song.artist.split(", ").zip(t.artistIds).forEach { (n, id) -> votes.getOrPut(artistKey(n)) { HashMap() }.merge(id, 1, Int::plus) }
             if (t.artistIds.isNotEmpty()) t.song.artist.split(", ").forEach { n -> ytmNames.putIfAbsent(artistKey(n), n.trim()) }
-        }
+        } }
+        val artistIds = votes.mapValues { (_, v) -> v.maxBy { it.value }.key }
+        fun name(n: String) = ytmNames[artistKey(n)] ?: n
 
-        val pool = buildPool(radios, seeds, profile)
-        val forYou = rankForYou(pool, profile)
-        val because = recentSeeds.mapNotNull { seed ->
-            val songs = radios[seed.id].orEmpty().drop(1).map { it.song }
-                .filter { profile.allowed(it) && !profile.playedWithin(it.id, 2 * DAY) }
-                .diversify(maxPerArtist = 2).take(15)
-            if (songs.size >= 5) SeededSongs(seed, songs) else null
+        val sameDay = previous != null && previous.dayKey == dayKey && previous.dailyMixes.isNotEmpty()
+        val dailyMixes = if (sameDay) previous!!.dailyMixes
+        else taste.mixes(of(topSeeds), epochDay, previous?.dailyMixes.orEmpty().flatMap { m -> m.songs.map { it.id } }.toSet())
+            .mapIndexed { i, m -> DailyMix(i + 1, m.artists.map(::name), hiResCover(m.cover.thumbnailUrl), m.songs) }
+        val nowMix = previous?.now?.takeIf { it.key == nowKey } ?: taste.forNow(of(hourSeeds), hour, weekend, epochDay)?.let { m ->
+            val part = Moment.at(hour)
+            NowMix(nowKey, part.title, if (m.artists.isEmpty()) part.text else m.artists.joinToString(", ", transform = ::name) + " y más", hiResCover(m.cover.thumbnailUrl), m.songs)
         }
-        val dailyMixes = if (previous != null && previous.dayKey == dayKey && previous.dailyMixes.isNotEmpty()) previous.dailyMixes
-        else buildDailyMixes(profile, topSeeds, radios, dayKey,
-            yesterday = previous?.dailyMixes.orEmpty().flatMap { m -> m.songs.map { it.id } }.toSet())
-        val topArtists = topArtists(profile, artistIds, ytmNames)
+        val topArtists = taste.ranked.take(12).mapNotNull { (key, name) ->
+            taste.best(key)?.let { TopArtist(ytmNames[key] ?: name, artistIds[key], it, taste.scoreOf(key)) }
+        }
 
         // Fase 1 (pocos segundos): ya se puede pintar casi todo; Descubrimiento y Radar siguen con lo anterior
         var result = HomeRecs(
@@ -349,18 +265,25 @@ object TasteEngine {
             dailyMixes = dailyMixes,
             discoverWeekly = previous?.discoverWeekly.orEmpty(),
             releaseRadar = previous?.releaseRadar.orEmpty(),
-            onRepeat = onRepeat(profile),
-            repeatRewind = repeatRewind(profile),
-            becauseYouListened = because,
-            forYou = forYou,
+            onRepeat = taste.onRepeat().takeIf { it.size >= 5 }.orEmpty(),
+            repeatRewind = taste.forgotten().takeIf { it.size >= 5 }.orEmpty(),
+            becauseYouListened = of(recentSeeds).map { (s, l) -> SeededSongs(s, taste.because(s, l, 15)) }.filter { it.songs.size >= 5 },
+            forYou = with(Taste) { taste.rank(general, random = Random(epochDay)).spread(2).take(30) },
             topArtists = topArtists,
-            similarArtists = previous?.similarArtists.orEmpty()
+            similarArtists = previous?.similarArtists.orEmpty(),
+            now = nowMix
         )
         onProgress(result)
 
         // Fase 2: Descubrimiento semanal (cambia los lunes)
         if (previous == null || previous.weekKey != weekKey || previous.discoverWeekly.isEmpty()) {
-            result = result.copy(weekKey = weekKey, discoverWeekly = buildDiscoverWeekly(profile, topSeeds, radios, pool, weekKey))
+            // Además de las radios, "También te puede interesar": más variedad
+            val related = coroutineScope {
+                topSeeds.take(5).map { s -> async { s to runCatching { YouTubeMusic.related(s.id).first }.getOrDefault(emptyList()) } }.awaitAll()
+            }.filter { it.second.isNotEmpty() }
+            val discover = taste.discover(general + related, weekKey.toLong())
+            result = result.copy(weekKey = weekKey, discoverWeekly = discover)
+            shown(context).add(discover, epochDay)
             onProgress(result)
         } else {
             result = result.copy(weekKey = weekKey)
@@ -370,35 +293,16 @@ object TasteEngine {
         if (previous == null || previous.radarKey != radarKey ||
             (previous.releaseRadar.isEmpty() && previous.similarArtists.isEmpty())
         ) {
-            val (radar, similar) = buildReleaseRadar(profile, topArtists)
+            val (radar, similar) = buildReleaseRadar(taste, topArtists)
             result = result.copy(radarKey = radarKey, releaseRadar = radar, similarArtists = similar)
         } else {
             result = result.copy(radarKey = radarKey)
         }
+        // Lo que se te enseña hoy y no pongas irá perdiendo sitio
+        val offered = (if (sameDay) emptyList() else dailyMixes.flatMap { it.songs }) + result.forYou.take(12) + (nowMix?.songs.orEmpty())
+        shown(context).add(offered.filter { !taste.known(it) }, epochDay)
         runCatching { file(context).writeText(encode(result).toString()) }
         result
-    }
-
-    /**
-     * Las canciones de las que salen las recomendaciones, una por artista. Para que no sea todo igual
-     * cada día: la mitad son siempre tus artistas más escuchados y el resto se van turnando entre los
-     * siguientes; y de cada artista se coge cada día otra de sus canciones favoritas (otra radio, otras
-     * recomendaciones). Con [day] fijo sale siempre lo mismo ese día.
-     */
-    private fun topSeeds(profile: Profile, count: Int, day: Int): List<Song> {
-        val byArtist = profile.songScore.entries.asSequence()
-            .filter { it.value > 0.3 }
-            .sortedByDescending { it.value }
-            .mapNotNull { e -> profile.songs[e.key]?.let { it to e.value } }
-            .filter { profile.allowed(it.first) }
-            .groupBy { artistKey(it.first.artist) }
-        val random = Random(day * 7919L + 17)
-        val artists = byArtist.keys.toList()
-        val fixed = artists.take(count / 2)
-        val rotating = artists.drop(fixed.size).take(count * 2).shuffled(random).take(count - fixed.size)
-        return (fixed + rotating).map { key ->
-            byArtist.getValue(key).take(5).maxBy { (_, v) -> v * (0.4 + random.nextDouble()) }.first
-        }
     }
 
     /** Para quien aún no ha escuchado nada: éxitos variados como punto de partida. */
@@ -406,146 +310,8 @@ object TasteEngine {
         c.coverVideoId?.let { Song(it, c.title, c.title, "https://i.ytimg.com/vi/$it/hqdefault.jpg") }
     }.take(5)
 
-    private class Candidate(val track: MusicTrack) {
-        var score = 0.0
-        var hits = 0
-    }
-
-    /** Une las radios: cuanto más arriba y en más radios aparece una canción, más puntos. */
-    private fun buildPool(radios: Map<String, List<MusicTrack>>, seeds: List<Song>, profile: Profile): Map<String, Candidate> {
-        val maxSeed = seeds.maxOfOrNull { profile.songScore[it.id] ?: 0.0 }?.takeIf { it > 0 } ?: 1.0
-        val pool = HashMap<String, Candidate>()
-        seeds.forEach { seed ->
-            val weight = 0.5 + 0.5 * ((profile.songScore[seed.id] ?: 0.0) / maxSeed).coerceIn(0.0, 1.0)
-            radios[seed.id].orEmpty().drop(1).forEachIndexed { rank, track ->
-                if (!profile.allowed(track.song) || !reasonableLength(track)) return@forEachIndexed
-                val c = pool.getOrPut(track.song.id) { Candidate(track) }
-                c.score += weight * (1.0 - rank / 60.0).coerceAtLeast(0.1)
-                c.hits++
-            }
-        }
-        return pool
-    }
-
-    private fun reasonableLength(t: MusicTrack) = t.durationSec == 0 || t.durationSec in 60..900
-
-    private fun affinity(profile: Profile, song: Song): Double {
-        val max = profile.artistScore.values.maxOrNull()?.takeIf { it > 0 } ?: return 0.0
-        return ((profile.artistScore[artistKey(song.artist)] ?: 0.0) / max).coerceIn(-1.0, 1.0)
-    }
-
-    private fun rankForYou(pool: Map<String, Candidate>, profile: Profile): List<Song> =
-        pool.values
-            .filter { it.track.song.id !in profile.liked && !profile.playedWithin(it.track.song.id, 7 * DAY) }
-            .sortedByDescending { it.score * (1 + 0.25 * (it.hits - 1)) + 0.4 * affinity(profile, it.track.song) }
-            .map { it.track.song }
-            .diversify(maxPerArtist = 2)
-            .take(30)
-
-    private fun buildDailyMixes(
-        profile: Profile,
-        topSeeds: List<Song>,
-        radios: Map<String, List<MusicTrack>>,
-        dayKey: Int,
-        yesterday: Set<String> = emptySet()
-    ): List<DailyMix> {
-        if (topSeeds.isEmpty()) return emptyList()
-        val random = Random(dayKey.toLong())
-        // Artistas que salen en la radio de cada uno de tus artistas favoritos
-        val radioArtists = topSeeds.associate { seed ->
-            artistKey(seed.artist) to radios[seed.id].orEmpty().map { artistKey(it.song.artist) }.toSet()
-        }
-        val ranked = profile.artistScore.entries.filter { it.value > 0.5 }.sortedByDescending { it.value }.map { it.key }.take(16)
-        val assigned = HashSet<String>()
-        val mixes = mutableListOf<DailyMix>()
-        val ytmNames = HashMap<String, String>()
-        radios.values.flatten().forEach { t ->
-            if (t.artistIds.isNotEmpty()) t.song.artist.split(", ").forEach { n -> ytmNames.putIfAbsent(artistKey(n), n.trim()) }
-        }
-
-        for (seed in topSeeds) {
-            if (mixes.size >= 6) break
-            val anchor = artistKey(seed.artist)
-            if (anchor in assigned || radios[seed.id].isNullOrEmpty()) continue
-            val members = listOf(anchor) + ranked.filter { other ->
-                other != anchor && other !in assigned &&
-                    (other in radioArtists[anchor].orEmpty() || anchor in radioArtists[other].orEmpty())
-            }.take(3)
-            assigned += members
-
-            // Tus canciones de esos artistas: cada día otra selección entre las que te gustan, y lo que
-            // ya salió ayer tiene menos papeletas
-            val own = profile.songScore.entries
-                .filter { it.value > 0 }
-                .mapNotNull { e -> profile.songs[e.key]?.let { it to e.value } }
-                .filter { (s, _) -> artistKey(s.artist) in members && profile.allowed(s) }
-                .sortedByDescending { (_, v) -> v }
-                .take(60)
-                .sortedByDescending { (s, v) -> v.coerceAtMost(8.0) * (0.35 + random.nextDouble()) * (if (s.id in yesterday) 0.4 else 1.0) }
-                .map { it.first }
-                .take(22)
-            // Recomendaciones del mismo estilo
-            val memberSeeds = topSeeds.filter { artistKey(it.artist) in members }
-            val ownIds = own.map { it.id }.toSet()
-            val freshAll = memberSeeds.flatMap { radios[it.id].orEmpty().drop(1) }
-                .filter { reasonableLength(it) && profile.allowed(it.song) && it.song.id !in ownIds }
-                .map { it.song }
-                .distinctBy { it.id }
-                .shuffled(random)
-            // Recomendaciones que no salieran ayer primero
-            val fresh = (freshAll.filter { it.id !in yesterday } + freshAll.filter { it.id in yesterday }).take(28)
-            val songs = interleave(own, fresh).distinctBy { it.id }.diversify(maxPerArtist = 6, consecutive = true).take(50)
-            if (songs.size < 8) continue
-            // Nombres como los escribe YouTube Music ("Nicky Jam", no "NickyJamTV"); sin canales que no sean artistas
-            val names = members.mapNotNull { key -> ytmNames[key] ?: profile.artistDisplay[key]?.takeIf { ytmNames.isEmpty() } }
-                .ifEmpty { members.mapNotNull { profile.artistDisplay[it] } }
-            mixes += DailyMix(mixes.size + 1, names, hiResCover(seed.thumbnailUrl), songs)
-        }
-        return mixes
-    }
-
-    private suspend fun buildDiscoverWeekly(
-        profile: Profile,
-        topSeeds: List<Song>,
-        radios: Map<String, List<MusicTrack>>,
-        pool: Map<String, Candidate>,
-        weekKey: Int
-    ): List<Song> {
-        // Además de las radios, "También te puede interesar" de tus 3 canciones top: más variedad
-        val extra = coroutineScope {
-            topSeeds.take(3).map { s -> async { YouTubeMusic.related(s.id).first } }.awaitAll().flatten()
-        }
-        val random = Random(weekKey.toLong())
-        val scores = HashMap<String, Pair<Song, Double>>()
-        pool.values.forEach { c -> scores[c.track.song.id] = c.track.song to c.score * (1 + 0.3 * (c.hits - 1)) }
-        extra.forEachIndexed { i, t ->
-            val prev = scores[t.song.id]?.second ?: 0.0
-            scores[t.song.id] = t.song to prev + 0.6 * (1.0 - i / 40.0).coerceAtLeast(0.1)
-        }
-        val discover = scores.values
-            .filter { (s, _) -> s.id !in profile.known && profile.allowed(s) }
-            .map { (s, v) ->
-                // Descubrir = sobre todo artistas que aún no escuchas
-                val novelty = if ((profile.artistScore[artistKey(s.artist)] ?: 0.0) > 1.0) 0.45 else 1.0
-                s to v * novelty * (0.85 + random.nextDouble() * 0.3)
-            }
-            .sortedByDescending { it.second }
-            .map { it.first }
-            .diversify(maxPerArtist = 1)
-            .take(30)
-        return discover.ifEmpty { radios.values.flatten().map { it.song }.filter { it.id !in profile.known }.distinctBy { it.id }.take(30) }
-    }
-
-    private fun topArtists(profile: Profile, artistIds: Map<String, String>, ytmNames: Map<String, String>): List<TopArtist> =
-        profile.artistScore.entries.filter { it.value > 0.3 }.sortedByDescending { it.value }.take(12).mapNotNull { (key, value) ->
-            val song = profile.songScore.entries
-                .mapNotNull { e -> profile.songs[e.key]?.takeIf { artistKey(it.artist) == key }?.let { it to e.value } }
-                .maxByOrNull { it.second }?.first ?: return@mapNotNull null
-            TopArtist(ytmNames[key] ?: profile.artistDisplay[key] ?: primaryArtist(song.artist), artistIds[key], song, value)
-        }
-
     /** Novedades de tus artistas (de este año) y "Fans de… también escuchan". */
-    private suspend fun buildReleaseRadar(profile: Profile, top: List<TopArtist>): Pair<List<Song>, List<SimilarArtists>> {
+    private suspend fun buildReleaseRadar(taste: Taste, top: List<TopArtist>): Pair<List<Song>, List<SimilarArtists>> {
         val withIds = top.filter { it.channelId != null }.take(10)
         if (withIds.isEmpty()) return emptyList<Song>() to emptyList()
         val pages = coroutineScope {
@@ -565,33 +331,14 @@ object TasteEngine {
         val songs = coroutineScope {
             releases.map { (_, r) -> async { YouTubeMusic.albumTracks(r.browseId).let { if (r.isSingle) it.take(3) else it.take(2) } } }
                 .awaitAll()
-        }.flatten().map { it.song }.filter { profile.allowed(it) }.distinctBy { it.id }.take(30)
+        }.flatten().map { it.song }.filter { taste.allowed(it) }.distinctBy { it.id }.take(30)
 
         val topKeys = top.map { artistKey(it.name) }.toSet()
         val similar = pages.take(3).mapNotNull { (artist, page) ->
-            val list = page.similar.filter { artistKey(it.name) !in profile.hiddenArtists }
+            val list = page.similar.filter { !taste.isHidden(it.name) }
             if (list.size >= 3) SimilarArtists(artist.name, list.sortedBy { artistKey(it.name) in topKeys }.take(10)) else null
         }.take(2)
         return songs to similar
-    }
-
-    private fun onRepeat(profile: Profile): List<Song> =
-        profile.playCounts30.entries.filter { it.value >= 2 }
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { profile.songScore[it.key] ?: 0.0 })
-            .mapNotNull { profile.songs[it.key] }
-            .filter { profile.allowed(it) }
-            .take(30)
-            .takeIf { it.size >= 5 }.orEmpty()
-
-    private fun repeatRewind(profile: Profile): List<Song> {
-        val cutoff = System.currentTimeMillis() - 30 * DAY
-        return profile.totalPlays.entries
-            .filter { it.value >= 3 && (profile.lastPlayed[it.key] ?: 0L) < cutoff }
-            .sortedByDescending { it.value }
-            .mapNotNull { profile.songs[it.key] }
-            .filter { profile.allowed(it) }
-            .take(30)
-            .takeIf { it.size >= 5 }.orEmpty()
     }
 
     // ------------------------------------------------------------------ Playlists
@@ -609,92 +356,42 @@ object TasteEngine {
     ): List<Song> = withContext(Dispatchers.IO) {
         if (playlist.isEmpty()) return@withContext emptyList()
         YouTubeMusic.init(context)
-        val profile = profile(db)
-        val inPlaylist = playlist.map { it.id }.toSet()
+        val have = playlist.flatMapTo(HashSet()) { listOf(Taste.trackKey(it), it.id) }
         val seeds = playlist.distinctBy { artistKey(it.artist) }.shuffled(Random(page * 31L + playlist.size)).take(4)
-        val radios = coroutineScope { seeds.map { s -> async { YouTubeMusic.radio(s.id).drop(1) } }.awaitAll() }
-        val scores = HashMap<String, Pair<Song, Double>>()
-        radios.forEach { radio ->
-            radio.forEachIndexed { rank, t ->
-                if (!reasonableLength(t) || !profile.allowed(t.song) || t.song.id in inPlaylist || t.song.id in exclude) return@forEachIndexed
-                val prev = scores[t.song.id]?.second ?: 0.0
-                scores[t.song.id] = t.song to prev + (1.0 - rank / 50.0).coerceAtLeast(0.1)
-            }
+        with(Taste) {
+            taste(context, db).rank(radios(seeds), new = false).filter { trackKey(it) !in have && it.id !in have && it.id !in exclude }.spread(2).take(10)
         }
-        scores.values.sortedByDescending { it.second }.map { it.first }.diversify(maxPerArtist = 2).take(10)
     }
 
     // ------------------------------------------------------------------ Autoplay y radios
 
     /**
-     * Canciones para seguir sonando cuando se acaba la cola (como el autoplay de Spotify):
-     * la radio de la canción, sin lo que no te interesa, lo que sueles saltar ni lo que acaba de sonar,
-     * dando algo de prioridad a tus artistas.
+     * Canciones para seguir sonando cuando se acaba la [queue] (como el autoplay de Spotify): parecidas
+     * a lo último que ha sonado, a tu gusto y sin insistir con lo que acabas de saltar.
      */
-    suspend fun autoplay(context: Context, db: PlaylistDatabaseHelper, seed: Song, exclude: Set<String>): List<Song> =
+    suspend fun autoplay(context: Context, db: PlaylistDatabaseHelper, seed: Song, queue: List<Song>): List<Song> =
         withContext(Dispatchers.IO) {
             YouTubeMusic.init(context)
-            val profile = profile(db)
-            val radio = YouTubeMusic.radio(seed.id).drop(1)
-            // Mismo artista que la canción que sonaba: suben en la lista (la radio ya es del mismo estilo)
-            val seedArtists = seed.artist.split(", ", " & ", " feat. ", " ft. ", " x ").map { artistKey(it) }.filter { it.isNotBlank() }.toSet()
-            fun sameArtist(s: Song) = s.artist.split(", ", " & ", " feat. ", " ft. ", " x ").any { artistKey(it) in seedArtists }
-            radio.filter { reasonableLength(it) && it.song.id !in exclude && profile.allowed(it.song) && !profile.playedWithin(it.song.id, 3 * 60 * 60 * 1000L) }
-                .mapIndexed { i, t -> t.song to (1.0 - i / 60.0) + 0.25 * affinity(profile, t.song) + (if (sameArtist(t.song)) 0.35 else 0.0) }
-                .sortedByDescending { it.second }
-                .map { it.first }
-                .diversify(maxPerArtist = 5, consecutive = true)
-                .take(25)
+            val ids = queue.mapTo(HashSet()) { it.id }
+            val before = db.getRecentHistory(6).filter { it.id != seed.id && it.id in ids }.take(2)
+            val radios = radios(listOf(seed) + before)
+            if (radios.isEmpty()) emptyList() else taste(context, db).next(radios, queue + seed)
         }
 
     /** Radio de una canción ya filtrada con tus gustos (pantalla "Radio de…"). */
     suspend fun radioFor(context: Context, db: PlaylistDatabaseHelper, seed: Song): List<Song> = withContext(Dispatchers.IO) {
         YouTubeMusic.init(context)
-        val profile = profile(db)
+        val taste = taste(context, db)
         val tracks = YouTubeMusic.radio(seed.id)
         if (tracks.isEmpty()) return@withContext emptyList()
-        val rest = tracks.drop(1).filter { reasonableLength(it) && profile.allowed(it.song) }.map { it.song }
-        (listOf(tracks.first().song.copy(thumbnailUrl = seed.thumbnailUrl)) + rest).diversify(maxPerArtist = 4, consecutive = true)
+        val first = tracks.first().song.copy(thumbnailUrl = seed.thumbnailUrl)
+        with(Taste) {
+            val rest = tracks.drop(1).map { it.song }.filter { taste.allowed(it) && trackKey(it) != trackKey(first) && it.id != seed.id }
+            listOf(first) + rest.distinctBy { trackKey(it) }.spread(4).apart()
+        }
     }
 
     // ------------------------------------------------------------------ Utilidades
-
-    private fun registerArtistIds(track: MusicTrack, out: MutableMap<String, String>) {
-        val names = track.song.artist.split(", ")
-        names.zip(track.artistIds).forEach { (name, id) -> out.putIfAbsent(artistKey(name), id) }
-    }
-
-    private fun interleave(a: List<Song>, b: List<Song>): List<Song> {
-        val out = ArrayList<Song>(a.size + b.size)
-        val max = maxOf(a.size, b.size)
-        for (i in 0 until max) {
-            a.getOrNull(i)?.let(out::add)
-            b.getOrNull(i)?.let(out::add)
-        }
-        return out
-    }
-
-    /**
-     * Reparte los artistas: como mucho [maxPerArtist] canciones de cada uno y, si [consecutive],
-     * evita que suenen dos seguidas del mismo (lo pospone un poco en vez de quitarlo).
-     */
-    private fun List<Song>.diversify(maxPerArtist: Int, consecutive: Boolean = false): List<Song> {
-        val counts = HashMap<String, Int>()
-        val limited = filter { s ->
-            val key = artistKey(s.artist)
-            val n = counts[key] ?: 0
-            if (n >= maxPerArtist) false else { counts[key] = n + 1; true }
-        }
-        if (!consecutive) return limited
-        val pending = ArrayDeque(limited)
-        val out = ArrayList<Song>(limited.size)
-        while (pending.isNotEmpty()) {
-            val lastKey = out.lastOrNull()?.let { artistKey(it.artist) }
-            val index = pending.indexOfFirst { artistKey(it.artist) != lastKey }.takeIf { it >= 0 } ?: 0
-            out += pending.removeAt(index)
-        }
-        return out
-    }
 
     private fun hiResCover(url: String) = url.replace("hqdefault", "sddefault")
 
@@ -719,6 +416,7 @@ object TasteEngine {
         .put("rewind", songsJson(r.repeatRewind))
         .put("because", JSONArray().apply { r.becauseYouListened.forEach { put(JSONObject().put("seed", songJson(it.seed)).put("songs", songsJson(it.songs))) } })
         .put("forYou", songsJson(r.forYou))
+        .apply { r.now?.let { put("now", JSONObject().put("k", it.key).put("t", it.title).put("s", it.subtitle).put("cover", it.coverUrl).put("songs", songsJson(it.songs))) } }
         .put("topArtists", JSONArray().apply {
             r.topArtists.forEach { put(JSONObject().put("n", it.name).put("id", it.channelId ?: "").put("song", songJson(it.song)).put("s", it.score)) }
         })
@@ -746,6 +444,7 @@ object TasteEngine {
         repeatRewind = songsOf(o.optJSONArray("rewind")),
         becauseYouListened = o.optJSONArray("because").objs().map { SeededSongs(songOf(it.getJSONObject("seed")), songsOf(it.getJSONArray("songs"))) },
         forYou = songsOf(o.optJSONArray("forYou")),
+        now = o.optJSONObject("now")?.let { NowMix(it.getString("k"), it.getString("t"), it.getString("s"), it.getString("cover"), songsOf(it.getJSONArray("songs"))) },
         topArtists = o.optJSONArray("topArtists").objs().map {
             TopArtist(it.getString("n"), it.optString("id").ifBlank { null }, songOf(it.getJSONObject("song")), it.optDouble("s"))
         },

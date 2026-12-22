@@ -50,6 +50,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         parentId == FOR_YOU -> buildList {
             val home = homeRecs()
             // Agrupado en secciones con título, como la portada de Spotify en el coche
+            home.nowMix?.let { add(folder(NOW, it.title, it.coverUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = it.subtitle, group = "Tus mixes")) }
             home.dailyMixes.forEach { m ->
                 add(folder("$MIX_PREFIX${m.number}", m.title, m.coverUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = m.subtitle, group = "Tus mixes"))
             }
@@ -117,6 +118,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         parentId == RECENT -> db.getRecentHistory(50)
         parentId == LIKED -> db.getLikedSongs()
         parentId == DOWNLOADS -> OfflineDownloads.downloaded.value.values.toList().asReversed()
+        parentId == NOW -> homeRecs().now?.songs.orEmpty()
         parentId == FOR_YOU_SONGS -> homeRecs().forYou
         parentId == DISCOVER -> homeRecs().discoverWeekly
         parentId == RADAR -> homeRecs().releaseRadar
@@ -285,6 +287,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         const val ARTISTS = "artists"
         const val FOR_YOU = "foryou"
         const val FOR_YOU_SONGS = "foryou-songs"
+        const val NOW = "now-mix"
         const val DISCOVER = "discover"
         const val RADAR = "radar"
         const val ON_REPEAT = "onrepeat"

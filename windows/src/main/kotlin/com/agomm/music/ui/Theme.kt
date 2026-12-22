@@ -11,6 +11,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -43,6 +45,9 @@ fun AmbientBackground(content: @Composable () -> Unit) {
     val c = animatedCoverColor(Player.current?.thumbnailUrl, Green)
     Box(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(Bg, c, 0.46f), 0.32f to lerp(Bg, c, 0.12f), 0.7f to Bg, 1f to lerp(Bg, c, 0.18f))))
+        // Con la canción ampliada, toda la ventana (también la barra de arriba) es la portada
+        val open by androidx.compose.animation.core.animateFloatAsState(if (Nav.nowPlaying && Player.current != null) 1f else 0f, androidx.compose.animation.core.tween(420))
+        if (open > 0f) CoverBackdrop(Player.current?.thumbnailUrl, rememberTicker(Player.isPlaying, 30), Modifier.fillMaxSize().graphicsLayer { alpha = open })
         content()
     }
 }

@@ -113,8 +113,12 @@ private fun Modifier.titleControl(): Modifier {
 fun WindowTitleBar(focused: Boolean) {
     val bar = WinChrome.titleBar
     val fade by animateFloatAsState(if (focused) 1f else 0.6f)
+    // Con la canción ampliada no hay nada que distraiga
+    val open = Nav.nowPlaying && com.agomm.music.Player.current != null
+    val shown by animateFloatAsState(if (open) 0f else 1f, androidx.compose.animation.core.tween(300))
+    if (open && shown == 0f) { androidx.compose.foundation.layout.Spacer(Modifier.height(WinChrome.HEIGHT.dp)); return }
     Row(
-        Modifier.fillMaxWidth().height(WinChrome.HEIGHT.dp).padding(start = (bar?.leftInset ?: 0f).dp + 16.dp, end = (bar?.rightInset ?: 0f).dp + 8.dp),
+        Modifier.fillMaxWidth().alpha(shown).height(WinChrome.HEIGHT.dp).padding(start = (bar?.leftInset ?: 0f).dp + 16.dp, end = (bar?.rightInset ?: 0f).dp + 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(Modifier.weight(1f).alpha(fade), verticalAlignment = Alignment.CenterVertically) {

@@ -31,12 +31,17 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 28
+    const val VERSION = 29
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items = listOf(
+        "📝" to "Letra nueva: más grande, con cada palabra encendiéndose justo cuando se canta, también con el videoclip puesto",
+        "🎧" to "La canción ampliada estrena diseño: portada grande y la letra a un toque",
+        "🎯" to "Las sugerencias aciertan mucho más: tienen en cuenta a qué hora escuchas cada cosa, lo que repites, lo que saltas y lo que has dejado de poner",
+        "🌙" to "«Para esta tarde», «Para esta noche»…: una lista en Inicio con lo que sueles poner a esa hora y canciones nuevas del estilo",
+        "🔀" to "Arreglado: con el aleatorio puesto, la música se paraba al acabar la cola",
         "🎬" to "Los videoclips cargan casi al momento y aparecen en más canciones. Si el videoclip dura distinto que la canción, al pulsar «Vídeo» suena con su propio audio",
         "🔧" to "Menos canciones «no disponibles»: si YouTube corta el audio, la app lo intenta por otro camino",
         "🟢" to "Spotify en Ajustes: vincula tu cuenta, importa cuando quieras o desvincúlala",

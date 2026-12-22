@@ -11,11 +11,35 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
-data class LyricLine(val timeMs: Long, val text: String)
+/** Una palabra (o un trozo: «cu», «ri», «dad »), con el espacio de detrás si lo lleva. */
+data class LyricWord(val timeMs: Long, val endMs: Long, val text: String)
+
+/** [words]: el tiempo de cada palabra, si se sabe. [backing]: los coros, que se cantan a la vez. [duet]: la segunda voz. */
+data class LyricLine(
+    val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList(),
+    val backing: List<LyricWord> = emptyList(), val duet: Boolean = false
+) {
+    /** Cuándo se acaba de cantar. */
+    val endMs: Long get() = maxOf(words.lastOrNull()?.endMs ?: (timeMs + 300 + text.length * 70L), backing.lastOrNull()?.endMs ?: 0)
+
+    fun shift(ms: Long) = if (ms == 0L) this else copy(
+        timeMs = (timeMs + ms).coerceAtLeast(0),
+        words = words.map { LyricWord(it.timeMs + ms, it.endMs + ms, it.text) }, backing = backing.map { LyricWord(it.timeMs + ms, it.endMs + ms, it.text) }
+    )
+}
 
 /** Letra de una canción: sincronizada (con tiempos) o, si no hay, solo el texto. */
-data class Lyrics(val synced: List<LyricLine>, val plain: String) {
+data class Lyrics(
+    val synced: List<LyricLine>, val plain: String,
+    /** Los tiempos de otra letra independiente, para contrastar. */
+    val check: List<Long> = emptyList(),
+    /** Ya se ha ajustado oyendo la canción ([LyricsFit]). */
+    val fitted: Boolean = false,
+    /** Los tiempos de las palabras son de verdad, no repartidos a ojo. */
+    val byWord: Boolean = false
+) {
     val isSynced get() = synced.isNotEmpty()
+    fun shift(ms: Long) = if (ms == 0L) this else copy(synced = synced.map { it.shift(ms) })
 
     /** Índice de la línea que está sonando en [positionMs] (-1 si aún no ha empezado). */
     fun currentIndex(positionMs: Long): Int {
@@ -36,14 +60,15 @@ data class Lyrics(val synced: List<LyricLine>, val plain: String) {
 }
 
 /**
- * Letras desde LRCLIB (lrclib.net), una base de datos abierta y gratuita de letras sincronizadas.
+ * Letras de dos sitios a la vez: LyricsPlus, que trae el tiempo de cada palabra, y LRCLIB
+ * (lrclib.net), una base de datos abierta que trae el de cada línea, por si la primera no la tiene
+ * o no responde.
  *
- * Rápido como ytm-rs: las tres consultas van a la vez y con tiempo límite, lo encontrado se guarda
- * en disco (una canción ya escuchada sale al instante, también tras reiniciar) y la letra de la
- * siguiente canción se busca mientras suena la actual ([prefetch]).
+ * Rápido: las consultas van a la vez y con tiempo límite, lo encontrado se guarda en disco (una
+ * canción ya escuchada sale al instante, también tras reiniciar) y la letra de la siguiente canción
+ * se busca mientras suena la actual ([prefetch]).
  */
 object LyricsRepository {
-
     /** Carpeta de la app, puesta al arrancar ([init]). */
     @Volatile private var root: java.io.File? = null
 
@@ -54,65 +79,156 @@ object LyricsRepository {
     private val timeRegex = Regex("""\[(\d+):(\d+)(?:[.:](\d+))?]""")
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     /** Búsquedas en marcha: la de la pantalla y la anticipada comparten la misma. */
-    private val inFlight = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<Candidate>?>>()
+    private val inFlight = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Sources?>>()
     private val dir: java.io.File by lazy { java.io.File(root ?: java.io.File(System.getProperty("java.io.tmpdir")), "lyrics").apply { mkdirs() } }
     /** «Esta canción no tiene letra» se cree 3 días; luego se vuelve a mirar. */
     private const val MISS_TTL_MS = 3L * 24 * 3600 * 1000
+    /** Si solo se encontró por líneas, de vez en cuando se mira si ya está por palabras. */
+    private const val RETRY_MS = 14L * 24 * 3600 * 1000
 
     suspend fun lyricsFor(song: Song, durationSec: Float): Lyrics? = withContext(Dispatchers.IO) {
         cache[song.id]?.let { return@withContext it }
         if (song.id in missing) return@withContext null
-        readDisk(song.id)?.let { (found, lyrics) ->
-            if (found && lyrics != null) cache[song.id] = lyrics else missing += song.id
-            return@withContext lyrics
+        val saved = readDisk(song.id)
+        if (saved != null && !saved.old) {
+            if (saved.lyrics != null) cache[song.id] = saved.lyrics else missing += song.id
+            return@withContext saved.lyrics
         }
-        val candidates = candidates(song).await() ?: return@withContext null // sin conexión: se reintentará
+        val sources = sources(song).await() ?: return@withContext saved?.lyrics // sin conexión: se reintentará
         // Preferimos letra sincronizada y con la duración más parecida (los vídeos a veces llevan intro)
-        val best = candidates
+        val lines = sources.lines
             .filter { it.synced.isNotEmpty() || it.plain.isNotBlank() }
             .minByOrNull { c ->
                 val durationPenalty = if (durationSec > 0 && c.duration > 0) abs(c.duration - durationSec) else 30f
                 durationPenalty + (if (c.synced.isEmpty()) 1000f else 0f)
             }
-        val lyrics = best?.let { Lyrics(it.synced, it.plain) }
+        // La de palabras, si es de esta versión de la canción (si no, se pide otra vez con la duración)
+        val words = sources.words?.takeIf { it.fits(durationSec, lines) }
+            ?: (if (sources.words != null && durationSec > 0) words(song, durationSec) else null)?.takeIf { it.fits(durationSec, lines) }
+        val lyrics = when {
+            words != null && (words.synced.any { it.words.isNotEmpty() } || lines == null || lines.synced.isEmpty()) ->
+                Lyrics(complete(words.synced), words.plain, lines?.synced.orEmpty().filter { it.text.isNotBlank() }.map { it.timeMs }, byWord = words.synced.any { it.words.isNotEmpty() })
+            lines != null -> Lyrics(complete(lines.synced), lines.plain)
+            else -> null
+        } ?: saved?.lyrics
         if (lyrics != null) cache[song.id] = lyrics else missing += song.id
         // Al disco solo si se eligió sabiendo la duración (o no había dónde elegir)
-        if (durationSec > 0 || candidates.size <= 1) writeDisk(song.id, lyrics)
+        if (durationSec > 0 || sources.lines.size <= 1) writeDisk(song.id, lyrics)
         lyrics
+    }
+
+    /** [lyrics] movida lo justo para que vaya con la voz de la canción, o la misma si no se puede oír. */
+    suspend fun fit(song: Song, lyrics: Lyrics, voice: suspend () -> Array<FloatArray>?): Lyrics = withContext(Dispatchers.Default) {
+        if (lyrics.fitted || !lyrics.isSynced) return@withContext lyrics
+        val heard = voice() ?: return@withContext lyrics
+        LyricsFit.fit(lyrics, heard).copy(fitted = true).also { cache[song.id] = it; withContext(Dispatchers.IO) { writeDisk(song.id, it) } }
     }
 
     /** Busca ya la letra de [song] (la siguiente de la cola) para que salga al instante. */
     fun prefetch(song: Song) {
         if (cache.containsKey(song.id) || song.id in missing) return
         scope.launch {
-            if (readDisk(song.id) == null) candidates(song).await()
+            if (readDisk(song.id)?.old != false) sources(song).await()
         }
     }
 
-    private fun candidates(song: Song): kotlinx.coroutines.Deferred<List<Candidate>?> =
+    private class Sources(val words: Candidate?, val lines: List<Candidate>)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun sources(song: Song): kotlinx.coroutines.Deferred<Sources?> =
         inFlight[song.id]?.takeIf { !it.isCompleted || it.getCompleted() != null } ?: scope.async {
             val title = cleanTitle(song.title)
             val artist = primaryArtist(song.artist)
+            val words = async { words(song, 0f) }
             // A la vez: por título y artista, y por texto libre (por si el título viene raro)
             val exact = async { search("track_name=${enc(title)}&artist_name=${enc(artist)}") }
             val loose = async { search("q=${enc("$artist $title")}") }
             // Y la letra de la propia YouTube Music, de reserva (sin sincronizar)
             val youtube = async { runCatching { com.example.mussicbrave.recommend.YouTubeMusic.lyrics(song.id) }.getOrNull() }
             val first = exact.await()
-            if (first != null && first.any { it.synced.isNotEmpty() }) { loose.cancel(); youtube.cancel(); first }
+            if (first != null && first.any { it.synced.isNotEmpty() }) { loose.cancel(); youtube.cancel(); Sources(words.await(), first) }
             else {
                 val second = loose.await()
                 val found = first.orEmpty() + second.orEmpty()
-                if (found.any { it.synced.isNotEmpty() || it.plain.isNotBlank() }) { youtube.cancel(); found }
+                val timed = words.await()
+                if (timed != null || found.any { it.synced.isNotEmpty() || it.plain.isNotBlank() }) { youtube.cancel(); Sources(timed, found) }
                 else {
                     val plain = youtube.await()
-                    if (plain != null) listOf(Candidate(0f, emptyList(), plain))
-                    else if (first == null && second == null) null else found
+                    if (plain != null) Sources(null, listOf(Candidate(0f, emptyList(), plain)))
+                    else if (first == null && second == null) null else Sources(null, found)
                 }
             }
         }.also { inFlight[song.id] = it }
 
-    private data class Candidate(val duration: Float, val synced: List<LyricLine>, val plain: String)
+    // ------------------------------------------------------------------ Por palabras
+
+    /** La letra de LyricsPlus, o null si no la tiene o no responde. */
+    private fun words(song: Song, seconds: Float): Candidate? = try {
+        val duration = if (seconds > 0) "&duration=${seconds.toInt()}" else ""
+        val connection = URL("https://lyricsplus.binimum.org/v2/lyrics/get?title=${enc(cleanTitle(song.title))}&artist=${enc(primaryArtist(song.artist))}$duration").openConnection() as HttpURLConnection
+        connection.connectTimeout = 3_000
+        connection.readTimeout = 6_000
+        if (connection.responseCode != 200) null
+        else parseWords(org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
+    } catch (e: Exception) {
+        null
+    }
+
+    internal fun parseWords(json: org.json.JSONObject): Candidate? {
+        val rows = json.optJSONArray("lyrics") ?: return null
+        if (json.optString("type") == "None" || rows.length() == 0) return null
+        val meta = json.optJSONObject("metadata")
+        val people = meta?.optJSONObject("agents")
+        val lead = (0 until rows.length()).firstNotNullOfOrNull { rows.optJSONObject(it)?.optJSONObject("element")?.optString("singer")?.takeIf { s -> people?.optJSONObject(s)?.optString("type") == "person" } }
+        val lines = (0 until rows.length()).mapNotNull { i ->
+            val row = rows.optJSONObject(i) ?: return@mapNotNull null
+            val parts = row.optJSONArray("syllabus") ?: JSONArray()
+            val sung = (0 until parts.length()).map { parts.getJSONObject(it) }.partition { !it.optBoolean("isBackground") }
+            fun List<org.json.JSONObject>.words() = map { LyricWord(it.getLong("time"), it.getLong("time") + it.optLong("duration").coerceAtLeast(40), it.optString("text")) }
+            var main = sung.first.words(); var backing = sung.second.words()
+            if (main.isEmpty()) { main = backing; backing = emptyList() }
+            val singer = row.optJSONObject("element")?.optString("singer").orEmpty()
+            LyricLine(
+                timeMs = main.firstOrNull()?.timeMs ?: row.optLong("time"),
+                text = if (main.isEmpty()) row.optString("text").trim() else main.joinToString("") { it.text }.trim(),
+                words = main, backing = backing,
+                duet = lead != null && singer != lead && people?.optJSONObject(singer)?.optString("type") == "person"
+            )
+        }.filter { it.text.isNotBlank() }.sortedBy { it.timeMs }
+        if (lines.isEmpty() || lines.last().timeMs == 0L) return null // sin tiempos
+        val total = meta?.optString("totalDuration")?.split(':')?.fold(0f) { all, part -> all * 60 + (part.toFloatOrNull() ?: 0f) } ?: 0f
+        return Candidate(total, lines, lines.joinToString("\n") { it.text })
+    }
+
+    /** Es la letra de esta grabación: dura lo mismo y dice lo mismo que la otra. */
+    private fun Candidate.fits(seconds: Float, other: Candidate?): Boolean {
+        if (seconds > 0 && (duration > 0 && abs(duration - seconds) > 6 || synced.last().timeMs > seconds * 1000 + 1500)) return false
+        val theirs = other?.plain?.ifBlank { other.synced.joinToString(" ") { it.text } }?.let(::vocabulary).orEmpty()
+        val mine = vocabulary(plain)
+        return theirs.size < 15 || mine.size < 15 || mine.count { it in theirs } > minOf(mine.size, theirs.size) * 0.35
+    }
+
+    private fun vocabulary(text: String) = Regex("""[\p{L}\p{N}]{3,}""").findAll(text.lowercase()).map { it.value }.toSet()
+
+    /** Lo que falta para cantarla: el tiempo de cada palabra si no viene, y las pausas largas sin voz. */
+    private fun complete(lines: List<LyricLine>): List<LyricLine> {
+        val sung = lines.filter { it.text.isNotBlank() && it.text.trim() !in setOf("♪", "♫", "...", "…") }
+        val out = ArrayList<LyricLine>()
+        var end = 0L
+        sung.forEachIndexed { i, line ->
+            // La línea vacía de LRCLIB marca dónde se calla la voz
+            val silent = lines.firstOrNull { it.text.isBlank() && it.timeMs in end..line.timeMs }?.timeMs ?: end
+            if (line.timeMs - silent >= PAUSE_MS) out += LyricLine(if (out.isEmpty()) 0 else silent + 150, "")
+            out += if (line.words.isNotEmpty()) line else line.copy(words = LyricsFit.words(line, sung.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 6000)))
+            end = maxOf(end, out.last().endMs)
+        }
+        return out
+    }
+    private const val PAUSE_MS = 4500L
+
+    // ------------------------------------------------------------------ Por líneas
+
+    internal data class Candidate(val duration: Float, val synced: List<LyricLine>, val plain: String)
 
     /** null = no ha respondido (sin conexión o tarda demasiado). */
     private fun search(query: String): List<Candidate>? = try {
@@ -140,25 +256,34 @@ object LyricsRepository {
 
     // ------------------------------------------------------------------ Disco
 
-    /** (encontrada, letra) o null si no está guardada o ha caducado. */
-    private fun readDisk(id: String): Pair<Boolean, Lyrics?>? = runCatching {
+    /** [old]: conviene volver a buscarla, pero vale si no hay conexión. */
+    private class Saved(val lyrics: Lyrics?, val old: Boolean)
+
+    private fun readDisk(id: String): Saved? = runCatching {
         val file = java.io.File(dir, "$id.json").takeIf { it.isFile } ?: return null
         val json = org.json.JSONObject(file.readText())
+        val age = System.currentTimeMillis() - json.optLong("at")
         if (!json.optBoolean("found")) {
-            if (System.currentTimeMillis() - json.optLong("at") > MISS_TTL_MS) { file.delete(); return null }
-            return false to null
+            if (age > MISS_TTL_MS || json.optInt("v") < 2) { file.delete(); return null }
+            return Saved(null, false)
         }
+        fun words(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { i -> a!!.getJSONArray(i).let { LyricWord(it.getLong(0), it.getLong(1), it.getString(2)) } }
         val lines = json.optJSONArray("synced") ?: JSONArray()
-        val synced = (0 until lines.length()).map { i -> lines.getJSONArray(i).let { LyricLine(it.getLong(0), it.getString(1)) } }
-        true to Lyrics(synced, json.optString("plain"))
+        val synced = (0 until lines.length()).map { i -> lines.getJSONArray(i).let { LyricLine(it.getLong(0), it.getString(1), words(it.optJSONArray(2)), words(it.optJSONArray(3)), it.optBoolean(4)) } }
+        val check = json.optJSONArray("check").let { c -> (0 until (c?.length() ?: 0)).map { c!!.getLong(it) } }
+        // Las de antes no traían el tiempo de cada palabra
+        val old = json.optInt("v") < 2 || (!json.optBoolean("words") && age > RETRY_MS)
+        Saved(Lyrics(if (json.optInt("v") < 2) complete(synced) else synced, json.optString("plain"), check, json.optBoolean("fitted"), json.optBoolean("words")), old)
     }.getOrNull()
 
     private fun writeDisk(id: String, lyrics: Lyrics?) {
         runCatching {
-            val json = org.json.JSONObject().put("found", lyrics != null).put("at", System.currentTimeMillis())
+            val json = org.json.JSONObject().put("v", 2).put("found", lyrics != null).put("at", System.currentTimeMillis())
             if (lyrics != null) {
-                json.put("plain", lyrics.plain)
-                json.put("synced", JSONArray().apply { lyrics.synced.forEach { put(JSONArray().put(it.timeMs).put(it.text)) } })
+                fun words(w: List<LyricWord>) = JSONArray().apply { w.forEach { put(JSONArray().put(it.timeMs).put(it.endMs).put(it.text)) } }
+                json.put("plain", lyrics.plain).put("fitted", lyrics.fitted).put("words", lyrics.byWord)
+                json.put("check", JSONArray(lyrics.check))
+                json.put("synced", JSONArray().apply { lyrics.synced.forEach { put(JSONArray().put(it.timeMs).put(it.text).put(words(it.words)).put(words(it.backing)).put(it.duet)) } })
             }
             java.io.File(dir, "$id.json").writeText(json.toString())
         }

@@ -28,9 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 28
+private const val VERSION = 29
 
 private val news = listOf(
+    "📝" to "Letra nueva: más grande, con cada palabra encendiéndose justo cuando se canta, también con el videoclip puesto",
+    "🎧" to "La canción ampliada estrena diseño: portada grande y la letra al lado",
+    "🎯" to "Las sugerencias aciertan mucho más: tienen en cuenta a qué hora escuchas cada cosa, lo que repites, lo que saltas y lo que has dejado de poner",
+    "🌙" to "«Para esta tarde», «Para esta noche»…: una lista en Inicio con lo que sueles poner a esa hora y canciones nuevas del estilo",
+    "🎬" to "Videoclips en Windows con mejor calidad, sin el borde feo y sin quedarse colgados",
     "🎬" to "Los videoclips cargan casi al momento y aparecen en más canciones. Si el videoclip dura distinto que la canción, al pulsar «Vídeo» suena con su propio audio",
     "🪶" to "AgommMusic gasta mucho menos procesador en Windows, sobre todo en pausa",
     "🔧" to "Menos canciones «no disponibles»: si YouTube corta el audio, la app lo intenta por otro camino",
