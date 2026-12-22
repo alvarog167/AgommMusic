@@ -31,15 +31,18 @@ import com.agomm.music.Player
  */
 @Composable
 fun rememberLyrics(song: com.agomm.music.Song?): androidx.compose.runtime.State<Lyrics?> =
-    androidx.compose.runtime.produceState<Lyrics?>(null, song?.id) {
+    androidx.compose.runtime.produceState<Lyrics?>(null, song?.id, Player.clip) {
         value = null
         if (song == null) return@produceState
         Player.queue.getOrNull(Player.index + 1)?.let { com.agomm.music.LyricsRepository.prefetch(it) }
-        val durationMs = kotlinx.coroutines.withTimeoutOrNull(2_000) {
+        val ofSong = if (Player.clip != null) com.agomm.music.VideoStreams.known(song.id)?.songSeconds ?: 0 else 0
+        val durationMs = if (Player.clip != null) ofSong * 1000L else kotlinx.coroutines.withTimeoutOrNull(2_000) {
             androidx.compose.runtime.snapshotFlow { if (!Player.isLoading && Player.current?.id == song.id) Player.durationMs else 0L }
                 .first { it > 0 }
         } ?: 0L
-        value = com.agomm.music.LyricsRepository.lyricsFor(song, durationMs / 1000f)
+        val found = com.agomm.music.LyricsRepository.lyricsFor(song, durationMs / 1000f)
+        // Los tiempos son los de la canción: con el audio del videoclip no cuadran, así que sale sin ellos
+        value = if (Player.clip != null && found?.isSynced == true) Lyrics(emptyList(), found.plain.ifBlank { found.synced.joinToString("\n") { it.text } }) else found
     }
 
 /** Se adelanta un poco el reloj (como Better Lyrics) para que la palabra se encienda justo al cantarse. */
@@ -47,24 +50,32 @@ private const val KARAOKE_LEAD_MS = 115L
 
 /**
  * Posición de la canción que avanza en cada fotograma: el reproductor solo la actualiza a ratos,
- * así que entre una lectura y otra se suma el tiempo que ha pasado (como mucho 1 s).
+ * así que entre una lectura y otra se suma el tiempo que ha pasado (como mucho 1 s). Es una función
+ * para leerla solo al dibujar: así no se rehace toda la letra en cada paso.
  */
 @Composable
-fun rememberSmoothPositionMs(): Long {
-    var base by remember { mutableLongStateOf(Player.positionMs) }
-    var baseAt by remember { mutableLongStateOf(System.nanoTime()) }
-    var now by remember { mutableLongStateOf(System.nanoTime()) }
-    val reported = Player.positionMs
-    if (reported != base) {
-        base = reported
-        baseAt = System.nanoTime()
+fun rememberSmoothPositionMs(): () -> Long {
+    val clock = rememberTicker(Player.isPlaying)
+    return remember(clock) {
+        var base = Player.positionMs
+        var baseAt = System.nanoTime() / 1_000_000
+        {
+            val now = clock.value
+            val reported = Player.positionMs
+            if (reported != base) {
+                base = reported
+                baseAt = System.nanoTime() / 1_000_000
+            }
+            if (Player.isPlaying) base + (now - baseAt).coerceIn(0, 1_000) else base
+        }
     }
-    LaunchedEffect(Unit) {
-        while (true) withFrameMillis { now = System.nanoTime() }
-    }
-    if (!Player.isPlaying) return base
-    val elapsed = ((now - baseAt) / 1_000_000).coerceIn(0, 1_000)
-    return base + elapsed
+}
+
+/** La línea que suena; solo avisa cuando cambia. */
+@Composable
+fun rememberCurrentLine(lyrics: Lyrics, position: () -> Long): Int {
+    val line = remember(lyrics, position) { androidx.compose.runtime.derivedStateOf { lyrics.currentIndex(position() + 300) } }
+    return line.value
 }
 
 /**
@@ -90,7 +101,8 @@ fun lineProgress(lyrics: Lyrics, index: Int, positionMs: Long): Float {
 @Composable
 fun KaraokeText(
     text: String,
-    progress: Float,
+    /** Se lee al dibujar; null si no es la línea que suena. */
+    progressAt: (() -> Float)?,
     dimColor: Color,
     fontSize: TextUnit,
     lineHeight: TextUnit,
@@ -111,6 +123,7 @@ fun KaraokeText(
         modifier = modifier.drawWithContent {
             drawContent()
             val result = layout ?: return@drawWithContent
+            val progress = progressAt?.invoke() ?: return@drawWithContent
             if (progress <= 0f) return@drawWithContent
             val letters = text.indices.filter { !text[it].isWhitespace() }
             if (letters.isEmpty()) return@drawWithContent

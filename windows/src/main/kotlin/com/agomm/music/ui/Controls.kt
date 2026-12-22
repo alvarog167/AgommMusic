@@ -233,11 +233,13 @@ fun WaveSeekBar(
     val currentPreview by androidx.compose.runtime.rememberUpdatedState(onPreview)
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
 
-    val smooth by animateFloatAsState(fraction.coerceIn(0f, 1f), if (dragging) androidx.compose.animation.core.snap() else tween(450, easing = androidx.compose.animation.core.LinearEasing))
+    // El avance normal es de menos de un píxel cada vez: solo se anima al saltar a otro punto
+    val before = remember { floatArrayOf(fraction) }
+    val jumped = kotlin.math.abs(fraction - before[0]) > 0.01f
+    androidx.compose.runtime.SideEffect { before[0] = fraction }
+    val smooth by animateFloatAsState(fraction.coerceIn(0f, 1f), if (dragging || !jumped) androidx.compose.animation.core.snap() else tween(300))
     val f = if (dragging) dragFraction else smooth
-    val waves = androidx.compose.animation.core.rememberInfiniteTransition()
-    val phase by waves.animateFloat(0f, 2f * Math.PI.toFloat(), androidx.compose.animation.core.infiniteRepeatable(tween(1_300, easing = androidx.compose.animation.core.LinearEasing)))
-    val shimmer by waves.animateFloat(-0.3f, 1.3f, androidx.compose.animation.core.infiniteRepeatable(tween(1_200)))
+    val clock = rememberTicker((playing && !dragging) || loading)
     val amplitude by animateDpAsState(if (playing && !dragging) 2.5.dp else 0.dp, spring(dampingRatio = 0.6f, stiffness = 120f))
     val thumb by animateDpAsState(if (dragging) 8.dp else if (hovered) 6.dp else if (playing) 4.dp else 0.dp, spring(dampingRatio = 0.45f, stiffness = 500f))
     val bubble by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f))
@@ -257,6 +259,9 @@ fun WaveSeekBar(
                 )
             }
     ) {
+        val ms = clock.value
+        val phase = (ms % 1_300) / 1_300f * 2f * Math.PI.toFloat()
+        val shimmer = -0.3f + (ms % 1_200) / 1_200f * 1.6f
         val cy = size.height / 2f
         val stroke = 4.dp.toPx()
         val x = size.width * f

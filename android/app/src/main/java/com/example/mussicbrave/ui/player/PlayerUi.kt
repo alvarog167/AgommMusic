@@ -385,7 +385,14 @@ fun NowPlayingScreen(
     var dragY by remember { mutableFloatStateOf(0f) }
     var showLyrics by remember { mutableStateOf(false) }
     // Modo vídeo: el videoclip en lugar de la portada (el audio no se corta)
-    var videoMode by rememberSaveable { mutableStateOf(false) }
+    // (si al volver a abrirlo sigue sonando el audio del videoclip, se ve el videoclip)
+    var videoMode by rememberSaveable { mutableStateOf(controller.clip != null) }
+    // La dirección del videoclip, pedida ya: al pulsar «Ver videoclip» sale al momento
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(song.id) {
+        com.example.mussicbrave.playback.VideoFinder.init(appContext)
+        com.example.mussicbrave.playback.VideoFinder.prepare(song.id)
+    }
 
     // Fondo "vivo": dos manchas de luz del color de la portada que se mueven despacio
     // y laten más cuando suena la música
@@ -419,11 +426,16 @@ fun NowPlayingScreen(
 
     // Letra: esperamos como mucho 2 s a conocer la duración real (para elegir la versión mejor
     // sincronizada) y a la vez se prepara la de la siguiente canción, para que salga al instante
-    val lyricsState by produceState<LyricsState>(LyricsState.Loading, song.id) {
+    val lyricsState by produceState<LyricsState>(LyricsState.Loading, song.id, controller.clip) {
         value = LyricsState.Loading
         controller.queue.getOrNull(controller.currentIndex + 1)?.let { LyricsRepository.prefetch(it) }
-        withTimeoutOrNull(2_000) { snapshotFlow { controller.duration }.first { it > 0f } }
-        val lyrics = LyricsRepository.lyricsFor(song, controller.duration)
+        val clip = controller.clip
+        if (clip == null) withTimeoutOrNull(2_000) { snapshotFlow { controller.duration }.first { it > 0f } }
+        val seconds = if (clip == null) controller.duration else com.example.mussicbrave.playback.VideoFinder.known(song.id)?.songSeconds?.toFloat() ?: 0f
+        // Los tiempos son los de la canción: con el audio del videoclip no cuadran, así que sale sin ellos
+        val lyrics = LyricsRepository.lyricsFor(song, seconds)?.let { l ->
+            if (clip != null && l.isSynced) com.example.mussicbrave.Lyrics(emptyList(), l.plain.ifBlank { l.synced.joinToString("\n") { it.text } }) else l
+        }
         value = lyrics?.let { LyricsState.Loaded(it) } ?: LyricsState.NotFound
     }
     LaunchedEffect(song.id) { showLyrics = false }
@@ -542,7 +554,7 @@ fun NowPlayingScreen(
                             textAlign = TextAlign.Center
                         )
                     }
-                    IconButton(onClick = { videoMode = !videoMode }) {
+                    IconButton(onClick = { videoMode = !videoMode; if (!videoMode) controller.useSongs(current = true) }) {
                         Icon(
                             if (videoMode) Icons.Default.Image else Icons.Default.OndemandVideo,
                             if (videoMode) "Ver portada" else "Ver videoclip",

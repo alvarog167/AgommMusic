@@ -31,12 +31,14 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 26
+    const val VERSION = 28
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items = listOf(
+        "🎬" to "Los videoclips cargan casi al momento y aparecen en más canciones. Si el videoclip dura distinto que la canción, al pulsar «Vídeo» suena con su propio audio",
+        "🔧" to "Menos canciones «no disponibles»: si YouTube corta el audio, la app lo intenta por otro camino",
         "🟢" to "Spotify en Ajustes: vincula tu cuenta, importa cuando quieras o desvincúlala",
         "⚡" to "El modo vídeo empieza antes y el de la siguiente canción ya está preparado",
         "📝" to "Las letras salen mucho antes y se guardan en el móvil; si no hay letra sincronizada, se muestra la de YouTube Music",

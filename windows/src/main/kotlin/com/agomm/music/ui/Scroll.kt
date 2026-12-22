@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 
 private val barStyle = ScrollbarStyle(
     minimalHeight = 48.dp, thickness = 8.dp, shape = RoundedCornerShape(4.dp), hoverDurationMillis = 200,
-    unhoverColor = Color.White.copy(alpha = 0.14f), hoverColor = Color.White.copy(alpha = 0.4f)
+    unhoverColor = Color.White.copy(alpha = 0.32f), hoverColor = Color.White.copy(alpha = 0.6f)
 )
 
 /** Lista con barra de desplazamiento fina (se aclara al acercar el ratón). */
@@ -59,6 +59,25 @@ fun ScrollColumn(
     val seen = remember { HashSet<Any>() }
     Box(modifier.smoothWheel(state)) {
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding, horizontalAlignment = horizontalAlignment) { RevealScope(this, false, seen).content() }
+        if (state.canScrollForward || state.canScrollBackward)
+            VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 6.dp).padding(end = 2.dp), style = barStyle)
+    }
+}
+
+/** Pone la barra de desplazamiento (fina, a la derecha) a lo que hay dentro, si se puede desplazar. */
+@Composable
+fun WithScrollbar(state: androidx.compose.foundation.ScrollState, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    Box(modifier) {
+        content()
+        if (state.canScrollForward || state.canScrollBackward)
+            VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 6.dp).padding(end = 2.dp), style = barStyle)
+    }
+}
+
+@Composable
+fun WithScrollbar(state: LazyListState, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    Box(modifier) {
+        content()
         if (state.canScrollForward || state.canScrollBackward)
             VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 6.dp).padding(end = 2.dp), style = barStyle)
     }

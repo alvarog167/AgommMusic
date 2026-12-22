@@ -169,16 +169,14 @@ private fun MenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector, text
 /** Barritas animadas de "sonando ahora". */
 @Composable
 fun Equalizer() {
-    val t = androidx.compose.animation.core.rememberInfiniteTransition()
-    Row(Modifier.size(14.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-        listOf(420, 300, 520).forEach { ms ->
-            val h by t.animateFloat(
-                0.25f, 1f,
-                androidx.compose.animation.core.infiniteRepeatable(
-                    androidx.compose.animation.core.tween<Float>(ms), androidx.compose.animation.core.RepeatMode.Reverse
-                )
-            )
-            Box(Modifier.weight(1f).fillMaxWidth().fillMaxHeight(h).background(Green))
+    val clock = rememberTicker(true)
+    val color = Green
+    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
+        val gap = 2.dp.toPx()
+        val w = (size.width - gap * 2) / 3
+        listOf(420, 300, 520).forEachIndexed { i, ms ->
+            val h = size.height * (0.625f - 0.375f * kotlin.math.cos(clock.value % (ms * 2) / ms.toFloat() * Math.PI.toFloat()))
+            drawRect(color, androidx.compose.ui.geometry.Offset(i * (w + gap), size.height - h), androidx.compose.ui.geometry.Size(w, h))
         }
     }
 }

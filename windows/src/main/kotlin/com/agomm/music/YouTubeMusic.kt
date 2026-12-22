@@ -293,6 +293,42 @@ object YouTubeMusic {
             }.distinctBy { it.song.id }.take(limit).takeIf { it.isNotEmpty() }
         }.orEmpty()
 
+    /**
+     * El videoclip oficial de una canción de solo audio (las que en YouTube son una portada fija), o
+     * null si no hay uno seguro: mismo título, mismo artista y casi la misma duración, para que la
+     * imagen cuadre con el audio que suena.
+     */
+    suspend fun officialVideo(title: String, artist: String, seconds: Int): OfficialVideo? {
+        fun plain(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .replace(Regex("""\s*[(\[][^)\]]*(official|oficial|video|audio|visuali[sz]er|remaster|feat|ft\.|with|con )[^)\]]*[)\]]"""), "")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val wanted = plain(title)
+        if (wanted.isEmpty() || seconds <= 0) return null
+        return cached("omv_" + (title + "|" + artist).lowercase().hashCode(), 7 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
+            val data = post("search", JSONObject().put("query", "$artist $title").put("params", "EgWKAQIQAWoMEA4QChADEAQQCRAF")) ?: return@cached null
+            // Solo vídeos oficiales (OMV): ni directos de aficionados ni vídeos con la letra
+            findAll(data, "musicResponsiveListItemRenderer").take(8).filter { "MUSIC_VIDEO_TYPE_OMV" in it.toString() }.mapNotNull { row ->
+                val track = parseListTrack(row) ?: return@mapNotNull null
+                val line = row.optJSONArray("flexColumns").objects()
+                    .mapNotNull { it.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text") }
+                    .getOrNull(1)?.let(::text).orEmpty()
+                track.copy(durationSec = Regex("""\d+:\d{2}(:\d{2})?""").findAll(line).lastOrNull()?.value?.let(::parseDuration) ?: 0)
+            }.takeIf { it.isNotEmpty() }
+        }.orEmpty().filter { v ->
+            val who = plain(v.song.artist); val a = plain(artist)
+            val name = plain(v.song.title).removePrefix(a).trim()
+            // Puede ser más largo (una introducción) o más corto (recortado), pero no cualquier cosa
+            name == wanted && (a in who || who in a) && seconds + maxOf(30, v.durationSec / 5) >= v.durationSec && seconds <= v.durationSec * 2
+        }.let { fit ->
+            fun same(v: MusicTrack) = kotlin.math.abs(v.durationSec - seconds) <= 3
+            (fit.firstOrNull(::same) ?: fit.firstOrNull())?.let { OfficialVideo(it.song.id, same(it)) }
+        }
+    }
+
+    /** [sameLength]: dura lo mismo que la canción, así que la imagen cuadra con el audio de esta. */
+    class OfficialVideo(val id: String, val sameLength: Boolean)
+
     // ------------------------------------------------------------------ Caché en memoria + disco
 
     private suspend fun <T> cached(

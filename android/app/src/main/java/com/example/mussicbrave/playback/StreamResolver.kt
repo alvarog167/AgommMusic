@@ -82,12 +82,20 @@ object StreamResolver {
         }
     }
 
+    /** Una dirección de audio que ya se ha obtenido por otro lado (la del videoclip). */
+    fun remember(videoId: String, url: String) { cache[videoId] = url to System.currentTimeMillis() }
+
     /** Si una URL deja de funcionar (caducada), la olvidamos para volver a extraerla. */
     fun invalidate(videoId: String) {
         cache.remove(videoId)
+        refused += videoId
     }
 
+    /** Las que han fallado: YouTube corta a algunos visitantes, así que se piden con el que ya se sabe que funciona. */
+    private val refused: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     private fun extract(videoId: String): String {
+        if (refused.remove(videoId)) runCatching { VideoFinder.audioUrl(videoId) }.getOrNull()?.let { return it }
         ensureInit()
         // Solo el extractor (sin vídeos relacionados, comentarios, etc.): es lo mínimo para tener el audio
         val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
@@ -96,35 +104,11 @@ object StreamResolver {
             ?: throw IOException("El vídeo $videoId no tiene audio disponible")
     }
 
-    private val videoCache = ConcurrentHashMap<String, Pair<String, Long>>()
-
     /**
-     * Modo vídeo: URL de SOLO la imagen del videoclip (el audio sigue saliendo del reproductor normal).
-     * MP4 hasta 720p; si no hay pista solo de vídeo, un vídeo normal (se reproduce sin sonido).
-     * Bloqueante: llamar fuera del hilo principal.
+     * Reserva de [VideoFinder]: URL de SOLO la imagen del videoclip, en MP4 hasta 720p; si no hay
+     * pista solo de vídeo, un vídeo normal (se reproduce sin sonido). Bloqueante.
      */
-    fun resolveVideoUrl(videoId: String): String {
-        videoCache[videoId]?.let { (url, time) -> if (System.currentTimeMillis() - time < CACHE_MS) return url }
-        // La misma búsqueda si ya se estaba preparando (p. ej. por [prefetchVideo])
-        val future = videoInFlight[videoId]?.takeIf { !it.isDone || runCatching { it.get() }.isSuccess }
-            ?: videoExecutor.submit<String> { extractVideo(videoId) }.also { videoInFlight[videoId] = it }
-        return try { future.get(30, TimeUnit.SECONDS) } catch (e: Exception) {
-            videoInFlight.remove(videoId)
-            throw IOException("No se ha podido obtener el vídeo de $videoId", e.cause ?: e)
-        }
-    }
-
-    /** Prepara ya la dirección del vídeo (la siguiente canción) para que salga al momento. */
-    fun prefetchVideo(videoId: String) {
-        videoCache[videoId]?.let { (_, time) -> if (System.currentTimeMillis() - time < CACHE_MS) return }
-        if (videoInFlight[videoId]?.isDone == false) return
-        videoInFlight[videoId] = videoExecutor.submit<String> { extractVideo(videoId) }
-    }
-
-    private val videoInFlight = ConcurrentHashMap<String, Future<String>>()
-    private val videoExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
-
-    private fun extractVideo(videoId: String): String {
+    fun extractVideo(videoId: String): String {
         ensureInit()
         val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         extractor.fetchPage()
@@ -133,7 +117,7 @@ object StreamResolver {
         val pick = only.filter { height(it) in 1..720 }.maxByOrNull(height)
             ?: extractor.videoStreams.filter { !it.content.isNullOrBlank() && it.isUrl }.maxByOrNull(height)
             ?: throw IOException("El vídeo $videoId no tiene imagen disponible")
-        return pick.content.also { videoCache[videoId] = it to System.currentTimeMillis() }
+        return pick.content
     }
 
     /** Calidad de audio elegida en Ajustes: 0 = baja (ahorra datos), 1 = normal, 2 = alta. */

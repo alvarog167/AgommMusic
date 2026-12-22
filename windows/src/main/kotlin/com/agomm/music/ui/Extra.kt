@@ -250,7 +250,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 val sel = Nav.videoMode == video
                 val bgc by animateColorAsState(if (sel) Color.White else Color.Transparent, tween(200))
                 Text(label, color = if (sel) Color.Black else TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(bgc).clickable { Nav.videoMode = video }.padding(horizontal = 20.dp, vertical = 8.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(bgc).clickable { Nav.videoMode = video; if (!video) Player.useSong() }.padding(horizontal = 20.dp, vertical = 8.dp))
             }
         }
         HoverIcon(Icons.Default.KeyboardArrowDown, "Cerrar", tint = TextMain, size = 34.dp, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) { onClose() }
@@ -274,7 +274,7 @@ private fun BigLyrics(song: Song) {
         return
     }
     val position = rememberSmoothPositionMs()
-    val current = l.currentIndex(position + 300)
+    val current = rememberCurrentLine(l, position)
     val state = rememberLazyListState()
     // La línea que suena queda hacia el primer tercio, con aire arriba (como en la imagen de referencia)
     LaunchedEffect(current) { state.animateScrollToItem((current - 1).coerceAtLeast(0)) }
@@ -294,7 +294,7 @@ private fun BigLyrics(song: Song) {
             val blurDp by animateFloatAsState(if (distance <= 1) 0f else ((distance - 1) * 1.5f).coerceAtMost(5f), tween(400))
             KaraokeText(
                 line.text.ifBlank { "♪" },
-                progress = if (i == current) lineProgress(l, i, position) else 0f,
+                progressAt = if (i == current) ({ lineProgress(l, i, position()) }) else null,
                 dimColor = c, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 48.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                 modifier = Modifier.fillMaxWidth()
@@ -510,59 +510,62 @@ fun StatsScreen() {
     }
     val list = entries
     val periodName = listOf("las últimas 4 semanas", "los últimos 6 meses", "desde siempre")[period]
-    Column(Modifier.fillMaxSize().smoothVerticalScroll()) {
-        Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1ED760), Color(0xFF1E3264)))).padding(32.dp)) {
-            Column {
-                Text("Tu resumen", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
-                Text(if (fromPhone) "Lo que has escuchado últimamente en el PC y en el móvil" else if (PlayLog.phoneKnown() > 0) "Lo que has escuchado en el PC y en el móvil " + periodName else "Lo que has escuchado en este PC " + periodName, color = Color.White.copy(alpha = 0.85f))
-            }
-        }
-        Row(Modifier.padding(start = 32.dp, top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("4 semanas", "6 meses", "Siempre").forEachIndexed { i, label ->
-                val sel = period == i
-                Text(label, color = if (sel) Color.Black else TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) Color.White else Color.White.copy(alpha = 0.1f)).clickable { period = i }.padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-        }
-        YearBanner(Modifier.padding(start = 32.dp, end = 32.dp, top = 20.dp))
-        if (list == null) return@Column
-        if (list.isEmpty()) {
-            Text("Todavía no hay escuchas. Pon música y vuelve en un rato.", color = TextSub, modifier = Modifier.padding(32.dp))
-            return@Column
-        }
-        val minutes = list.sumOf { it.listenedMs } / 60_000
-        val animMin by animateFloatAsState(minutes.toFloat(), tween(1200, easing = FastOutSlowInEasing))
-        Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            StatBox("${animMin.toInt()}", "minutos")
-            StatBox("${list.map { it.song.id }.distinct().size}", "canciones distintas")
-            StatBox("${list.map { primaryArtist(it.song.artist) }.distinct().size}", "artistas")
-        }
-        val topArtists = list.filter { it.song.artist.isNotBlank() && it.song.artist != "Desconocido" }
-            .groupBy { primaryArtist(it.song.artist).split(" y ", " & ").first().lowercase().filter { c -> c.isLetterOrDigit() } }
-            .values.associate { l -> primaryArtist(l.last().song.artist).split(" y ", " & ").first() to l.sumOf { it.listenedMs } }
-            .entries.sortedByDescending { it.value }.take(5)
-        val topSongs = list.groupBy { it.song.id }.map { (_, v) -> v.first().song to v.size }.sortedByDescending { it.second }.take(10)
-        Text("Tus artistas top", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 32.dp))
-        val maxA = topArtists.firstOrNull()?.value ?: 1
-        topArtists.forEachIndexed { i, (name, ms) ->
-            var shown by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) { kotlinx.coroutines.delay(120L * i); shown = true }
-            val w by animateFloatAsState(if (shown) ms.toFloat() / maxA else 0f, tween(900, easing = FastOutSlowInEasing))
-            Row(Modifier.padding(horizontal = 32.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${i + 1}", color = Green, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.width(36.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(name, color = TextMain, fontWeight = FontWeight.SemiBold)
-                    Box(Modifier.fillMaxWidth(w.coerceAtLeast(0.02f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(listOf(Green, Color(0xFF1E90FF)))))
+    val statsScroll = androidx.compose.foundation.rememberScrollState()
+    WithScrollbar(statsScroll, Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().smoothVerticalScroll(statsScroll)) {
+            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1ED760), Color(0xFF1E3264)))).padding(32.dp)) {
+                Column {
+                    Text("Tu resumen", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
+                    Text(if (fromPhone) "Lo que has escuchado últimamente en el PC y en el móvil" else if (PlayLog.phoneKnown() > 0) "Lo que has escuchado en el PC y en el móvil " + periodName else "Lo que has escuchado en este PC " + periodName, color = Color.White.copy(alpha = 0.85f))
                 }
-                Text("${ms / 60_000} min", color = TextSub, modifier = Modifier.padding(start = 12.dp))
             }
+            Row(Modifier.padding(start = 32.dp, top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("4 semanas", "6 meses", "Siempre").forEachIndexed { i, label ->
+                    val sel = period == i
+                    Text(label, color = if (sel) Color.Black else TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) Color.White else Color.White.copy(alpha = 0.1f)).clickable { period = i }.padding(horizontal = 16.dp, vertical = 8.dp))
+                }
+            }
+            YearBanner(Modifier.padding(start = 32.dp, end = 32.dp, top = 20.dp))
+            if (list == null) return@Column
+            if (list.isEmpty()) {
+                Text("Todavía no hay escuchas. Pon música y vuelve en un rato.", color = TextSub, modifier = Modifier.padding(32.dp))
+                return@Column
+            }
+            val minutes = list.sumOf { it.listenedMs } / 60_000
+            val animMin by animateFloatAsState(minutes.toFloat(), tween(1200, easing = FastOutSlowInEasing))
+            Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                StatBox("${animMin.toInt()}", "minutos")
+                StatBox("${list.map { it.song.id }.distinct().size}", "canciones distintas")
+                StatBox("${list.map { primaryArtist(it.song.artist) }.distinct().size}", "artistas")
+            }
+            val topArtists = list.filter { it.song.artist.isNotBlank() && it.song.artist != "Desconocido" }
+                .groupBy { primaryArtist(it.song.artist).split(" y ", " & ").first().lowercase().filter { c -> c.isLetterOrDigit() } }
+                .values.associate { l -> primaryArtist(l.last().song.artist).split(" y ", " & ").first() to l.sumOf { it.listenedMs } }
+                .entries.sortedByDescending { it.value }.take(5)
+            val topSongs = list.groupBy { it.song.id }.map { (_, v) -> v.first().song to v.size }.sortedByDescending { it.second }.take(10)
+            Text("Tus artistas top", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 32.dp))
+            val maxA = topArtists.firstOrNull()?.value ?: 1
+            topArtists.forEachIndexed { i, (name, ms) ->
+                var shown by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(120L * i); shown = true }
+                val w by animateFloatAsState(if (shown) ms.toFloat() / maxA else 0f, tween(900, easing = FastOutSlowInEasing))
+                Row(Modifier.padding(horizontal = 32.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${i + 1}", color = Green, fontWeight = FontWeight.Black, fontSize = 22.sp, modifier = Modifier.width(36.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Box(Modifier.fillMaxWidth(w.coerceAtLeast(0.02f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(listOf(Green, Color(0xFF1E90FF)))))
+                    }
+                    Text("${ms / 60_000} min", color = TextSub, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+            Text("Tus canciones top", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 32.dp, top = 28.dp, bottom = 8.dp))
+            val songs = topSongs.map { it.first }
+            topSongs.forEachIndexed { i, (s, n) ->
+                Box(Modifier.padding(horizontal = 20.dp)) { SongRow(s, i + 1, onPlay = { Player.play(songs, i, source = "Tu resumen") }) }
+            }
+            Spacer(Modifier.height(40.dp))
         }
-        Text("Tus canciones top", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 32.dp, top = 28.dp, bottom = 8.dp))
-        val songs = topSongs.map { it.first }
-        topSongs.forEachIndexed { i, (s, n) ->
-            Box(Modifier.padding(horizontal = 20.dp)) { SongRow(s, i + 1, onPlay = { Player.play(songs, i, source = "Tu resumen") }) }
-        }
-        Spacer(Modifier.height(40.dp))
     }
 }
 
@@ -578,14 +581,13 @@ private fun StatBox(value: String, label: String) {
 /** Banner que lleva a "Tu año" (con brillo que se mueve). */
 @Composable
 fun YearBanner(modifier: Modifier = Modifier) {
-    val inf = androidx.compose.animation.core.rememberInfiniteTransition()
-    val shine by inf.animateFloat(-0.3f, 1.3f, androidx.compose.animation.core.infiniteRepeatable(tween(2600, easing = androidx.compose.animation.core.LinearEasing)))
+    val clock = rememberTicker(true)
     Box(
         modifier.width(640.dp).height(110.dp).bounceClick(0.97f, 1.02f) { Nav.go(Screen.Year) }.clip(RoundedCornerShape(16.dp))
             .background(Brush.linearGradient(listOf(Color(0xFFFF4632), Color(0xFFAF2896), Color(0xFF1E3264))))
             .then(Modifier.drawWithContent {
                 drawContent()
-                val x = size.width * shine
+                val x = size.width * (-0.3f + clock.value % 2600 / 2600f * 1.6f)
                 drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.22f), Color.Transparent),
                     androidx.compose.ui.geometry.Offset(x - 120f, 0f), androidx.compose.ui.geometry.Offset(x + 120f, size.height)))
             })
@@ -655,40 +657,6 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
 }
 
 
-/** Barras que se mueven con la música (el espectro real que da el reproductor). */
-@Composable
-fun Visualizer(modifier: Modifier, playing: Boolean) {
-    val bands = Player.spectrum
-    // Suavizado: cada barra sube rápido y baja despacio
-    val shown = remember { FloatArray(32) }
-    var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(bands, playing) {
-        for (i in shown.indices) {
-            val target = if (playing) bands.getOrElse(i) { 0f } else 0f
-            shown[i] = if (target > shown[i]) target else shown[i] * 0.82f + target * 0.18f
-        }
-        tick++
-    }
-    androidx.compose.foundation.Canvas(modifier) {
-        @Suppress("UNUSED_EXPRESSION") tick
-        // Solo las bandas con música de verdad (las más altas casi nunca suenan)
-        val used = 32
-        val gap = 3.dp.toPx()
-        val w = (size.width - gap * (used - 1)) / used
-        for (i in 0 until used) {
-            val v = shown.getOrElse(i) { 0f }
-            val h = (size.height * (0.06f + v * 0.94f))
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.35f + v * 0.6f),
-                topLeft = androidx.compose.ui.geometry.Offset(i * (w + gap), size.height - h),
-                size = androidx.compose.ui.geometry.Size(w, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2, w / 2)
-            )
-        }
-    }
-}
-
-
 /** "A continuación" dentro de la pantalla completa. */
 @Composable
 private fun UpNext() {
@@ -700,21 +668,23 @@ private fun UpNext() {
         return
     }
     val qState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LazyColumn(Modifier.smoothWheel(qState).padding(16.dp), state = qState) {
-        itemsIndexed(upcoming) { i, s ->
-            HoverRow(Modifier.fillMaxWidth(), onClick = { Player.jumpTo(idx + 1 + i) }) {
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Thumb(s.thumbnailUrl, Modifier.size(52.dp), 6.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Añadida por el aleatorio inteligente
-                            if (s.id in Player.smartIds) {
-                                Icon(androidx.compose.material.icons.Icons.Default.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
+    WithScrollbar(qState, Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.smoothWheel(qState).padding(16.dp), state = qState) {
+            itemsIndexed(upcoming) { i, s ->
+                HoverRow(Modifier.fillMaxWidth(), onClick = { Player.jumpTo(idx + 1 + i) }) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Thumb(s.thumbnailUrl, Modifier.size(52.dp), 6.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.title, color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // Añadida por el aleatorio inteligente
+                                if (s.id in Player.smartIds) {
+                                    Icon(androidx.compose.material.icons.Icons.Default.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(s.artist, color = TextMain.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(s.artist, color = TextMain.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -731,28 +701,31 @@ private fun ArtistPanel(song: Song) {
     val page by produceState<com.agomm.music.YouTubeMusic.ArtistPage?>(null, artist?.channelId) {
         artist?.channelId?.let { value = com.agomm.music.YouTubeMusic.artistPage(it) }
     }
-    Column(Modifier.fillMaxSize().smoothVerticalScroll()) {
-        Box(Modifier.fillMaxWidth().height(260.dp)) {
-            Thumb(page?.image ?: artist?.thumbnailUrl, Modifier.fillMaxSize(), 0.dp)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
-            Column(Modifier.align(Alignment.BottomStart).padding(24.dp)) {
-                Text(page?.name?.ifBlank { null } ?: name, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
-                artist?.subtitle?.substringAfter("•")?.trim()?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White.copy(alpha = 0.8f)) }
+    val artistScroll = androidx.compose.foundation.rememberScrollState()
+    WithScrollbar(artistScroll, Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().smoothVerticalScroll(artistScroll)) {
+            Box(Modifier.fillMaxWidth().height(260.dp)) {
+                Thumb(page?.image ?: artist?.thumbnailUrl, Modifier.fillMaxSize(), 0.dp)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
+                Column(Modifier.align(Alignment.BottomStart).padding(24.dp)) {
+                    Text(page?.name?.ifBlank { null } ?: name, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
+                    artist?.subtitle?.substringAfter("•")?.trim()?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White.copy(alpha = 0.8f)) }
+                }
             }
-        }
-        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            artist?.let { a ->
-                PillButton("Ver artista") { Nav.nowPlaying = false; Nav.go(Screen.ArtistView(a.channelId, a.name)) }
-                Spacer(Modifier.width(10.dp))
-                val following = com.agomm.music.Followed.isFollowing(a.channelId)
-                PillButton(if (following) "Siguiendo" else "Seguir", filled = false) { com.agomm.music.Followed.toggle(a) }
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                artist?.let { a ->
+                    PillButton("Ver artista") { Nav.nowPlaying = false; Nav.go(Screen.ArtistView(a.channelId, a.name)) }
+                    Spacer(Modifier.width(10.dp))
+                    val following = com.agomm.music.Followed.isFollowing(a.channelId)
+                    PillButton(if (following) "Siguiendo" else "Seguir", filled = false) { com.agomm.music.Followed.toggle(a) }
+                }
             }
-        }
-        val top = page?.topSongs.orEmpty().take(5)
-        if (top.isNotEmpty()) {
-            Text("Populares", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
-            top.forEachIndexed { i, s ->
-                Box(Modifier.padding(horizontal = 8.dp)) { SongRow(s, i + 1, onPlay = { Player.play(top, i, source = name) }) }
+            val top = page?.topSongs.orEmpty().take(5)
+            if (top.isNotEmpty()) {
+                Text("Populares", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
+                top.forEachIndexed { i, s ->
+                    Box(Modifier.padding(horizontal = 8.dp)) { SongRow(s, i + 1, onPlay = { Player.play(top, i, source = name) }) }
+                }
             }
         }
     }

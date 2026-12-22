@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.NewPipe
@@ -54,10 +55,13 @@ object Player {
         private set
     var muted by mutableStateOf(false)
         private set
-    /** Espectro del audio (0..1 por banda) para el visualizador. */
-    var spectrum by mutableStateOf(FloatArray(SPECTRUM_BANDS))
+    /** Videoclip cuyo audio suena en lugar del de [current] (los que duran distinto que la canción), o null. */
+    var clip by mutableStateOf<String?>(null)
         private set
-    const val SPECTRUM_BANDS = 128
+    /** Se está viendo el videoclip: las canciones que entren suenan ya con el audio del suyo. */
+    @Volatile var videoShown = false
+    /** Lo que suena de verdad. */
+    private val heard: String? get() = clip ?: current?.id
 
     private var player: MediaPlayer? = null
     private var loadJob: Job? = null
@@ -280,7 +284,7 @@ object Player {
         val p = player ?: return
         val steps = 30
         for (i in steps downTo 0) {
-            val v = level(current?.id) * i / steps
+            val v = level(heard) * i / steps
             fx { p.volume = v }
             delay(ms / steps)
         }
@@ -318,7 +322,7 @@ object Player {
     private fun level(id: String?): Double = if (muted) 0.0 else (volume * volume).toDouble() * Loudness.gain(id)
 
     private fun applyVolume() {
-        val v = level(current?.id)
+        val v = level(heard)
         player?.let { p -> fx { p.volume = v } }
     }
 
@@ -363,6 +367,8 @@ object Player {
     private fun load(autoPlay: Boolean) {
         val song = current ?: return
         loadJob?.cancel()
+        swapJob?.cancel()
+        clip = null
         cancelCrossfade()
         disposePlayer()
         flushListened()
@@ -373,13 +379,18 @@ object Player {
         error = null
         loadJob = scope.launch {
             try {
-                val loud = async { runCatching { kotlinx.coroutines.withTimeoutOrNull(4000) { Loudness.fetch(song.id) } } }
-                val file = audioFile(song)
+                // Con el videoclip a la vista, directamente con su audio si es distinto (sin él, el de la canción)
+                val video = if (videoShown) kotlinx.coroutines.withTimeoutOrNull(2500) { VideoStreams.find(song.id).await() }?.takeIf { it.ownAudio } else null
+                val clipAudio = video?.let { clipFile(it) }
+                val sounds = if (clipAudio != null) video.id else song.id
+                val loud = async { runCatching { kotlinx.coroutines.withTimeoutOrNull(4000) { Loudness.fetch(sounds) } } }
+                val file = clipAudio ?: audioFile(song)
                 if (current?.id != song.id) return@launch
                 loud.await()
+                clip = sounds.takeIf { it != song.id }
                 val p = withContext(Dispatchers.IO) { MediaPlayer(Media(file.toURI().toString())) }
                 player = p
-                p.volume = level(song.id)
+                p.volume = level(sounds)
                 attach(p, file)
                 val seekTo = resumeAt
                 resumeAt = 0
@@ -408,25 +419,6 @@ object Player {
 
     private fun attach(p: MediaPlayer, file: File) {
         fx { configureEq(p) }
-        // Visualizador: JavaFX nos da la energía de cada banda unas 20 veces por segundo
-        p.audioSpectrumNumBands = SPECTRUM_BANDS
-        p.audioSpectrumInterval = 0.05
-        p.audioSpectrumThreshold = -70
-        p.setAudioSpectrumListener { _, _, magnitudes, _ ->
-            // Escala logarítmica: 32 barras repartidas como el oído (muchas para graves y medios)
-            val bars = 32
-            val out = FloatArray(bars) { i ->
-                // Zona útil: de ~170 Hz a ~11 kHz (bandas 1..64 de 128)
-                val lo = Math.log(1.0); val hi = Math.log(64.0)
-                val from = Math.exp(lo + (hi - lo) * i / bars).toInt().coerceIn(1, SPECTRUM_BANDS - 1)
-                val to = Math.exp(lo + (hi - lo) * (i + 1) / bars).toInt().coerceIn(from + 1, SPECTRUM_BANDS)
-                var m = -70f
-                for (b in from until to) m = maxOf(m, magnitudes[b])
-                // Los agudos tienen menos energía: les damos un empujón
-                (Math.pow(((m + 70f) / 70f).coerceIn(0f, 1f).toDouble(), 2.2).toFloat() * (1f + i / 22f)).coerceIn(0f, 1f)
-            }
-            javax.swing.SwingUtilities.invokeLater { spectrum = out }
-        }
         p.setOnEndOfMedia {
             scope.launch {
                 if (SleepTimer.consumeEndOfSong()) {
@@ -435,7 +427,101 @@ object Player {
                 } else next()
             }
         }
-        p.setOnError { scope.launch { error = "No se ha podido reproducir"; file.delete(); next() } }
+        p.setOnError {
+            scope.launch {
+                if (player !== p) return@launch
+                file.delete()
+                if (clip != null) useSong() else { error = "No se ha podido reproducir"; next() }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Audio del videoclip
+
+    private var swapJob: Job? = null
+
+    /**
+     * Pasa a sonar el audio de [video] en lugar del de [song], en el mismo segundo: es la misma
+     * escucha (la cola, las estadísticas y los me gusta siguen siendo de la canción). La canción no
+     * se para hasta que el otro está listo. Devuelve false si no se ha podido.
+     */
+    suspend fun useClip(song: Song, video: VideoStreams.Video): Boolean {
+        swapJob?.cancel()
+        while (isLoading && current?.id == song.id) delay(30)
+        if (current?.id != song.id) return false
+        // Sin empezar a sonar (al abrir la app): load() ya pondrá el audio que toca
+        if (clip == video.id || player == null) return true
+        val job = scope.async {
+            val loud = async { runCatching { kotlinx.coroutines.withTimeoutOrNull(4000) { Loudness.fetch(video.id) } } }
+            val file = clipFile(video) ?: return@async false
+            loud.await()
+            swap(song, file, video.id) { videoShown }
+        }
+        swapJob = job
+        return try { job.await() } catch (e: kotlinx.coroutines.CancellationException) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            false
+        } catch (e: Exception) { false }
+    }
+
+    /** Vuelve al audio de la canción, en el mismo segundo. */
+    fun useSong() {
+        swapJob?.cancel()
+        val song = current ?: return
+        if (clip == null) return
+        swapJob = scope.launch {
+            val done = try { swap(song, audioFile(song), null) { true } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
+            // Sin conexión y sin guardar: sigue el videoclip, salvo que sea él el que ha fallado
+            if (!done && current?.id == song.id && player?.error != null) { error = "No se ha podido reproducir"; next() }
+        }
+    }
+
+    private suspend fun swap(song: Song, file: File, id: String?, wanted: () -> Boolean): Boolean {
+        val p = withContext(Dispatchers.IO) { MediaPlayer(Media(file.toURI().toString())) }
+        var kept = false
+        try {
+            p.volume = 0.0
+            var waited = 0
+            while (p.status == MediaPlayer.Status.UNKNOWN && p.error == null && waited < 5000) { delay(20); waited += 20 }
+            if (p.error != null || p.status == MediaPlayer.Status.UNKNOWN) { file.delete(); return false }
+            // Si el otro ya ha terminado a estas alturas, sus últimos segundos
+            val total = p.totalDuration.toMillis().toLong()
+            fun target() = positionMs.coerceAtMost((total - 10_000).coerceAtLeast(0))
+            // En silencio hasta llegar a su sitio, mientras sigue sonando el de antes
+            val at = target()
+            fx { p.play(); p.seek(Duration.millis(at.toDouble())) }
+            waited = 0
+            while (p.currentTime.toMillis() < at + 1 && waited < 1500) { delay(20); waited += 20 }
+            if (current?.id != song.id || !wanted()) return false
+            cancelCrossfade()
+            val old = player
+            if (kotlin.math.abs(target() - p.currentTime.toMillis()) > 1000) fx { p.seek(Duration.millis(target().toDouble())) }
+            kept = true
+            player = p
+            clip = id
+            durationMs = total
+            attach(p, file)
+            applyVolume()
+            if (!isPlaying) fx { p.pause() }
+            old?.let { o -> o.onEndOfMedia = null; o.onError = null; fx { runCatching { o.stop(); o.dispose() } } }
+            return true
+        } finally {
+            if (!kept) fx { runCatching { p.stop(); p.dispose() } }
+        }
+    }
+
+    /** El audio de un videoclip, bajado entero (1 s); null si no se puede. */
+    private suspend fun clipFile(video: VideoStreams.Video): File? = withContext(Dispatchers.IO) {
+        val url = video.audioUrl ?: return@withContext null
+        val file = File(AppDirs.audio, video.id + ".m4a")
+        if (file.exists() && file.length() > 10_000) return@withContext file
+        val job = resolving.getOrPut(video.id) {
+            scope.async(Dispatchers.IO + SupervisorJob()) { AudioFetcher.downloadParallel(url, file); trimCache(); file }
+        }
+        try { job.await() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            System.err.println("Audio del videoclip ${video.id}: $e")
+            null
+        } finally { if (job.isCompleted) resolving.remove(video.id) }
     }
 
     // ------------------------------------------------------------------ Fundido entre canciones
@@ -456,9 +542,10 @@ object Player {
         if (durationMs - positionMs > secs * 1000L || durationMs < secs * 3000L) return
         if (SleepTimer.endOfSong) return
         val nextSong = queue.getOrNull(index + 1) ?: return
+        if (videoShown && VideoStreams.known(nextSong.id)?.ownAudio == true) return // entrará con el audio de su videoclip
         val nextFile = Downloads.fileFor(nextSong.id) ?: File(AppDirs.audio, nextSong.id + ".m4a").takeIf { it.exists() && it.length() > 10_000 } ?: return
         val old = player ?: return
-        val oldTarget = level(current?.id)
+        val oldTarget = level(heard)
         val target = level(nextSong.id)
         val incoming = MediaPlayer(Media(nextFile.toURI().toString()))
         incoming.volume = 0.0
@@ -467,7 +554,9 @@ object Player {
         // La nueva pasa a ser "la actual" ya
         old.onEndOfMedia = null
         flushListened()
+        swapJob?.cancel()
         index++
+        clip = null
         player = incoming
         attach(incoming, nextFile)
         positionMs = 0
@@ -497,6 +586,7 @@ object Player {
 
     private fun prefetch() {
         queue.getOrNull(index + 1)?.let { s -> scope.launch { runCatching { Loudness.fetch(s.id) }; runCatching { audioFile(s) } } }
+        if (videoShown) queue.getOrNull(index + 1)?.let { s -> scope.launch { VideoStreams.find(s.id).await()?.takeIf { it.ownAudio }?.let { clipFile(it) } } }
     }
 
     /** Al acabar la cola, sigue con canciones parecidas (como en el móvil). */
@@ -526,8 +616,10 @@ object Player {
         if (file.exists() && file.length() > 10_000) return file
         val job = resolving.getOrPut(song.id) {
             scope.async(Dispatchers.IO) {
-                val url = streamUrl(song.id)
-                AudioFetcher.download(url, file) {}
+                try { AudioFetcher.download(streamUrl(song.id), file) {} } catch (e: java.io.IOException) {
+                    // YouTube corta a algunos visitantes: con el que ya se sabe que funciona
+                    AudioFetcher.downloadParallel(VideoStreams.audioUrl(song.id) ?: throw e, file)
+                }
                 trimCache()
                 file
             }
@@ -560,7 +652,7 @@ object Player {
         if (total <= max) return
         files.sortedBy { it.lastModified() }.forEach { f ->
             if (total <= max) return
-            if (current?.id != null && f.name.startsWith(current!!.id)) return@forEach
+            if (current?.id != null && f.name.startsWith(current!!.id) || clip?.let { f.name.startsWith(it) } == true) return@forEach
             total -= f.length()
             f.delete()
         }

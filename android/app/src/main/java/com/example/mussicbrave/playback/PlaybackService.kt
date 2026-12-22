@@ -482,6 +482,47 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    // ------------------------------------------------------------------ Audio del videoclip
+
+    /** Se está cambiando el audio de la canción que suena: para el historial es la misma escucha. */
+    private var swapping = false
+
+    private fun setClip(songId: String, clip: String?, clipMs: Long) {
+        val player = mediaSession?.player as? ExoPlayer ?: return
+        val index = listOf(player.currentMediaItemIndex, player.nextMediaItemIndex)
+            .firstOrNull { it in 0 until player.mediaItemCount && player.getMediaItemAt(it).mediaId == songId } ?: return
+        useAudio(player, index, clip, clipMs)
+    }
+
+    private fun clearClips(alsoCurrent: Boolean, keep: Int = C.INDEX_UNSET) {
+        val player = mediaSession?.player as? ExoPlayer ?: return
+        for (i in 0 until player.mediaItemCount) {
+            if (i != keep && (alsoCurrent || i != player.currentMediaItemIndex)) useAudio(player, i, null, 0)
+        }
+    }
+
+    /** Cambia de dónde sale el audio de una canción de la cola; si es la que suena, sigue en el mismo segundo. */
+    private fun useAudio(player: ExoPlayer, index: Int, clip: String?, clipMs: Long) {
+        val item = player.getMediaItemAt(index)
+        if (item.clip == clip) return
+        val current = index == player.currentMediaItemIndex
+        // Si el otro es más corto y ya habría terminado, sus últimos segundos
+        val length = if (clip != null) clipMs else (VideoFinder.known(item.mediaId)?.songSeconds ?: 0) * 1000L
+        val position = player.currentPosition.let { if (length > 0) it.coerceAtMost((length - 10_000).coerceAtLeast(0)) else it }
+        // Media3 quita la canción y la mete de nuevo, con otro turno en el aleatorio: se le deja el suyo
+        val timeline = player.currentTimeline
+        val order = generateSequence(timeline.getFirstWindowIndex(true)) { timeline.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, true) }
+            .takeWhile { it != C.INDEX_UNSET }.toList().toIntArray()
+        swapping = current
+        try {
+            player.replaceMediaItem(index, item.withClip(clip))
+            if (order.size == player.mediaItemCount) player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
+            if (current) player.seekTo(index, position)
+        } finally {
+            swapping = false
+        }
+    }
+
     // ------------------------------------------------------------------ Eventos del reproductor
 
     private inner class PlayerEvents(private val player: ExoPlayer) : Player.Listener {
@@ -525,11 +566,13 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (swapping) return
             if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex && reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
             finishTracked(completed = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (swapping) return // al quitar la última del aleatorio, por un instante parece que ha acabado
             if (playbackState == Player.STATE_READY) {
                 player.duration.takeIf { it > 0 }?.let { trackedDurationMs = it }
             }
@@ -537,6 +580,9 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (swapping) return
+            // Las que ya no suenan vuelven a su propio audio (la siguiente la gestiona la pantalla del videoclip)
+            scope.launch { clearClips(alsoCurrent = false, keep = player.nextMediaItemIndex) }
             // Si la canción cambió sin pasar por onPositionDiscontinuity (cola nueva), cerramos la anterior
             if (trackedSong != null && trackedSong?.id != mediaItem?.mediaId) finishTracked(completed = false)
             trackedSong = if (restoring) null else mediaItem?.toSong()
@@ -591,6 +637,7 @@ class PlaybackService : MediaLibraryService() {
 
         /** Obtiene por adelantado el audio de las 2 siguientes y de la anterior para que cambiar sea casi instantáneo. */
         private fun prefetchAround() {
+            if (swapping) return
             // Es solo una optimización: si falla, nunca debe cortar los avisos del reproductor (coche, notificación…)
             try {
                 prefetchAroundUnsafe()
@@ -617,11 +664,21 @@ class PlaybackService : MediaLibraryService() {
             StreamResolver.prefetch(ids.distinct())
             // Y bajamos ya el principio de la siguiente: al pasar de canción suena al instante, aunque haya poca cobertura
             val next = player.nextMediaItemIndex
-            if (next != C.INDEX_UNSET) AudioCache.preload(this@PlaybackService, player.getMediaItemAt(next).mediaId)
+            if (next != C.INDEX_UNSET) player.getMediaItemAt(next).let { AudioCache.preload(this@PlaybackService, it.clip ?: it.mediaId) }
         }
 
         override fun onPlayerError(error: PlaybackException) {
             val currentId = player.currentMediaItem?.mediaId
+            // Ha fallado el audio del videoclip: sigue la canción con el suyo
+            player.currentMediaItem?.clip?.let { clip ->
+                StreamResolver.invalidate(clip)
+                scope.launch {
+                    if (player.currentMediaItem?.clip != clip) return@launch
+                    useAudio(player, player.currentMediaItemIndex, null, 0)
+                    player.prepare()
+                }
+                return
+            }
             // La URL puede haber caducado (las de YouTube duran unas horas): la volvemos a obtener una vez
             if (currentId != null && retriedId != currentId) {
                 retriedId = currentId
@@ -739,6 +796,8 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(COMMAND_SET_LEVEL_VOLUME, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_GET_AUDIO_SESSION, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SET_CLIP, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_CLEAR_CLIPS, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -766,6 +825,8 @@ class PlaybackService : MediaLibraryService() {
                 COMMAND_SET_LEVEL_VOLUME -> leveler.enabled = args.getBoolean(KEY_ENABLED, true)
                 COMMAND_SET_QUALITY -> StreamResolver.quality = args.getInt(KEY_AUDIO_QUALITY, 2)
                 COMMAND_SET_CROSSFADE -> crossfade?.durationMs = args.getInt(KEY_CROSSFADE_SECONDS, 0) * 1000L
+                COMMAND_SET_CLIP -> args.getString(KEY_SONG)?.let { setClip(it, args.getString(KEY_CLIP), args.getLong(KEY_CLIP_MS)) }
+                COMMAND_CLEAR_CLIPS -> clearClips(args.getBoolean(KEY_ENABLED))
                 COMMAND_GET_AUDIO_SESSION -> {
                     val id = (session.player as? ExoPlayer)?.audioSessionId ?: 0
                     return Futures.immediateFuture(
@@ -926,6 +987,13 @@ class PlaybackService : MediaLibraryService() {
 
         /** Sesión privada: no se guarda historial ni escuchas. */
         @Volatile var privateSession = false
+        /** Que una canción (la que suena o la siguiente) suene con el audio de su videoclip. */
+        const val COMMAND_SET_CLIP = "com.example.mussicbrave.SET_CLIP"
+        const val KEY_SONG = "song"
+        const val KEY_CLIP = "clip"
+        const val KEY_CLIP_MS = "clip_ms"
+        /** Todas con su propio audio otra vez (KEY_ENABLED: también la que suena). */
+        const val COMMAND_CLEAR_CLIPS = "com.example.mussicbrave.CLEAR_CLIPS"
         const val COMMAND_GET_AUDIO_SESSION = "com.example.mussicbrave.GET_AUDIO_SESSION"
         const val KEY_AUDIO_SESSION = "audio_session"
 
@@ -947,6 +1015,15 @@ fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
             .setIsBrowsable(false)
             .build()
     )
+    .build()
+
+/** El videoclip cuyo audio suena en lugar del de la canción, o null. */
+val MediaItem.clip: String? get() = mediaMetadata.extras?.getString(PlaybackService.KEY_CLIP)
+
+/** La misma canción (mismo id, misma ficha), pero sonando con el audio de [clip]; null = el suyo. */
+fun MediaItem.withClip(clip: String?): MediaItem = buildUpon()
+    .setUri("${PlaybackService.YT_SCHEME}:${clip ?: mediaId}")
+    .setMediaMetadata(mediaMetadata.buildUpon().setExtras(Bundle().apply { if (clip != null) putString(PlaybackService.KEY_CLIP, clip) }).build())
     .build()
 
 fun MediaItem.toSong(): Song = Song(

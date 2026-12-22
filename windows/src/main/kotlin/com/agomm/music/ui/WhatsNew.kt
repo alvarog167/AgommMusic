@@ -28,9 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 27
+private const val VERSION = 28
 
 private val news = listOf(
+    "🎬" to "Los videoclips cargan casi al momento y aparecen en más canciones. Si el videoclip dura distinto que la canción, al pulsar «Vídeo» suena con su propio audio",
+    "🪶" to "AgommMusic gasta mucho menos procesador en Windows, sobre todo en pausa",
+    "🔧" to "Menos canciones «no disponibles»: si YouTube corta el audio, la app lo intenta por otro camino",
     "🟢" to "Spotify en Ajustes: vincula tu cuenta, importa cuando quieras o desvincúlala",
     "🔧" to "Arreglado: las actualizaciones a veces se repetían una y otra vez",
     "⚡" to "El modo vídeo empieza en un par de segundos y el de la siguiente canción ya está preparado",

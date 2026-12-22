@@ -11,6 +11,7 @@ import com.agomm.music.Player
 import com.agomm.music.Song
 import com.agomm.music.ui.VideoSurface
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
@@ -33,12 +34,21 @@ fun main(args: Array<String>) {
             LaunchedEffect(Unit) {
                 window.toFront(); window.requestFocus()
                 setState("isPlaying", true)
-                var pos = 60_000L
-                repeat(70) { setState("positionMs", pos); delay(250); pos += 250 }
-                val b = window.bounds
-                val img = java.awt.Robot().createScreenCapture(java.awt.Rectangle(b.x, b.y, b.width, b.height))
-                javax.imageio.ImageIO.write(img, "png", java.io.File(args[1]))
-                println("CAPTURA ${b.width}x${b.height}")
+                val robot = java.awt.Robot()
+                fun shot() = robot.createScreenCapture(window.bounds)
+                var began = System.currentTimeMillis(); var from = 60_000L; var playing = true
+                launch { while (true) { setState("positionMs", if (playing) from + System.currentTimeMillis() - began else from); delay(30) } }
+                var n = 0
+                suspend fun step(name: String) {
+                    println(name); delay(3000)
+                    val at = Player.positionMs; val img = shot()
+                    javax.imageio.ImageIO.write(img, "png", java.io.File(args[1] + "-${n++}.png"))
+                    println("  captura en el segundo ${at / 1000.0}")
+                }
+                step("abrir en 1:00")
+                from = 150_000; began = System.currentTimeMillis(); step("saltar a 2:30")
+                from = 20_000; began = System.currentTimeMillis(); step("volver a 0:20")
+                from = Player.positionMs; playing = false; setState("isPlaying", false); delay(1000); step("pausa")
                 exitApplication()
             }
         }

@@ -113,6 +113,7 @@ fun main(args: Array<String>) {
             }
             // Cada vez que se abre la ventana se busca si hay versión nueva
             val shown = windowVisible && !state.isMinimized
+            androidx.compose.runtime.SideEffect { windowShown = shown }
             androidx.compose.runtime.LaunchedEffect(shown) { if (shown) { Updater.onOpen(); AccountSync.syncIfDue() } }
             // Icono junto al reloj de Windows con los controles básicos
             androidx.compose.runtime.DisposableEffect(Unit) {
@@ -194,6 +195,8 @@ fun main(args: Array<String>) {
 /** Para avisar de la canción nueva (si está activado y la ventana no está delante). */
 var trayIcon: java.awt.TrayIcon? = null
 var windowFocused by androidx.compose.runtime.mutableStateOf(true)
+/** La ventana está abierta y sin minimizar. */
+var windowShown by androidx.compose.runtime.mutableStateOf(true)
 
 fun notifySong(song: Song) {
     if (!Settings.songNotifications || windowFocused) return

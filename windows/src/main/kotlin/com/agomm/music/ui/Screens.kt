@@ -1121,112 +1121,115 @@ fun SettingsScreen() {
     var cache by remember { mutableStateOf(Player.cacheBytes()) }
     // Vuelve a mirar si están los archivos del administrador (para enseñar el panel de dispositivos)
     androidx.compose.runtime.LaunchedEffect(Unit) { com.agomm.music.Stats.refresh() }
-    Column(Modifier.fillMaxSize().smoothVerticalScroll().padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Ajustes", color = TextMain, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-        if (com.agomm.music.Stats.available) StatsCard()
-        SettingCard(
-            Icons.Default.SystemUpdateAlt, "Actualizaciones · versión " + com.agomm.music.AppRelease.name,
-            com.agomm.music.Updater.ready?.let { "La versión $it está lista" } ?: com.agomm.music.Updater.status.ifBlank { "Se descargan solas y se ponen al volver a abrir la app" }
-        ) {
-            val up = com.agomm.music.Updater
-            if ((up.ready != null || up.available != null) && up.canInstall) PillButton("Actualizar") { up.dismissed = false; up.updateNow() }
-            else PillButton("Buscar", filled = false) { up.checkNow() }
-        }
-        SettingCard(Icons.Default.PhoneAndroid, "Móvil", if (LinkServer.isLinked) "Vinculado con " + LinkServer.deviceName else "Sin vincular") {
-            PillButton(if (LinkServer.isLinked) "Ver" else "Vincular", filled = !LinkServer.isLinked) { Nav.go(Screen.Link) }
-        }
-        if (com.agomm.music.Account.available) AccountCard()
-        // Spotify: vincular la cuenta e importar desde aquí cuando quieras (la ventana del principio sale solo una vez)
-        var spotifyLinked by remember(Nav.showSpotifyAccount) { mutableStateOf(com.agomm.music.SpotifyAccount.isSignedIn()) }
-        SettingCard(androidx.compose.material.icons.Icons.Default.LibraryMusic, "Spotify",
-            if (spotifyLinked) "Cuenta vinculada · importa tus listas y tus Me gusta" else "Vincula tu cuenta para importar tus listas y tus Me gusta") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (spotifyLinked) PillButton("Desvincular", filled = false) {
-                    com.agomm.music.SpotifyAccount.signOut(); spotifyLinked = false; Nav.toast("Cuenta de Spotify desvinculada")
-                }
-                PillButton(if (spotifyLinked) "Importar" else "Vincular") { Nav.showSpotifyAccount = true }
+    val settingsScroll = androidx.compose.foundation.rememberScrollState()
+    WithScrollbar(settingsScroll, Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().smoothVerticalScroll(settingsScroll).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Ajustes", color = TextMain, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            if (com.agomm.music.Stats.available) StatsCard()
+            SettingCard(
+                Icons.Default.SystemUpdateAlt, "Actualizaciones · versión " + com.agomm.music.AppRelease.name,
+                com.agomm.music.Updater.ready?.let { "La versión $it está lista" } ?: com.agomm.music.Updater.status.ifBlank { "Se descargan solas y se ponen al volver a abrir la app" }
+            ) {
+                val up = com.agomm.music.Updater
+                if ((up.ready != null || up.available != null) && up.canInstall) PillButton("Actualizar") { up.dismissed = false; up.updateNow() }
+                else PillButton("Buscar", filled = false) { up.checkNow() }
             }
-        }
-        SettingCard(Icons.Default.Storage, "Música guardada en el PC", "Ocupa " + (cache / (1024 * 1024)) + " MB de 1 GB · lo que más escuchas suena al instante") {
-            PillButton("Vaciar", filled = false) { Player.clearCache(); cache = Player.cacheBytes(); Nav.toast("Caché vaciada") }
-        }
-        Column(Modifier.width(640.dp).clip(RoundedCornerShape(12.dp)).background(PanelHover).padding(18.dp)) {
-            Text("Color de la app", color = TextMain, fontWeight = FontWeight.Bold)
-            Text("Botones, barras y detalles", color = TextSub, fontSize = 13.sp)
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Accent.options.forEach { (name, c) ->
-                    val sel = Accent.name == name
-                    val ring by animateFloatAsState(if (sel) 1f else 0f, tween(200))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Accent.choose(name) }.padding(6.dp)) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = ring)).padding(3.dp)) {
-                            Box(Modifier.fillMaxSize().clip(CircleShape).background(c))
+            SettingCard(Icons.Default.PhoneAndroid, "Móvil", if (LinkServer.isLinked) "Vinculado con " + LinkServer.deviceName else "Sin vincular") {
+                PillButton(if (LinkServer.isLinked) "Ver" else "Vincular", filled = !LinkServer.isLinked) { Nav.go(Screen.Link) }
+            }
+            if (com.agomm.music.Account.available) AccountCard()
+            // Spotify: vincular la cuenta e importar desde aquí cuando quieras (la ventana del principio sale solo una vez)
+            var spotifyLinked by remember(Nav.showSpotifyAccount) { mutableStateOf(com.agomm.music.SpotifyAccount.isSignedIn()) }
+            SettingCard(androidx.compose.material.icons.Icons.Default.LibraryMusic, "Spotify",
+                if (spotifyLinked) "Cuenta vinculada · importa tus listas y tus Me gusta" else "Vincula tu cuenta para importar tus listas y tus Me gusta") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (spotifyLinked) PillButton("Desvincular", filled = false) {
+                        com.agomm.music.SpotifyAccount.signOut(); spotifyLinked = false; Nav.toast("Cuenta de Spotify desvinculada")
+                    }
+                    PillButton(if (spotifyLinked) "Importar" else "Vincular") { Nav.showSpotifyAccount = true }
+                }
+            }
+            SettingCard(Icons.Default.Storage, "Música guardada en el PC", "Ocupa " + (cache / (1024 * 1024)) + " MB de 1 GB · lo que más escuchas suena al instante") {
+                PillButton("Vaciar", filled = false) { Player.clearCache(); cache = Player.cacheBytes(); Nav.toast("Caché vaciada") }
+            }
+            Column(Modifier.width(640.dp).clip(RoundedCornerShape(12.dp)).background(PanelHover).padding(18.dp)) {
+                Text("Color de la app", color = TextMain, fontWeight = FontWeight.Bold)
+                Text("Botones, barras y detalles", color = TextSub, fontSize = 13.sp)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Accent.options.forEach { (name, c) ->
+                        val sel = Accent.name == name
+                        val ring by animateFloatAsState(if (sel) 1f else 0f, tween(200))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Accent.choose(name) }.padding(6.dp)) {
+                            Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = ring)).padding(3.dp)) {
+                                Box(Modifier.fillMaxSize().clip(CircleShape).background(c))
+                            }
+                            Text(name, color = if (sel) TextMain else TextSub, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                         }
-                        Text(name, color = if (sel) TextMain else TextSub, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             }
-        }
-        SettingSwitchRow("Reproducción automática", "Al acabar la cola, sigue con canciones parecidas", com.agomm.music.Settings.autoplay) { com.agomm.music.Settings.changeAutoplay(it) }
-        SettingSwitchRow("Sesión privada", "No se guarda en el historial ni cambia tus recomendaciones", com.agomm.music.Settings.privateSession) { com.agomm.music.Settings.changePrivate(it) }
-        SettingSwitchRow("Igualar volumen", "Todas las canciones suenan a un volumen parecido, sin saltos de una a otra", com.agomm.music.Settings.normalize) { com.agomm.music.Settings.changeNormalize(it) }
-        Column(Modifier.width(640.dp).clip(RoundedCornerShape(12.dp)).background(PanelHover).padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Fundido entre canciones", color = TextMain, fontWeight = FontWeight.Bold)
-                    Text("Mezcla el final de una con el principio de la siguiente", color = TextSub, fontSize = 13.sp)
+            SettingSwitchRow("Reproducción automática", "Al acabar la cola, sigue con canciones parecidas", com.agomm.music.Settings.autoplay) { com.agomm.music.Settings.changeAutoplay(it) }
+            SettingSwitchRow("Sesión privada", "No se guarda en el historial ni cambia tus recomendaciones", com.agomm.music.Settings.privateSession) { com.agomm.music.Settings.changePrivate(it) }
+            SettingSwitchRow("Igualar volumen", "Todas las canciones suenan a un volumen parecido, sin saltos de una a otra", com.agomm.music.Settings.normalize) { com.agomm.music.Settings.changeNormalize(it) }
+            Column(Modifier.width(640.dp).clip(RoundedCornerShape(12.dp)).background(PanelHover).padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Fundido entre canciones", color = TextMain, fontWeight = FontWeight.Bold)
+                        Text("Mezcla el final de una con el principio de la siguiente", color = TextSub, fontSize = 13.sp)
+                    }
+                    Text(if (com.agomm.music.Settings.crossfadeSec == 0) "No" else "${com.agomm.music.Settings.crossfadeSec} s", color = Green, fontWeight = FontWeight.Bold)
                 }
-                Text(if (com.agomm.music.Settings.crossfadeSec == 0) "No" else "${com.agomm.music.Settings.crossfadeSec} s", color = Green, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                ThinSlider(com.agomm.music.Settings.crossfadeSec / 12f, Modifier.fillMaxWidth(),
+                    onChange = { com.agomm.music.Settings.changeCrossfade((it * 12).toInt()) }, onCommit = { com.agomm.music.Settings.changeCrossfade((it * 12).toInt()) })
             }
-            Spacer(Modifier.height(8.dp))
-            ThinSlider(com.agomm.music.Settings.crossfadeSec / 12f, Modifier.fillMaxWidth(),
-                onChange = { com.agomm.music.Settings.changeCrossfade((it * 12).toInt()) }, onCommit = { com.agomm.music.Settings.changeCrossfade((it * 12).toInt()) })
-        }
-        SettingCard(Icons.Default.HighQuality, "Calidad de audio", if (com.agomm.music.Settings.quality == 1) "Alta · el mejor sonido" else "Ahorro · gasta menos datos") {
-            PillButton(if (com.agomm.music.Settings.quality == 1) "Alta" else "Ahorro", filled = com.agomm.music.Settings.quality == 1) {
-                com.agomm.music.Settings.changeQuality(1 - com.agomm.music.Settings.quality)
-            }
-        }
-        SettingCard(Icons.Default.GraphicEq, "Ecualizador", if (com.agomm.music.Equalizer.enabled) "Activado · " + com.agomm.music.Equalizer.preset else "Desactivado") {
-            PillButton("Abrir", filled = false) { Nav.showEqualizer = true }
-        }
-        SettingCard(Icons.Default.DownloadForOffline, "Descargas", "Ocupan " + (com.agomm.music.Downloads.bytes() / (1024 * 1024)) + " MB · " + songsLabel(com.agomm.music.Downloads.songs.size)) {
-            PillButton("Abrir carpeta", filled = false) { com.agomm.music.Downloads.openFolder() }
-            PillButton("Ver", filled = false) { Nav.go(Screen.Downloads) }
-        }
-        SettingCard(
-            Icons.Default.Folder, "Carpeta de descargas",
-            com.agomm.music.Downloads.dir.absolutePath + (if (com.agomm.music.Downloads.isDefaultDir) " · carpeta por defecto" else "")
-        ) {
-            PillButton("Cambiar", filled = false) {
-                javax.swing.SwingUtilities.invokeLater {
-                    val chooser = javax.swing.JFileChooser(com.agomm.music.Downloads.dir).apply {
-                        fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
-                        dialogTitle = "Elige dónde guardar las descargas"
-                    }
-                    if (chooser.showDialog(null, "Usar esta carpeta") == javax.swing.JFileChooser.APPROVE_OPTION) {
-                        val ok = com.agomm.music.Downloads.changeDir(chooser.selectedFile)
-                        Nav.toast(if (ok) "Las descargas se guardarán en esta carpeta" else "No se pudo usar esa carpeta")
-                    }
+            SettingCard(Icons.Default.HighQuality, "Calidad de audio", if (com.agomm.music.Settings.quality == 1) "Alta · el mejor sonido" else "Ahorro · gasta menos datos") {
+                PillButton(if (com.agomm.music.Settings.quality == 1) "Alta" else "Ahorro", filled = com.agomm.music.Settings.quality == 1) {
+                    com.agomm.music.Settings.changeQuality(1 - com.agomm.music.Settings.quality)
                 }
             }
+            SettingCard(Icons.Default.GraphicEq, "Ecualizador", if (com.agomm.music.Equalizer.enabled) "Activado · " + com.agomm.music.Equalizer.preset else "Desactivado") {
+                PillButton("Abrir", filled = false) { Nav.showEqualizer = true }
+            }
+            SettingCard(Icons.Default.DownloadForOffline, "Descargas", "Ocupan " + (com.agomm.music.Downloads.bytes() / (1024 * 1024)) + " MB · " + songsLabel(com.agomm.music.Downloads.songs.size)) {
+                PillButton("Abrir carpeta", filled = false) { com.agomm.music.Downloads.openFolder() }
+                PillButton("Ver", filled = false) { Nav.go(Screen.Downloads) }
+            }
+            SettingCard(
+                Icons.Default.Folder, "Carpeta de descargas",
+                com.agomm.music.Downloads.dir.absolutePath + (if (com.agomm.music.Downloads.isDefaultDir) " · carpeta por defecto" else "")
+            ) {
+                PillButton("Cambiar", filled = false) {
+                    javax.swing.SwingUtilities.invokeLater {
+                        val chooser = javax.swing.JFileChooser(com.agomm.music.Downloads.dir).apply {
+                            fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
+                            dialogTitle = "Elige dónde guardar las descargas"
+                        }
+                        if (chooser.showDialog(null, "Usar esta carpeta") == javax.swing.JFileChooser.APPROVE_OPTION) {
+                            val ok = com.agomm.music.Downloads.changeDir(chooser.selectedFile)
+                            Nav.toast(if (ok) "Las descargas se guardarán en esta carpeta" else "No se pudo usar esa carpeta")
+                        }
+                    }
+                }
+            }
+            SettingSwitchRow("Abrir al encender el PC", "AgommMusic se abre sola (minimizada) al iniciar Windows", com.agomm.music.Settings.startWithWindows) { com.agomm.music.Settings.changeStartWithWindows(it) }
+            SettingSwitchRow("Avisar al cambiar de canción", "Un aviso de Windows con la canción nueva cuando AgommMusic está en segundo plano", com.agomm.music.Settings.songNotifications) { com.agomm.music.Settings.changeSongNotifications(it) }
+            SettingSwitchRow("Seguir sonando al cerrar", "Al cerrar la ventana se queda en el icono junto al reloj", com.agomm.music.Settings.closeToTray) { com.agomm.music.Settings.changeCloseToTray(it) }
+            SettingCard(Icons.Default.Keyboard, "Atajos de teclado", "Pulsa F1 en cualquier momento para verlos") {
+                PillButton("Ver", filled = false) { Nav.showShortcuts = true }
+            }
+            SettingCard(Icons.Default.Policy, "Privacidad", "Qué datos se guardan y tus derechos") {
+                PillButton("Ver", filled = false) { Legal.open(Legal.PRIVACY) }
+            }
+            SettingCard(Icons.Default.Gavel, "Condiciones de uso y aviso legal", "Las normas de la app") {
+                PillButton("Ver", filled = false) { Legal.open(Legal.TERMS) }
+            }
+            SettingCard(Icons.Default.Code, "Licencias", "Código abierto (GPLv3) y librerías que usa") {
+                PillButton("Ver", filled = false) { Legal.showLicenses = true }
+            }
+            SettingCard(Icons.Default.Computer, "AgommMusic para Windows", "Versión " + com.agomm.music.AppRelease.name + " · software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify") {}
         }
-        SettingSwitchRow("Abrir al encender el PC", "AgommMusic se abre sola (minimizada) al iniciar Windows", com.agomm.music.Settings.startWithWindows) { com.agomm.music.Settings.changeStartWithWindows(it) }
-        SettingSwitchRow("Avisar al cambiar de canción", "Un aviso de Windows con la canción nueva cuando AgommMusic está en segundo plano", com.agomm.music.Settings.songNotifications) { com.agomm.music.Settings.changeSongNotifications(it) }
-        SettingSwitchRow("Seguir sonando al cerrar", "Al cerrar la ventana se queda en el icono junto al reloj", com.agomm.music.Settings.closeToTray) { com.agomm.music.Settings.changeCloseToTray(it) }
-        SettingCard(Icons.Default.Keyboard, "Atajos de teclado", "Pulsa F1 en cualquier momento para verlos") {
-            PillButton("Ver", filled = false) { Nav.showShortcuts = true }
-        }
-        SettingCard(Icons.Default.Policy, "Privacidad", "Qué datos se guardan y tus derechos") {
-            PillButton("Ver", filled = false) { Legal.open(Legal.PRIVACY) }
-        }
-        SettingCard(Icons.Default.Gavel, "Condiciones de uso y aviso legal", "Las normas de la app") {
-            PillButton("Ver", filled = false) { Legal.open(Legal.TERMS) }
-        }
-        SettingCard(Icons.Default.Code, "Licencias", "Código abierto (GPLv3) y librerías que usa") {
-            PillButton("Ver", filled = false) { Legal.showLicenses = true }
-        }
-        SettingCard(Icons.Default.Computer, "AgommMusic para Windows", "Versión " + com.agomm.music.AppRelease.name + " · software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify") {}
     }
     LicensesDialog()
 }

@@ -10,6 +10,8 @@ import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 
+private val keep = mutableListOf<MediaPlayer>() // sin esto Java se lleva el reproductor a medias
+
 /** Mide cuánto tarda el modo vídeo en poder empezar. Uso: VideoTimingKt <videoId>... */
 fun main(args: Array<String>) = runBlocking {
     NewPipe.init(NewPipeDownloader.instance, Localization("es", "ES"), ContentCountry("ES"))
@@ -23,7 +25,7 @@ fun main(args: Array<String>) = runBlocking {
         val ready = CompletableDeferred<String>()
         Platform.runLater {
             runCatching {
-                val p = MediaPlayer(Media(url))
+                val p = MediaPlayer(Media(url)).also { keep += it }
                 p.setOnReady { ready.complete("listo"); p.dispose() }
                 p.setOnError { ready.complete("error ${p.error?.message}") }
             }.onFailure { ready.complete("excepcion ${it.message}") }

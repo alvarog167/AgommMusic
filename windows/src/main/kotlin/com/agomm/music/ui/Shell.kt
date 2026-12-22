@@ -200,7 +200,11 @@ fun App() = Box(Modifier.fillMaxSize()) {
     androidx.compose.runtime.LaunchedEffect(Player.current?.id) {
         Player.current?.let { LyricsRepository.prefetch(it) }
         Player.queue.getOrNull(Player.index + 1)?.let { LyricsRepository.prefetch(it) }
-        Player.queue.getOrNull(Player.index + 1)?.let { if (Nav.videoMode) com.agomm.music.ui.VideoCache.prefetch(it.id) }
+        if (Nav.videoMode) Player.queue.getOrNull(Player.index + 1)?.let { com.agomm.music.VideoStreams.prefetch(it.id) }
+    }
+    // Con el reproductor abierto, la dirección del videoclip ya pedida: al pulsar «Vídeo» sale al momento
+    androidx.compose.runtime.LaunchedEffect(Player.current?.id, Nav.nowPlaying) {
+        if (Nav.nowPlaying) Player.current?.let { com.agomm.music.VideoStreams.find(it.id) }
     }
     UpdateDialog()
     // Reproduciendo a pantalla completa: sube desde abajo como en el móvil
@@ -486,32 +490,36 @@ private fun LyricsPanel() {
         }
         if (!l.isSynced) {
             val plainState = androidx.compose.foundation.lazy.rememberLazyListState()
-            LazyColumn(Modifier.smoothWheel(plainState).padding(horizontal = 20.dp), state = plainState) {
-                item { Text(l.plain, color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp) }
+            WithScrollbar(plainState, Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.smoothWheel(plainState).padding(horizontal = 20.dp), state = plainState) {
+                    item { Text(l.plain, color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp) }
+                }
             }
             return@Column
         }
         val position = rememberSmoothPositionMs()
-        val current = l.currentIndex(position + 300)
+        val current = rememberCurrentLine(l, position)
         val state = rememberLazyListState()
         LaunchedEffect(current) { if (current > 2) state.animateScrollToItem(current - 2) else state.animateScrollToItem(0) }
-        LazyColumn(Modifier.smoothWheel(state).padding(horizontal = 20.dp), state = state) {
-            itemsIndexed(l.synced) { i, line ->
-                val c by animateColorAsState(
-                    when {
-                        i == current -> Color.White.copy(alpha = 0.4f)
-                        i < current -> Color.White.copy(alpha = 0.55f)
-                        else -> Color.Black.copy(alpha = 0.55f)
-                    }, tween(250)
-                )
-                KaraokeText(
-                    line.text.ifBlank { "♪" },
-                    progress = if (i == current) lineProgress(l, i, position) else 0f,
-                    dimColor = c, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp,
-                    modifier = Modifier.fillMaxWidth().clickable { Player.seek(line.timeMs) }.padding(vertical = 6.dp)
-                )
+        WithScrollbar(state, Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.smoothWheel(state).padding(horizontal = 20.dp), state = state) {
+                itemsIndexed(l.synced) { i, line ->
+                    val c by animateColorAsState(
+                        when {
+                            i == current -> Color.White.copy(alpha = 0.4f)
+                            i < current -> Color.White.copy(alpha = 0.55f)
+                            else -> Color.Black.copy(alpha = 0.55f)
+                        }, tween(250)
+                    )
+                    KaraokeText(
+                        line.text.ifBlank { "♪" },
+                        progressAt = if (i == current) ({ lineProgress(l, i, position()) }) else null,
+                        dimColor = c, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { Player.seek(line.timeMs) }.padding(vertical = 6.dp)
+                    )
+                }
+                item { Spacer(Modifier.height(200.dp)) }
             }
-            item { Spacer(Modifier.height(200.dp)) }
         }
     }
 }

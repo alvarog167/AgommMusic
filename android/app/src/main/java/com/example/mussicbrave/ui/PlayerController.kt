@@ -17,6 +17,7 @@ import com.example.mussicbrave.Song
 import com.example.mussicbrave.playback.PlaybackService
 import com.example.mussicbrave.playback.PlaybackStore
 import com.example.mussicbrave.playback.toMediaItem
+import com.example.mussicbrave.playback.clip
 import com.example.mussicbrave.playback.toSong
 import kotlinx.coroutines.launch
 
@@ -101,6 +102,27 @@ class PlayerController(
         private set
     var currentSong by mutableStateOf<Song?>(null)
         private set
+    /** Videoclip cuyo audio suena en lugar del de la canción (los que duran distinto), o null. */
+    var clip by mutableStateOf<String?>(null)
+        private set
+    /** La que sonará después, también en aleatorio. */
+    val nextSong: Song? get() = player.nextMediaItemIndex.takeIf { it in 0 until player.mediaItemCount }?.let { player.getMediaItemAt(it).toSong() }
+
+    /** La canción (la que suena o la siguiente) pasa a sonar con el audio de su videoclip. */
+    fun useClip(songId: String, clip: String, clipMs: Long) {
+        player.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_SET_CLIP, Bundle.EMPTY),
+            Bundle().apply { putString(PlaybackService.KEY_SONG, songId); putString(PlaybackService.KEY_CLIP, clip); putLong(PlaybackService.KEY_CLIP_MS, clipMs) }
+        )
+    }
+
+    /** Vuelve al audio de las canciones; sin [current], la que suena se queda como está. */
+    fun useSongs(current: Boolean) {
+        player.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_CLEAR_CLIPS, Bundle.EMPTY),
+            Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, current) }
+        )
+    }
 
     /** "Quiere sonar" (incluye mientras carga), que es lo que debe reflejar el botón de play. */
     var isPlaying by mutableStateOf(false)
@@ -260,6 +282,7 @@ class PlayerController(
     private fun syncCurrent() {
         currentIndex = player.currentMediaItemIndex.coerceAtLeast(0)
         currentSong = player.currentMediaItem?.toSong()
+        clip = player.currentMediaItem?.clip
         syncDuration()
     }
 
