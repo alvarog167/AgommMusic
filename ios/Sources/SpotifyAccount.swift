@@ -288,10 +288,10 @@ struct SpotifyAccountView: View {
         .navigationTitle(yt ? "YouTube Music" : tr("Tu cuenta de Spotify")).navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(working != nil)
         .task {
-            if !ready { signedIn = !yt && SpotifyAccount.signedIn; ready = true }
+            if !ready { signedIn = yt ? YtMusicAccount.signedIn : SpotifyAccount.signedIn; ready = true }
             if signedIn, list == nil { await load() }
         }
-        .onDisappear { job?.cancel(); if yt { Task { await YtMusicAccount.shared.forget() } } }
+        .onDisappear { job?.cancel() }
     }
 
     private var content: some View {
@@ -326,8 +326,8 @@ struct SpotifyAccountView: View {
                     Button(chosen.count == list.count ? tr("Quitar todas") : tr("Elegir todas")) { chosen = chosen.count == list.count ? [] : Set(list.map(\.id)) }.font(.fig(14, .bold)).foregroundColor(.accentGreen)
                 }
                 .disabled(working != nil)
-                if !yt { Button(tr("Desvincular Spotify")) { Task { await SpotifyAccount.shared.signOut(); dismiss() } }
-                    .font(.fig(15)).foregroundColor(Color(hex: 0xE35A5A)).listRowBackground(Color.elevated).disabled(working != nil) }
+                Button(yt ? tr("Cerrar sesión") : tr("Desvincular Spotify")) { Task { if yt { await YtMusicAccount.shared.forget() } else { await SpotifyAccount.shared.signOut() }; dismiss() } }
+                    .font(.fig(15)).foregroundColor(Color(hex: 0xE35A5A)).listRowBackground(Color.elevated).disabled(working != nil)
             } else if error == nil { HStack { Spacer(); ProgressView().tint(.white); Spacer() }.listRowBackground(Color.clear) }
         }
         .scrollContentBackground(.hidden)

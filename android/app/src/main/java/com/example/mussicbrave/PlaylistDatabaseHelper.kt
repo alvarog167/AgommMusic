@@ -652,10 +652,10 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
     }
 
     /**
-     * Mantiene pequeño el registro de escuchas: borra lo de hace más de un año y, si aun así
-     * hay demasiadas, deja solo las [maxRows] más recientes (≈150 bytes cada una → ~3 MB como mucho).
+     * Mantiene pequeño el registro de escuchas: guarda los dos últimos años enteros y el de ahora («Tu año») y, si aun así
+     * hay demasiadas, deja solo las [maxRows] más recientes (≈150 bytes cada una → ~9 MB como mucho).
      */
-    fun prunePlayEvents(maxAgeMs: Long = 365L * 24 * 60 * 60 * 1000, maxRows: Int = 20_000) {
+    fun prunePlayEvents(maxAgeMs: Long = 1100L * 24 * 60 * 60 * 1000, maxRows: Int = 60_000) {
         val db = writableDatabase
         db.delete(TABLE_PLAY_EVENTS, "$KEY_TIMESTAMP < ?", arrayOf((System.currentTimeMillis() - maxAgeMs).toString()))
         db.execSQL(

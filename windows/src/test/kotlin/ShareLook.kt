@@ -17,7 +17,7 @@ fun main(args: Array<String>) = runBlocking {
     save("previa.jpg", ShareImages.preview("Verano en la playa", songs))
     save("letra.png", ShareImages.png(ShareImages.art(songs[2].thumbnailUrl).lyrics("Canción de prueba", "Artista de prueba", listOf("Primera línea de la letra", "y otra un poco más larga que la primera", "Aquí va la tercera"), emptyList())))
     val year = YearRecap(2026, 34567, 9000, 800, 210, listOf(Triple("Queen", 900L, songs[2].thumbnailUrl), Triple("Ed Sheeran", 700L, songs[1].thumbnailUrl), Triple("Luis Fonsi", 600L, songs[0].thumbnailUrl), Triple("Bruno Mars", 500L, songs[3].thumbnailUrl), Triple("Rick Astley", 400L, songs[4].thumbnailUrl)),
-        songs.take(5).map { it to 40 }, List(12) { 10L }, List(24) { 10L }, null, 0, null, songs)
+        songs.take(5).map { it to 40 }, List(12) { 10L }, List(24) { 10L }, null, 0, null, emptyMap(), songs)
     save("anio.png", ShareImages.png(ShareImages.year(year)!!))
     val logoOnly = { cover: String -> runBlocking { ShareImages.art(cover) } }
     save("jam.jpg", ShareImages.jpeg(logoOnly(songs[4].thumbnailUrl).wide("Únete a mi Jam", "Añade canciones y vota la siguiente", emptyList())))

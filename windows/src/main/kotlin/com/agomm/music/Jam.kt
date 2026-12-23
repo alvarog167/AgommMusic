@@ -46,7 +46,8 @@ import javax.crypto.spec.PBEKeySpec
 object Jam {
     data class Item(val song: Song, val by: String, val byName: String, val votes: Set<String>, val at: Long)
     data class Member(val id: String, val name: String)
-    data class Room(val host: String, val members: List<Member>, val items: List<Item>, val now: Song?, val playing: Boolean)
+    /** [lists]: el anfitrión sabe recibir playlists enteras (desde la 3.12). */
+    data class Room(val host: String, val members: List<Member>, val items: List<Item>, val now: Song?, val playing: Boolean, val lists: Boolean = true)
     enum class Link { CONNECTING, WIFI, INTERNET, LOST }
 
     /** Lo que pone cada app: la dirección del servidor, la sesión, el cifrado y su cola de música. */
@@ -81,8 +82,9 @@ object Jam {
 
     private const val ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // sin 0/O ni 1/I, que se confunden
     private const val PORT = 47113
-    private const val MAX_ITEMS = 100
-    private const val MAX_EACH = 25
+    private const val MAX_ITEMS = 300
+    const val MAX_EACH = 200
+    private const val OLD_EACH = 25 // lo que admite un anfitrión con la 3.11
     private const val MAX_PEOPLE = 30
     private const val MAX_LINE = 100_000
 
@@ -131,6 +133,36 @@ object Jam {
     }
 
     fun add(song: Song) = act("add", null, song)
+
+    /** [addAll], y lo que hay que decirle a quien la carga. */
+    fun load(songs: List<Song>): String {
+        val r = room ?: return ""
+        val there = r.items.mapTo(HashSet()) { it.song.id }.apply { r.now?.let { add(it.id) } }
+        val new = songs.distinctBy { it.id }.count { it.id !in there }
+        val n = addAll(songs)
+        return when {
+            new == 0 -> tr("Ya están todas en el Jam")
+            n == 0 -> tr("No caben más canciones en el Jam")
+            n < new -> tr("Han entrado {0}: no caben más", songsLabel(n))
+            else -> tr("Añadidas {0}", songsLabel(n))
+        }
+    }
+
+    /**
+     * Una playlist entera. Entra sin votos: lo que alguien añada o vote suena antes, y la playlist rellena el resto.
+     * Devuelve cuántas entran.
+     */
+    fun addAll(songs: List<Song>): Int {
+        val r = room ?: return 0
+        val there = r.items.mapTo(HashSet()) { it.song.id }.apply { r.now?.let { add(it.id) } }
+        val space = minOf((if (r.lists) MAX_EACH else OLD_EACH) - r.items.count { it.by == me }, MAX_ITEMS - r.items.size)
+        val l = songs.filter { okId.matches(it.id) && it.title.isNotBlank() }.distinctBy { it.id }.filter { it.id !in there }.take(maxOf(0, space))
+        if (l.isEmpty()) return 0
+        if (!r.lists) { l.forEach { add(it) }; return l.size }
+        val o = command("list").put("l", JSONArray().apply { l.forEach { put(json(it)) } })
+        if (hosting) onCommand(o) else { val text = platform.seal(token, o); scope.launch { wires.forEach { runCatching { it.send(text) } } } }
+        return l.size
+    }
     fun vote(id: String, on: Boolean) = act("vote", id, null, on)
     fun remove(id: String) = act("remove", id, null)
     fun canRemove(i: Item) = hosting || i.by == me
@@ -241,6 +273,17 @@ object Jam {
                     else if (items.size < MAX_ITEMS && items.count { it.by == id } < MAX_EACH) items += Item(s, id, name, setOf(id), System.currentTimeMillis())
                     changed = true; queue = true
                 }
+                "list" -> o.optJSONArray("l")?.let { a ->
+                    val at = System.currentTimeMillis()
+                    val there = items.mapTo(HashSet()) { it.song.id }
+                    var mine = items.count { it.by == id }
+                    for (k in 0 until minOf(a.length(), MAX_EACH)) {
+                        if (items.size >= MAX_ITEMS || mine >= MAX_EACH) break
+                        val s = song(a.optJSONObject(k)) ?: continue
+                        if (s.id != now?.id && there.add(s.id)) { items += Item(s, id, name, emptySet(), at + k); mine++ }
+                    }
+                    changed = true; queue = true
+                }
                 "vote" -> if (i >= 0) {
                     items[i] = items[i].let { it.copy(votes = if (o.optBoolean("on", true)) it.votes + id else it.votes - id) }
                     changed = true; queue = true
@@ -268,7 +311,10 @@ object Jam {
             if (synchronized(lock) { members.entries.removeAll { it.key != me && it.value.at < limit } }) room = snapshot()
             else if (!changed && System.currentTimeMillis() - last < 15_000) continue
             last = System.currentTimeMillis()
-            val text = platform.seal(token, JSONObject().put("s", json(snapshot())))
+            var r = snapshot()
+            var text = platform.seal(token, JSONObject().put("s", json(r)))
+            // Una lista larguísima no cabe en un mensaje: se manda lo primero, que es lo que va a sonar
+            while (text.length > MAX_LINE - 2_000 && r.items.size > 10) { r = r.copy(items = r.items.take(r.items.size * 3 / 4)); text = platform.seal(token, JSONObject().put("s", json(r))) }
             wires.forEach { runCatching { it.send(text) } }
             delay(400)
         }
@@ -438,6 +484,13 @@ object Jam {
         }
     }
 
+    /** Las direcciones de mi misma red de casa (como mucho 254 por red). */
+    private fun neighbours(): List<InetAddress> = runCatching {
+        NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }.flatMap { it.interfaceAddresses.asSequence() }
+            .filter { it.address is java.net.Inet4Address && it.address.isSiteLocalAddress && it.networkPrefixLength >= 16 }.map { it.address.address }.distinctBy { it.take(3) }.take(3)
+            .flatMap { mine -> (1..254).asSequence().filter { it.toByte() != mine[3] }.map { InetAddress.getByAddress(byteArrayOf(mine[0], mine[1], mine[2], it.toByte())) } }.toList()
+    }.getOrDefault(emptyList())
+
     private suspend fun findOnWifi(): InetSocketAddress? = withContext(Dispatchers.IO) {
         runCatching {
             DatagramSocket().use { d ->
@@ -450,8 +503,10 @@ object Jam {
                 }
                 if (test == 1) to += InetAddress.getLoopbackAddress()
                 val buf = ByteArray(200)
-                repeat(4) {
+                repeat(4) { n ->
                     to.forEach { a -> runCatching { d.send(DatagramPacket(ask, ask.size, a, PORT)) } }
+                    // Un iPhone no oye las preguntas al aire (Apple no lo deja): a la segunda se pregunta casa por casa
+                    if (n == 1 || n == 2) neighbours().forEach { a -> runCatching { d.send(DatagramPacket(ask, ask.size, a, PORT)) } }
                     val p = DatagramPacket(buf, buf.size)
                     while (runCatching { d.receive(p) }.isSuccess) {
                         val w = String(p.data, 0, p.length).split(" ")
@@ -509,7 +564,7 @@ object Jam {
         return Song(id, o.optString("t").take(200).ifBlank { return null }, o.optString("a").take(200), th)
     }
 
-    private fun json(r: Room) = JSONObject().put("h", r.host).put("p", r.playing)
+    private fun json(r: Room) = JSONObject().put("h", r.host).put("p", r.playing).put("l", 1)
         .put("now", r.now?.let { json(it) } ?: JSONObject.NULL)
         .put("mem", JSONArray().apply { r.members.forEach { put(JSONObject().put("i", it.id).put("n", it.name)) } })
         .put("it", JSONArray().apply { r.items.forEach { put(JSONObject().put("s", json(it.song)).put("b", it.by).put("bn", it.byName).put("v", JSONArray(it.votes.toList())).put("at", it.at)) } })
@@ -520,6 +575,6 @@ object Jam {
             o.optJSONArray("it").objs().take(MAX_ITEMS).mapNotNull { x ->
                 val v = x.optJSONArray("v")
                 song(x.optJSONObject("s"))?.let { Item(it, x.optString("b"), clean(x.optString("bn")), if (v == null) emptySet() else (0 until v.length()).mapTo(HashSet()) { k -> v.optString(k) }, x.optLong("at")) }
-            }, song(o.optJSONObject("now")), o.optBoolean("p"))
+            }, song(o.optJSONObject("now")), o.optBoolean("p"), o.optInt("l") > 0)
     }
 }

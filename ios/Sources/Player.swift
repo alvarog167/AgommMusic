@@ -220,6 +220,7 @@ final class Player: ObservableObject {
 
     private func load(startAt: Double = 0, crossfading: Bool = false) {
         guard let s = current else { return }
+        finished = false
         if !crossfading { endFade() }
         loadTask?.cancel()
         av.pause()
@@ -430,6 +431,7 @@ final class Player: ObservableObject {
 
     func resume() {
         guard current != nil else { return }
+        finished = false
         isPlaying = true
         if av.currentItem == nil { load(startAt: clock.position) } else { activateSession(); av.play(); Cast.shared.play(); updateNowPlaying() }
     }
@@ -445,7 +447,7 @@ final class Player: ObservableObject {
             Task {
                 if Prefs.shared.autoplay { await extend() }
                 // Sin reproducción automática se queda preparada desde el principio
-                if index + 1 < queue.count { index += 1; isPlaying = true; load() } else { pause(); seek(0) }
+                if index + 1 < queue.count { index += 1; isPlaying = true; load() } else { pause(); seek(0); finished = true }
             }
         }
     }
@@ -553,6 +555,30 @@ final class Player: ObservableObject {
         queue.append(s)
         Toast.shared.show(tr("Añadida a la cola"))
         save()
+    }
+
+    private var jamIds = Set<String>()
+    /// Se acabó la cola y está parada al principio de la última.
+    private var finished = false
+
+    /// La lista del Jam, en su orden, va justo detrás de lo que suena; lo que ya tenías en la cola queda después.
+    func jam(_ songs: [Song]?) {
+        guard let songs else { jamIds = []; return } // ha terminado: lo que haya en la cola sigue
+        let want = Set(songs.map(\.id))
+        defer { jamIds = want }
+        if queue.isEmpty {
+            shuffle = false
+            if !songs.isEmpty { play(songs, source: "Jam") }
+            return
+        }
+        // Con aleatorio o repetir una, los votos no valdrían de nada
+        smartTask?.cancel()
+        shuffle = false; smartShuffle = false; repeatOne = false
+        let next = queue.indices.contains(index + 1) ? queue[index + 1].id : nil
+        queue = Array(queue.prefix(index + 1)) + songs + queue.suffix(from: index + 1).filter { !want.contains($0.id) && !jamIds.contains($0.id) }
+        original = queue
+        save()
+        if finished, index + 1 < queue.count { self.next() } else if index + 1 < queue.count, queue[index + 1].id != next { preload() }
     }
 
     func moveUpcoming(from: IndexSet, to: Int) {

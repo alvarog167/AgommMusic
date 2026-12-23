@@ -452,6 +452,7 @@ final class Cast: ObservableObject {
 
 struct DevicesSheet: View {
     @ObservedObject private var cast = Cast.shared
+    @State private var waited = false
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 9) {
@@ -469,7 +470,8 @@ struct DevicesSheet: View {
                     .padding(.horizontal, 8).padding(.vertical, 8).accessibilityLabel(tr("Volumen"))
                 }
                 if cast.devices.isEmpty {
-                    HStack(spacing: 14) { ProgressView().tint(.white); Text(tr("Buscando Chromecast, teles y altavoces en tu Wi-Fi")).font(.fig(14)).foregroundColor(.white.opacity(0.6)) }.padding(14)
+                    HStack(spacing: 14) { if !waited { ProgressView().tint(.white) }; Text(waited ? tr("No hay ningún Chromecast ni tele con Google Cast en tu Wi-Fi") : tr("Buscando Chromecast, teles y altavoces en tu Wi-Fi")).font(.fig(14)).foregroundColor(.white.opacity(0.6)) }.padding(14)
+                    if waited { Text(tr("Los Echo (Alexa) se conectan por Bluetooth, en los Ajustes del iPhone.")).font(.fig(14)).foregroundColor(.white.opacity(0.6)).padding(.horizontal, 14) }
                 }
             }
             .padding(20)
@@ -477,6 +479,7 @@ struct DevicesSheet: View {
         .background(Color.panel.ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .onAppear { cast.find() }
+        .task { try? await Task.sleep(nanoseconds: 8_000_000_000); waited = true }
         .onDisappear { cast.stopFinding() }
     }
 

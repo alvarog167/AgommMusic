@@ -29,11 +29,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 32
+private const val VERSION = 33
 
 private val news: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+    Ico.Group to tr("Carga una playlist tuya en el Jam: entra de fondo, y lo que alguien añada o vote suena antes. Y ahora el Jam también está en el iPhone"),
+    Ico.Insights to tr("«Tu resumen» y «Tu año» estrenan diseño, y puedes volver a ver los años anteriores"),
+    Ico.LibraryMusic to tr("Arreglado: importar tus playlists de YouTube Music. Además, tu sesión se guarda cifrada en el aparato para no tener que entrar cada vez"),
     Ico.Group to tr("Jam: una cola entre todos. Crea uno en Biblioteca → Jam, tus amigos entran con el QR, el código o el enlace, añaden canciones y votan cuál suena después"),
-    Ico.LibraryMusic to tr("Trae tus playlists y tus Me gusta de YouTube Music con tu cuenta de Google. AgommMusic no guarda esa sesión. Ajustes → YouTube Music"),
+    Ico.LibraryMusic to tr("Trae tus playlists y tus Me gusta de YouTube Music con tu cuenta de Google. Ajustes → YouTube Music"),
     Ico.PhoneAndroid to tr("Chromecast: manda la música a la tele o al altavoz desde el botón de aparatos del reproductor"),
     Ico.AutoAwesome to tr("Diez mixes diarios según tus gustos. Con «Mixes sin conexión», en Ajustes, los 5 primeros se bajan solos cada día con Wi-Fi"),
     Ico.Search to tr("Al poner una canción desde la búsqueda, lo que sigue es su radio: el mismo artista y otros del estilo"),

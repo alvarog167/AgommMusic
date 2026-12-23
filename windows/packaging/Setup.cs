@@ -12,8 +12,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Instalador de AgommMusic")]
 [assembly: AssemblyProduct("AgommMusic")]
-[assembly: AssemblyVersion("3.11.0.0")]
-[assembly: AssemblyFileVersion("3.11.0.0")]
+[assembly: AssemblyVersion("3.12.0.0")]
+[assembly: AssemblyFileVersion("3.12.0.0")]
 
 // Instalador de AgommMusic: un solo exe con todo dentro. Se instala solo para tu usuario (sin
 // administrador) en %LOCALAPPDATA%\Programs\AgommMusic. Reinstalar encima actualiza sin perder nada.
@@ -74,7 +74,7 @@ static class Setup {
         if (desktop) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "AgommMusic.lnk"), exe, dir);
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey)) {
             k.SetValue("DisplayName", "AgommMusic");
-            k.SetValue("DisplayVersion", "3.11");
+            k.SetValue("DisplayVersion", "3.12");
             k.SetValue("DisplayIcon", Path.Combine(dir, "logo.ico"));
             k.SetValue("Publisher", "AgommMusic");
             k.SetValue("InstallLocation", dir);

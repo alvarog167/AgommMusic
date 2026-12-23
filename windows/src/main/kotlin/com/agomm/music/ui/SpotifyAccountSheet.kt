@@ -76,7 +76,7 @@ private val Background = Color(0xFF121212)
 private val LikedGradient = Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5)))
 
 /** Cómo va cada lista al importar. */
-private sealed class ImportStep {
+internal sealed class ImportStep {
     data object Waiting : ImportStep()
     data class Reading(val done: Int, val total: Int) : ImportStep()
     data class Searching(val done: Int, val total: Int) : ImportStep()
@@ -85,6 +85,10 @@ private sealed class ImportStep {
 }
 
 private fun entryKey(entry: SpotifyAccount.Entry) = entry.id ?: "liked"
+
+/** Pone [entry] en su paso. Los avisos de «leyendo» pueden llegar tarde: una lista ya terminada no vuelve atrás. */
+internal fun stepped(steps: List<Pair<SpotifyAccount.Entry, ImportStep>>, entry: SpotifyAccount.Entry, step: ImportStep) =
+    steps.map { (e, old) -> if (e == entry && old !is ImportStep.Done && old !is ImportStep.Failed) e to step else e to old }
 
 /**
  * Importar desde la cuenta de Spotify: se inicia sesión en la web de Spotify (pantalla propia),
@@ -97,12 +101,13 @@ fun SpotifyAccountSheet(
     yt: Boolean = false,
     importedNames: Set<String>,
     onDismiss: () -> Unit,
-    onImported: (title: String, songs: List<Song>) -> Unit,
+    /** Devuelve cuántas canciones se han añadido. */
+    onImported: (title: String, songs: List<Song>) -> Int,
     onLiked: (songs: List<Song>) -> Int,
     onFinished: (lists: Int, songs: Int, failed: Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var signedIn by remember { mutableStateOf(if (yt) com.agomm.music.YtMusicAccount.isSignedIn else SpotifyAccount.isSignedIn()) }
+    var signedIn by remember { if (yt) com.agomm.music.YtMusicAccount.open(com.agomm.music.YtMusicStore); mutableStateOf(if (yt) com.agomm.music.YtMusicAccount.isSignedIn else SpotifyAccount.isSignedIn()) }
     var account by remember { mutableStateOf<SpotifyAccount.Account?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
@@ -115,9 +120,6 @@ fun SpotifyAccountSheet(
     var steps by remember { mutableStateOf<List<Pair<SpotifyAccount.Entry, ImportStep>>?>(null) }
     var finished by remember { mutableStateOf(false) }
     val importing = steps != null && !finished
-
-    // La sesión de YouTube Music es la de Google: al cerrar la pantalla se olvida
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (yt) com.agomm.music.YtMusicAccount.forget() } }
 
     LaunchedEffect(signedIn, reloadKey) {
         if (!signedIn) return@LaunchedEffect
@@ -151,7 +153,7 @@ fun SpotifyAccountSheet(
     }
 
     fun updateStep(entry: SpotifyAccount.Entry, step: ImportStep) {
-        steps = steps?.map { if (it.first == entry) entry to step else it }
+        steps = steps?.let { stepped(it, entry, step) }
     }
 
     fun startImport() {
@@ -187,8 +189,9 @@ fun SpotifyAccountSheet(
                         ).joinToString(" · ")
                         updateStep(entry, ImportStep.Done(added, note))
                     } else {
-                        onImported(result.title, result.songs)
-                        updateStep(entry, ImportStep.Done(result.songs.size, result.note))
+                        val added = onImported(result.title, result.songs)
+                        val already = result.songs.size - added
+                        updateStep(entry, ImportStep.Done(added, listOfNotNull(already.takeIf { it > 0 }?.let { tr("{0} ya estaban", it) }, result.note).joinToString(" · ").ifEmpty { null }))
                     }
                     is PlaylistImportResult.Failure -> updateStep(entry, ImportStep.Failed(result.message))
                 }
@@ -230,10 +233,10 @@ fun SpotifyAccountSheet(
                     }
                 val greeting: @Composable () -> Unit = { Greeting(name, subtitle, if (yt) tr("Tu cuenta de YouTube Music") else tr("Tu cuenta de Spotify")) }
                 TopBar(
-                    showSignOut = signedIn && steps == null && !yt,
+                    showSignOut = signedIn && steps == null,
                     onClose = { close() },
                     onSignOut = {
-                        SpotifyAccount.signOut()
+                        if (yt) com.agomm.music.YtMusicAccount.forget() else SpotifyAccount.signOut()
                         selected.clear()
                         counts.clear()
                         account = null
@@ -711,12 +714,12 @@ private fun YtLogin(modifier: Modifier, onSignedIn: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Text(tr("Entra con tu cuenta de Google en la ventana que se ha abierto"), color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
-            Text(tr("La ventana se cierra sola al terminar. AgommMusic no guarda esa sesión: la usa para importar y la olvida."), color = TextSub, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Text(tr("La ventana se cierra sola al terminar. La sesión se guarda cifrada en este PC para no tener que entrar otra vez."), color = TextSub, fontSize = 13.sp, textAlign = TextAlign.Center)
         }
     } else {
         Message(
             modifier,
-            problem ?: tr("Entra en YouTube Music con tu cuenta de Google para ver tus playlists. Solo se leen para importarlas: la contraseña la escribes en la web de Google y AgommMusic no guarda la sesión."),
+            problem ?: tr("Entra en YouTube Music con tu cuenta de Google para ver tus playlists. Solo se leen para importarlas: la contraseña la escribes en la web de Google. La sesión se guarda cifrada en este dispositivo para la próxima vez, y puedes cerrarla cuando quieras."),
             tr("Entrar en YouTube Music")
         ) { open() }
     }

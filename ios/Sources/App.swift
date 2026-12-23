@@ -27,13 +27,14 @@ struct AgommMusicApp: App {
                     if let c = Blend.code(in: url.absoluteString) { Nav.shared.openBlend(c) } else if let r = SharedPlaylist.parseShare(url.absoluteString) { Nav.shared.openShared(r) } else if let id = SongLink.parse(url.absoluteString) {
                         // La radio de una canción empieza por ella misma, con su título y portada buenos
                         Task { if let t = await YTMusic.radio(id).first?.song, t.id == id { Player.shared.play([t], source: tr("Compartida contigo")) } else { Toast.shared.show(tr("No se ha podido abrir la canción")) } }
-                    } else if url.host == "j" { Toast.shared.show(tr("El Jam todavía no está en el iPhone")) } else if url.host == "link" { PcLink.shared.asking = url.absoluteString }
+                    } else if let c = Jam.codeFrom(url.absoluteString) { Nav.shared.openJam(c) } else if url.host == "link" { PcLink.shared.asking = url.absoluteString }
                 }
         }
         .onChange(of: phase) { p in
             Presence.shared.scene(p == .active)
             if p == .active {
                 AccountSync.shared.syncIfDue()
+                Jam.shared.wake()
                 PcLink.shared.start()
                 Task { await Updates.shared.check(ask: false, open: true) }
                 Task { await NewReleases.checkIfDue() }
@@ -71,7 +72,7 @@ enum Demo {
         guard ProcessInfo.processInfo.environment["AGOMM_DEMO"] != nil else { return }
         Task { @MainActor in
             let lib = Library.shared
-            if screen == "year" || screen == "yearend" || screen == "made" { seedYear() }
+            if screen == "year" || screen == "made" { seedYear() }
             if screen == "words" {
                 // Una con la letra por palabras, empezada por la mitad
                 Player.shared.play([Song(id: "dQw4w9WgXcQ", title: "Never Gonna Give You Up", artist: "Rick Astley", thumb: Song.thumb("dQw4w9WgXcQ"))], source: "Verano", startAt: 42)
@@ -82,7 +83,7 @@ enum Demo {
                 await Recommender.shared.refresh(force: true)
                 return
             }
-            let found = await YTMusic.searchSongs("pop 2026", limit: 24).map(\.song)
+            let found = await YTMusic.searchSongs("pop", limit: 24).map(\.song)
             let songs = found.isEmpty ? (1...12).map { Song(id: "demo0000\($0 + 100)", title: "Canción \($0)", artist: "Artista \($0 % 4 + 1)", thumb: Song.thumb("dQw4w9WgXcQ")) } : found
             lib.create("Para el gimnasio", songs: Array(songs.shuffled().prefix(12)))
             lib.create("Verano", songs: Array(songs.shuffled().prefix(9)))
@@ -103,12 +104,45 @@ enum Demo {
 
     /// Un año de escuchas inventadas para las capturas de «Tu año».
     private static func seedYear() {
-        guard Library.shared.plays.count < 100, let start = Calendar.current.date(from: DateComponents(year: YearRecap.current(), month: 1, day: 2, hour: 19)) else { return }
-        let from = Int64(start.timeIntervalSince1970 * 1000)
-        Library.shared.addPcPlays((0..<900).map { i in
-            let n = min(i % 13, i % 7)
-            return PlayEvent(song: Song(id: "demo0000\(n + 200)", title: "Canción \(n + 1)", artist: "Artista \(n % 6 + 1)", thumb: Song.thumb("dQw4w9WgXcQ")), at: from + Int64(i) * 9 * 3_600_000, ms: 190_000, pc: true)
-        })
+        let cal = Calendar.current, now = nowMs(), y = YearRecap.current()
+        guard Library.shared.plays.count < 100 else { return }
+        let songs = [("4NRXx6U8ABQ", "Blinding Lights", "The Weeknd"), ("kJQP7kiw5Fk", "Despacito", "Luis Fonsi, Daddy Yankee"), ("JGwWNGJdvx8", "Shape of You", "Ed Sheeran"), ("fJ9rUzIMcZQ", "Bohemian Rhapsody", "Queen"),
+                     ("OPf0YbXqDm0", "Uptown Funk", "Mark Ronson, Bruno Mars"), ("hT_nvWreIhg", "Counting Stars", "OneRepublic"), ("dQw4w9WgXcQ", "Never Gonna Give You Up", "Rick Astley"), ("09R8_2nJtjg", "Sugar", "Maroon 5"),
+                     ("RgKAFK5djSk", "See You Again", "Wiz Khalifa"), ("CevxZvSJLk8", "Roar", "Katy Perry"), ("YQHsXMglC9A", "Hello", "Adele"), ("60ItHLz5WEA", "Faded", "Alan Walker")].map { Song(id: $0.0, title: $0.1, artist: $0.2, thumb: Song.thumb($0.0)) }
+        // Siempre lo mismo, para poder comparar fotos
+        var seed: UInt64 = 7
+        func r(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 33) % UInt64(n)) }
+        var l: [PlayEvent] = []
+        for (year, n) in [(y - 2, 300), (y - 1, 1500), (y, 2600)] {
+            for _ in 0..<n {
+                let c = DateComponents(year: year, month: r(4) == 0 ? 11 : 1 + r(12), day: 1 + r(28), hour: r(3) > 0 ? 18 + r(6) : r(24), minute: r(60))
+                guard let d = cal.date(from: c) else { continue }
+                let at = Int64(d.timeIntervalSince1970 * 1000)
+                if at < now { l.append(PlayEvent(song: songs[min(r(12), r(12), r(12))], at: at, ms: Int64(150_000 + r(90_000)), pc: true)) }
+            }
+        }
+        Library.shared.addPcPlays(l)
+    }
+
+    /// Se hace fotos sola de «Tu resumen» y de cada pantalla de «Tu año»; las pruebas las recogen de Documentos.
+    static func film(_ nav: Nav) async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+        func window() -> UIWindow? { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first(where: \.isKeyWindow) }
+        func scrolls(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrolls) }
+        func shot(_ n: String) {
+            guard let w = window(), let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+            let i = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+            try? i.jpegData(compressionQuality: 0.8)?.write(to: dir.appendingPathComponent("ano-\(n).jpg"))
+        }
+        await wait(6)
+        nav.open(.stats)
+        await wait(5); shot("s")
+        if let w = window(), let s = scrolls(w).filter({ $0.contentSize.height > $0.bounds.height }).max(by: { $0.contentSize.height < $1.contentSize.height }) {
+            s.setContentOffset(CGPoint(x: 0, y: s.contentSize.height - s.bounds.height + s.adjustedContentInset.bottom), animated: false)
+            await wait(2); shot("sb")
+        }
+        for p in 0..<9 { nav.demoYear = p; await wait(p == 0 || p == 8 ? 5 : 3); shot("\(p)") }
+        shot("fin")
     }
 }
 
@@ -149,6 +183,8 @@ final class Nav: ObservableObject {
     @Published var sharedRef: SharedPlaylist.Ref?
     @Published var demoYear: Int?
     @Published var showBlend = false
+    @Published var showJam = false
+    var jamCode: String?
     /// Código de una invitación recién abierta.
     var blendCode: String?
 
@@ -163,17 +199,29 @@ final class Nav: ObservableObject {
         paths[tab, default: .init()].append(r)
     }
 
+    /// Cierra lo que haya encima, que si no la siguiente hoja no sale. true = había algo.
+    private func clear() -> Bool {
+        let covered = showPlayer || showSettings || showImport || showRemote || addTo != nil || menuSong != nil || sharedRef != nil || showBlend || showJam
+        showPlayer = false; showSettings = false; showImport = false; showRemote = false; addTo = nil; menuSong = nil; sharedRef = nil; showBlend = false; showJam = false
+        return covered
+    }
+
+    /// Abre el Jam, entrando en el de [code] si se viene de un enlace o un QR.
+    func openJam(_ code: String? = nil) {
+        let covered = clear()
+        jamCode = code
+        DispatchQueue.main.asyncAfter(deadline: .now() + (covered ? 0.6 : 0)) { self.showJam = true }
+    }
+
     /// Abre un enlace de playlist (cerrando antes lo que haya encima, que si no la hoja no sale).
     func openShared(_ r: SharedPlaylist.Ref) {
-        let covered = showPlayer || showSettings || showImport || showRemote || addTo != nil || menuSong != nil || sharedRef != nil
-        showPlayer = false; showSettings = false; showImport = false; showRemote = false; addTo = nil; menuSong = nil; sharedRef = nil
+        let covered = clear()
         DispatchQueue.main.asyncAfter(deadline: .now() + (covered ? 0.6 : 0)) { self.sharedRef = r }
     }
 
     /// Abre Blend, con el código puesto si se viene de una invitación.
     func openBlend(_ code: String? = nil) {
-        let covered = showPlayer || showSettings || showImport || showRemote || addTo != nil || menuSong != nil || sharedRef != nil || showBlend
-        showPlayer = false; showSettings = false; showImport = false; showRemote = false; addTo = nil; menuSong = nil; sharedRef = nil; showBlend = false
+        let covered = clear()
         blendCode = code
         DispatchQueue.main.asyncAfter(deadline: .now() + (covered ? 0.6 : 0)) { self.showBlend = true }
     }
@@ -240,6 +288,7 @@ struct RootView: View {
         .tint(.accentGreen)
         .environmentObject(nav)
         .sheet(isPresented: Binding(get: { nav.showBlend && !account.needsGate }, set: { if !account.needsGate { nav.showBlend = $0 } })) { BlendView().environmentObject(nav).tint(.accentGreen).preferredColorScheme(.dark) }
+        .fullScreenCover(isPresented: Binding(get: { nav.showJam && !account.needsGate }, set: { if !account.needsGate { nav.showJam = $0 } })) { JamView().environmentObject(nav).tint(.accentGreen).preferredColorScheme(.dark) }
         .sheet(item: $alarms.draft) { AlarmEditor(alarm: $0).preferredColorScheme(.dark) }
         .fullScreenCover(isPresented: $nav.showPlayer) { PlayerView().environmentObject(nav).preferredColorScheme(.dark) }
         .sheet(isPresented: $nav.showSettings) { SettingsView().environmentObject(nav).preferredColorScheme(.dark) }
@@ -248,7 +297,7 @@ struct RootView: View {
         // Sin sesión espera: sale al entrar en la cuenta
         .sheet(item: Binding(get: { account.needsGate ? nil : nav.sharedRef }, set: { if !account.needsGate { nav.sharedRef = $0 } })) { SharedPlaylistView(ref: $0).preferredColorScheme(.dark) }
         .fullScreenCover(isPresented: Binding(get: { nav.demoYear != nil }, set: { if !$0 { nav.demoYear = nil } })) {
-            YearStory(recap: YearRecap(Library.shared.plays, year: YearRecap.current()), startAt: nav.demoYear ?? 0, frozen: true).preferredColorScheme(.dark)
+            YearStory(recap: YearRecap(Library.shared.plays, year: YearRecap.current()), startAt: nav.demoYear ?? 0, frozen: true).id(nav.demoYear).preferredColorScheme(.dark)
         }
         .sheet(item: $nav.menuSong) { SongMenu(item: $0).environmentObject(nav).preferredColorScheme(.dark) }
         .sheet(isPresented: Binding(get: { nav.addTo != nil }, set: { if !$0 { nav.addTo = nil } })) { AddToPlaylist(songs: nav.addTo ?? []).environmentObject(nav).preferredColorScheme(.dark) }
@@ -279,10 +328,11 @@ struct RootView: View {
             if Demo.screen == "library" { nav.tab = .library }
             if ["settings", "eq", "alarms"].contains(Demo.screen) { nav.showSettings = true }
             if Demo.screen == "blend" { nav.showBlend = true }
+            if Demo.screen == "jam" || Demo.screen == "jamnew" { nav.showJam = true }
             if Demo.screen == "words" { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { nav.showPlayer = true } }
             if Demo.screen == "player" || Demo.screen == "lyrics" { DispatchQueue.main.asyncAfter(deadline: .now() + 8) { nav.showPlayer = true } }
             if Demo.screen == "liked" { nav.open(.liked) }
-            if Demo.screen == "year" || Demo.screen == "yearend" { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { nav.demoYear = Demo.screen == "year" ? 6 : 8 } }
+            if Demo.screen == "year" { Task { await Demo.film(nav) } }
             if Demo.screen == "share", let p = Library.shared.playlists.first { nav.open(.playlist(p.id)) }
         }
     }

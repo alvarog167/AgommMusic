@@ -33,14 +33,17 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 32
+    const val VERSION = 33
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+        Ico.Group to tr("Carga una playlist tuya en el Jam: entra de fondo, y lo que alguien añada o vote suena antes. Y ahora el Jam también está en el iPhone"),
+        Ico.Insights to tr("«Tu resumen» y «Tu año» estrenan diseño, y puedes volver a ver los años anteriores"),
+        Ico.LibraryMusic to tr("Arreglado: importar tus playlists de YouTube Music. Además, tu sesión se guarda cifrada en el aparato para no tener que entrar cada vez"),
         Ico.Group to tr("Jam: una cola entre todos. Crea uno en Inicio → Jam, tus amigos entran con el QR, el código o el enlace, añaden canciones y votan cuál suena después"),
-        Ico.LibraryMusic to tr("Trae tus playlists y tus Me gusta de YouTube Music con tu cuenta de Google. AgommMusic no guarda esa sesión. Ajustes → Importar desde YouTube Music"),
+        Ico.LibraryMusic to tr("Trae tus playlists y tus Me gusta de YouTube Music con tu cuenta de Google. Ajustes → Importar desde YouTube Music"),
         Ico.Computer to tr("Chromecast: manda la música a la tele o al altavoz desde el botón de aparatos del reproductor"),
         Ico.AutoAwesome to tr("Diez mixes diarios según tus gustos. Con «Mixes sin conexión», en Ajustes, los 5 primeros se bajan solos cada día con Wi-Fi"),
         Ico.Search to tr("Al poner una canción desde la búsqueda, lo que sigue es su radio: el mismo artista y otros del estilo"),

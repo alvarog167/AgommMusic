@@ -102,6 +102,7 @@ fun JamScreen() {
 
 @Composable
 private fun Room(room: Jam.Room) {
+    var picking by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
     LaunchedEffect(query) {
@@ -125,10 +126,23 @@ private fun Room(room: Jam.Room) {
                 Spacer(Modifier.height(18.dp))
                 People(room)
                 Spacer(Modifier.height(24.dp))
-                SearchField(query, Modifier.onFocusChanged { Nav.textFocused = it.isFocused }) { query = it }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SearchField(query, Modifier.weight(1f).onFocusChanged { Nav.textFocused = it.isFocused }) { query = it; picking = false }
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(if (picking) Color.White else Color.White.copy(alpha = 0.12f)).clickable { picking = !picking; query = "" }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Ico.QueueMusic, null, tint = if (picking) Color.Black else Color.White, modifier = Modifier.size(20.dp))
+                        Text(tr("Cargar una playlist"), color = if (picking) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 28.dp)) {
                     if (query.isNotBlank()) itemsIndexed(results, key = { _, s -> "r" + s.id }) { _, s -> Found(s, room.items.any { it.song.id == s.id }) }
+                    else if (picking) {
+                        item(key = "pick") { Text(tr("Sus canciones entran de fondo: lo que añadáis o votéis suena antes."), color = Dim, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp)) }
+                        val store = com.agomm.music.LibraryStore
+                        val lists = (listOf(tr("Me gusta") to store.liked) + store.playlists.map { it.name to it.songs }).filter { it.second.isNotEmpty() }
+                        if (lists.isEmpty()) item(key = "none") { Text(tr("Aún no tienes ninguna playlist con canciones"), color = Dim, fontSize = 15.sp, modifier = Modifier.padding(8.dp)) }
+                        itemsIndexed(lists, key = { n, _ -> "p$n" }) { n, (name, songs) -> PickRow(name, songs, n == 0 && songs === store.liked) { Nav.toast(Jam.load(songs)); picking = false } }
+                    }
                     else {
                         if (room.items.isEmpty()) item(key = "empty") { Text(tr("Aún no hay ninguna canción. Añade la primera con el buscador."), color = Dim, fontSize = 15.sp, modifier = Modifier.padding(12.dp)) }
                         itemsIndexed(room.items, key = { _, i -> i.song.id }) { n, i -> QueueItem(i, n == 0, Modifier.animateItem()) }
@@ -253,6 +267,19 @@ private fun Found(s: Song, there: Boolean) = Row(
     Box(Modifier.size(38.dp).clip(CircleShape).background(if (there) Color.Transparent else Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
         Icon(if (there) Ico.Check else Ico.Add, if (there) tr("Ya está en el Jam") else tr("Añadir"), tint = if (there) JAccent else Color.White, modifier = Modifier.size(20.dp))
     }
+}
+
+/** Una playlist tuya, para cargarla entera. */
+@Composable
+private fun PickRow(name: String, songs: List<Song>, liked: Boolean, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(8.dp), verticalAlignment = Alignment.CenterVertically
+) {
+    PlaylistCover(songs, Modifier.size(52.dp), 10.dp, liked)
+    Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
+        Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(com.agomm.music.songsLabel(songs.size), color = Dim, fontSize = 13.sp)
+    }
+    Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Icon(Ico.Add, tr("Añadir"), tint = Color.White, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable

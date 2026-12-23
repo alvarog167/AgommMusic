@@ -49,13 +49,19 @@ object ShareCard {
         send(context, image, "«${lines.joinToString("\n")}»\n${song.title} · ${song.artist}\n${SongLink.of(song)}", tr("Compartir letra"))
     }
 
-    suspend fun shareYear(context: Context, r: TasteEngine.YearRecap, minutes: String) {
-        val image = make {
-            val artists = r.stats.topArtists.take(5); val songs = r.stats.topSongs.take(5)
-            val pics = pictures(context, artists.map { it.song.thumbnailUrl } + songs.map { it.song.thumbnailUrl })
-            art(context, (songs.firstOrNull()?.song ?: artists.firstOrNull()?.song)?.thumbnailUrl).year(tr("Mi {0}", r.year), minutes, tr("minutos de música"),
-                artists.mapIndexed { i, a -> ShareArt.Row(a.name, pics[i]) }, songs.mapIndexed { i, s -> ShareArt.Row(s.song.title, pics[artists.size + i]) }, tr("Mis artistas") to tr("Mis canciones"))
-        }
+    /** La tarjeta de «Tu año», para verla antes de mandarla. */
+    suspend fun year(context: Context, r: TasteEngine.YearRecap, minutes: String): ImageBitmap? = make {
+        val artists = r.stats.topArtists.take(5); val songs = r.stats.topSongs.take(5)
+        val pics = pictures(context, artists.map { it.song.thumbnailUrl } + songs.map { it.song.thumbnailUrl })
+        art(context, (songs.firstOrNull()?.song ?: artists.firstOrNull()?.song)?.thumbnailUrl).year(tr("Mi {0}", r.year), minutes, tr("minutos de música"),
+            artists.mapIndexed { i, a -> ShareArt.Row(a.name, pics[i]) }, songs.mapIndexed { i, s -> ShareArt.Row(s.song.title, pics[artists.size + i]) }, tr("Mis artistas") to tr("Mis canciones"))
+    }
+
+    /** Portadas pequeñas, para pintar el número del año. */
+    suspend fun small(context: Context, urls: List<String>): List<ImageBitmap> = coroutineScope { urls.map { u -> async { picture(context, u, 320) } }.awaitAll().filterNotNull() }
+
+    suspend fun shareYear(context: Context, r: TasteEngine.YearRecap, minutes: String, ready: ImageBitmap?) {
+        val image = ready ?: year(context, r, minutes)
         send(context, image, tr("Mi {0} en AgommMusic: {1} minutos", r.year, minutes) + (r.stats.topArtists.firstOrNull()?.let { tr(", mi artista del año es {0}", it.name) } ?: ""), tr("Compartir tu {0}", r.year))
     }
 
@@ -102,8 +108,8 @@ object ShareCard {
         urls.map { u -> async { picture(context, hiResThumbnail(u)) ?: picture(context, u) } }.awaitAll()
     }
 
-    private suspend fun picture(context: Context, url: String): ImageBitmap? {
-        val asked = ImageRequest.Builder(context).data(url).allowHardware(false).size(900).build()
+    private suspend fun picture(context: Context, url: String, size: Int = 900): ImageBitmap? {
+        val asked = ImageRequest.Builder(context).data(url).allowHardware(false).size(size).build()
         return ((context.imageLoader.execute(asked) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
     }
 }

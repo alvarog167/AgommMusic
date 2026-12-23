@@ -18,14 +18,17 @@ fun main(args: Array<String>) {
         it(s("kJQP7kiw5Fk", "Despacito", "Luis Fonsi, Daddy Yankee"), 1, 4), it(s("JGwWNGJdvx8", "Shape of You", "Ed Sheeran"), 0, 3),
         it(s("fJ9rUzIMcZQ", "Bohemian Rhapsody", "Queen"), 2, 1), it(s("OPf0YbXqDm0", "Uptown Funk", "Mark Ronson, Bruno Mars"), 3, 1)
     ), s("dQw4w9WgXcQ", "Never Gonna Give You Up", "Rick Astley"), true)
-    fun shot(name: String, w: Int, h: Int) {
+    fun shot(name: String, w: Int, h: Int, click: androidx.compose.ui.geometry.Offset? = null) {
         val scene = ImageComposeScene(w, h, Density(1f)) { CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Figtree)) { JamScreen() } }
         var t = 0L
+        if (click != null) { repeat(5) { scene.render(t); t += 100_000_000; Thread.sleep(40) }; scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, click); scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, click); scene.render(t); scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, click) }
         repeat(70) { scene.render(t); t += 100_000_000; Thread.sleep(60) } // que carguen las portadas y acaben los fundidos
         File(args[0], "$name.png").writeBytes(scene.render(t).encodeToData()!!.bytes)
         scene.close()
     }
     Jam.preview(room, "KM4PXR7T", true); shot("jam-pc-sala", 1180, 800)
+    com.agomm.music.LibraryStore.apply { val all = room.items.map { i -> i.song }; if (playlists.isEmpty()) { addManyToPlaylist(createPlaylist("Verano"), all); addManyToPlaylist(createPlaylist("Para el gimnasio"), all.reversed().take(3)); likeAll(all.take(2)) } }
+    shot("jam-pc-playlist", 1180, 800, androidx.compose.ui.geometry.Offset(640f, 337f))
     Jam.preview(null, "", false); shot("jam-pc-entrada", 1180, 800)
     System.exit(0)
 }

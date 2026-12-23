@@ -184,11 +184,11 @@ final class Library: ObservableObject {
         }
     }
 
-    /// Algo más de un año: en enero aún hace falta entero el anterior («Tu año»).
+    /// Los dos últimos años enteros y el de ahora: son los que se pueden ver en «Tu año».
     private func trimPlays() {
-        let limit = nowMs() - 400 * 24 * 3600 * 1000
+        let limit = nowMs() - 1100 * 24 * 3600 * 1000
         plays.removeAll { $0.at < limit }
-        if plays.count > 10_000 { plays.removeFirst(plays.count - 10_000) }
+        if plays.count > 40_000 { plays.removeFirst(plays.count - 40_000) }
     }
 
     // MARK: Búsquedas
@@ -481,7 +481,7 @@ final class Recommender: ObservableObject {
             var others: [String] = []
             for s in songs where s.primaryArtist.lowercased() != k && !others.contains(s.primaryArtist) { others.append(s.primaryArtist) }
             out.append(Mix(id: "mix-" + k, title: tr("Mix de ") + name, subtitle: ([name] + others.prefix(3)).joined(separator: ", ") + tr(" y más"),
-                           songs: songs, color: Color(hex: colors[i % colors.count]), label: tr("Mix {0}", i + 1)))
+                           songs: songs, color: Color(hex: colors[i % colors.count]), label: "Mix \(i + 1)"))
             mixes = out
         }
         if !out.isEmpty { MixMemory.save(day, out.flatMap { $0.songs.map(\.id) }); mixDay = day }
@@ -574,7 +574,7 @@ final class Recommender: ObservableObject {
     /// Sin nada tuyo todavía: algo para empezar.
     private func loadStarter() async {
         guard discover.isEmpty else { return }
-        discover = await YTMusic.searchSongs("éxitos 2026", limit: 24).map(\.song)
+        discover = await YTMusic.searchSongs("éxitos \(Calendar.current.component(.year, from: Date()))", limit: 24).map(\.song)
     }
 
     private func dedupe(_ l: [Song]) -> [Song] {

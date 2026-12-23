@@ -38,6 +38,9 @@ object Nav {
     var share by mutableStateOf<ToShare?>(null)
     /** Código de un Jam abierto desde un enlace. */
     var jamCode by mutableStateOf<String?>(null)
+    /** El año que se ha elegido en «Tu resumen» (null = el que toca). */
+    var year: Int? = null
+    internal var yearPage = 0 // solo en las pruebas
     /** Pantalla completa: videoclip en lugar de la portada (modo vídeo). */
     var videoMode by mutableStateOf(false)
     private val back = ArrayDeque<Screen>()

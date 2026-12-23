@@ -1,6 +1,10 @@
 package com.example.mussicbrave.ui
 
 import com.example.mussicbrave.tr
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +25,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +55,11 @@ fun DevicesSheet(onPc: () -> Unit, onDismiss: () -> Unit) {
     val current by Casting.current.collectAsState()
     val connecting by Casting.connecting.collectAsState()
     val volume by Casting.volume.collectAsState()
-    DisposableEffect(Unit) { Casting.find(context); onDispose { Casting.stopFinding(context) } }
+    // Android 17+ pide permiso para hablar con los aparatos de la Wi-Fi; sin él no saldría ninguno
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { Casting.stopFinding(context); Casting.find(context) } }
+    DisposableEffect(Unit) { if (needsLocalNetwork(context)) permission.launch(LOCAL_NETWORK) else Casting.find(context); onDispose { Casting.stopFinding(context) } }
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(8_000); waited = true }
     SpotifySheet(onDismiss) { dismiss ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(8.dp)) {
             Text(tr("Escuchar en"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
@@ -60,9 +73,11 @@ fun DevicesSheet(onPc: () -> Unit, onDismiss: () -> Unit) {
                 Icon(Ico.VolumeUp, tr("Volumen"), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(22.dp))
                 Slider(volume, { Casting.changeVolume(it) }, Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.18f)))
             }
+            // Los Echo no entienden Google Cast: su única puerta es el Bluetooth
+            Device(Ico.Bluetooth, tr("Alexa y altavoces Bluetooth"), tr("Se conectan en los ajustes del móvil"), false, false) { runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }
             if (devices.isEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f), strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                Text(tr("Buscando Chromecast, teles y altavoces en tu Wi-Fi"), color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
+                if (!waited) CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f), strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                Text(if (waited) tr("No hay ningún Chromecast ni tele con Google Cast en tu Wi-Fi") else tr("Buscando Chromecast, teles y altavoces en tu Wi-Fi"), color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
             }
         }
     }

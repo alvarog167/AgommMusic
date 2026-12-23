@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.11"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "3.12"
+    CURRENT_PROJECT_VERSION: "11"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
     SWIFT_STRICT_CONCURRENCY: minimal
@@ -38,8 +38,8 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIAppFonts: [figtree_400.ttf, figtree_500.ttf, figtree_600.ttf, figtree_700.ttf, figtree_800.ttf, figtree_900.ttf]
-        NSCameraUsageDescription: Para escanear el código QR de AgommMusic en tu PC.
-        NSLocalNetworkUsageDescription: Para sincronizar tus playlists con AgommMusic en tu PC y poner la música en tu Chromecast, tele o altavoz por la Wi-Fi de casa.
+        NSCameraUsageDescription: Para escanear los códigos QR de AgommMusic, el de tu PC o el de un Jam.
+        NSLocalNetworkUsageDescription: Para sincronizar tus playlists con AgommMusic en tu PC, poner la música en tu Chromecast, tele o altavoz y conectarte al Jam de tus amigos por la Wi-Fi de casa.
         NSBonjourServices: [_googlecast._tcp]
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         ITSAppUsesNonExemptEncryption: false

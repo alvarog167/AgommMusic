@@ -97,19 +97,8 @@ struct HomeView: View {
                     SectionTitle(tr("Porque escuchaste «{0}»", seed.title))
                     songShelf(list, tr("Porque escuchaste ") + seed.title)
                 }
-                Button { nav.openBlend() } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "person.2.fill").font(.system(size: 20)).foregroundColor(.white).frame(width: 52, height: 52).background(Circle().fill(Color.white.opacity(0.14)))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Blend").font(.fig(17, .heavy)).foregroundColor(.white)
-                            Text(tr("Una playlist con tus gustos y los de un amigo")).font(.fig(13)).foregroundColor(.sub).multilineTextAlignment(.leading)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundColor(.sub)
-                    }
-                    .padding(12).background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.panel))
-                }
-                .buttonStyle(Bounce()).padding(.horizontal, 16).padding(.top, 26)
+                FriendCard(title: "Blend", text: tr("Una playlist con tus gustos y los de un amigo"), icon: "person.2.fill", cover: (recs.discover.first ?? lib.history.dropFirst().first)?.thumb) { nav.openBlend() }.padding(.top, 26)
+                JamCard(cover: (Player.shared.current ?? lib.history.first)?.thumb) { nav.openJam() }.padding(.top, 10)
                 if !recs.discover.isEmpty {
                     SectionTitle(lib.liked.isEmpty ? tr("Para empezar") : tr("Descubre"))
                     songShelf(recs.discover, tr("Descubre"))
@@ -126,7 +115,7 @@ struct HomeView: View {
                     SectionTitle(tr("Volver a escuchar"))
                     songShelf(Array(lib.history.prefix(20)), tr("Escuchado recientemente"))
                 }
-                if YearRecap.season { YearBanner().padding(.top, 28) }
+                if YearRecap.season { HomeYear().padding(.horizontal, 16).padding(.top, 28) }
                 Button { nav.open(.stats) } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
@@ -341,6 +330,7 @@ struct SongMenu: View {
                 row(downloads.has(s.id) ? "arrow.down.circle.fill" : "arrow.down.circle", downloads.has(s.id) ? tr("Quitar descarga") : tr("Descargar"), downloads.has(s.id) ? .accentGreen : .white) {
                     downloads.has(s.id) ? downloads.remove([s]) : downloads.download([s])
                 }
+                if Jam.shared.room != nil { row("person.3", tr("Añadir al Jam"), .accentGreen) { Jam.shared.add(s); Toast.shared.show(tr("Añadida al Jam")) } }
                 row("dot.radiowaves.left.and.right", tr("Ir a la radio de la canción")) { Player.shared.startRadio(s) }
                 let who = splitArtists(s.artist)
                 ForEach(who.prefix(5), id: \.self) { a in row("person", who.count == 1 ? tr("Ir al artista") : tr("Ir a ") + a) { after { nav.openArtist(a) } } }
@@ -964,62 +954,122 @@ struct LibraryView: View {
 
 // MARK: - Resumen
 
+/// En diciembre y enero, tu año también en Inicio. Se cuenta aparte para no frenar la pantalla.
+private struct HomeYear: View {
+    @ObservedObject private var lib = Library.shared
+    @State private var recap: YearRecap?
+    var body: some View {
+        ZStack { if let recap { YearTile(recap: recap) } else { Color.clear.frame(height: 124) } }
+            .task(id: lib.plays.count) {
+                let all = lib.plays
+                recap = await Task.detached(priority: .utility) { YearRecap(all, year: YearRecap.current()) }.value
+            }
+    }
+}
+
 struct StatsScreen: View {
     @ObservedObject private var lib = Library.shared
     @State private var period = 0
-
-    private var events: [PlayEvent] {
-        let since: Int64 = period == 2 ? 0 : nowMs() - Int64(period == 0 ? 28 : 182) * 86_400_000
-        return lib.plays.filter { $0.at >= since }
-    }
+    @State private var now: YearRecap?
+    @State private var before = 0
+    @State private var years: [YearRecap] = []
 
     var body: some View {
-        let e = events
-        let minutes = e.reduce(Int64(0)) { $0 + $1.ms } / 60_000
-        let byArtist = Dictionary(grouping: e.filter { $0.song.artist != "Desconocido" }) { $0.song.primaryArtist.lowercased() }
-            .values.map { (l: [PlayEvent]) -> (String, Int64, String) in
-                var ms: Int64 = 0
-                for x in l { ms += x.ms }
-                return (l[0].song.primaryArtist, ms, l[0].song.thumb)
-            }.sorted { $0.1 > $1.1 }
-        let bySong: [(Song, Int)] = Dictionary(grouping: e) { $0.song.id }.values.map { (l: [PlayEvent]) -> (Song, Int) in (l[0].song, l.count) }.sorted { $0.1 > $1.1 }
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) { ForEach(0..<3, id: \.self) { i in Chip(text: [tr("4 semanas"), tr("6 meses"), tr("Siempre")][i], on: period == i) { period = i } } }.padding(16)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("Has escuchado")).font(.fig(15, .semibold)).foregroundColor(.black.opacity(0.8))
-                    Text("\(minutes)").font(.fig(64, .black)).foregroundColor(.black)
-                    Text(tr("minutos de música")).font(.fig(15, .bold)).foregroundColor(.black.opacity(0.8))
-                    HStack(spacing: 24) { stat(e.count, tr("escuchas")); stat(bySong.count, tr("canciones")); stat(byArtist.count, tr("artistas")) }.padding(.top, 10)
-                }
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                .background(LinearGradient(colors: [.accentGreen, Color(hex: 0x1E3264)], startPoint: .topLeading, endPoint: .bottomTrailing).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)))
-                .padding(.horizontal, 16)
-                YearBanner().padding(.top, 14)
-                if e.isEmpty { Text(tr("Pon música y aquí verás tus favoritos.")).font(.fig(15)).foregroundColor(.sub).padding(16) }
-                if !byArtist.isEmpty {
-                    SectionTitle(tr("Tus artistas top"))
-                    ForEach(Array(byArtist.prefix(5).enumerated()), id: \.offset) { i, a in
-                        HStack(spacing: 14) {
-                            Text("\(i + 1)").font(.fig(20, .black)).foregroundColor(i == 0 ? .accentGreen : .white).frame(width: 26)
-                            Cover(url: a.2, corner: 28).frame(width: 56, height: 56).clipShape(Circle())
-                            VStack(alignment: .leading, spacing: 3) { Text(a.0).font(.fig(16, .bold)).foregroundColor(.white); Text("\(a.1 / 60_000) min").font(.fig(13)).foregroundColor(.sub) }
-                            Spacer()
+                HStack(spacing: 0) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Button { period = i } label: {
+                            Text([tr("4 semanas"), tr("6 meses"), tr("Siempre")][i]).font(.fig(14, .semibold)).foregroundColor(period == i ? .black : .white)
+                                .frame(maxWidth: .infinity).padding(.vertical, 9).background(Capsule().fill(period == i ? Color.white : .clear)).contentShape(Capsule())
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 6)
+                        .buttonStyle(.plain).accessibilityAddTraits(period == i ? .isSelected : [])
                     }
-                    SectionTitle(tr("Tus canciones top"))
-                    let top: [Song] = bySong.prefix(10).map { $0.0 }
-                    ForEach(Array(top.enumerated()), id: \.element.id) { i, s in SongRow(song: s, number: i + 1) { Player.shared.play(top, at: i, source: tr("Tu resumen")) } }
+                }
+                .padding(4).background(Capsule().fill(Color.white.opacity(0.08))).padding(.vertical, 14)
+                if let r = now {
+                    minutes(r)
+                    if let y = years.first { YearTile(recap: y).padding(.top, 12) }
+                    if years.count > 1 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) { ForEach(years.dropFirst(), id: \.year) { YearTile(recap: $0, big: false) } }.padding(.horizontal, 16)
+                        }
+                        .padding(.horizontal, -16).padding(.top, 12)
+                    }
+                    if r.plays == 0 { Text(tr("Pon música y aquí verás tus favoritos.")).font(.fig(15)).foregroundColor(.sub).padding(.vertical, 24) } else { tops(r) }
                 }
                 BottomSpace()
             }
+            .padding(.horizontal, 16)
         }
         .background(Color.appBg.ignoresSafeArea())
         .navigationTitle(tr("Tu resumen")).navigationBarTitleDisplayMode(.inline)
+        .task(id: "\(period)-\(lib.plays.count)") { await count() }
     }
 
-    private func stat(_ n: Int, _ t: String) -> some View {
-        VStack(alignment: .leading) { Text("\(n)").font(.fig(22, .black)).foregroundColor(.white); Text(t).font(.fig(13)).foregroundColor(.white.opacity(0.85)) }
+    /// Las cuentas, fuera del hilo de la pantalla: pueden ser miles de escuchas.
+    private func count() async {
+        let all = lib.plays, p = period, t = nowMs()
+        let out = await Task.detached(priority: .userInitiated) { () -> (YearRecap, Int, [YearRecap]) in
+            let length: Int64 = [28, 182, 0][p] * 86_400_000
+            let old = length > 0 && all.contains { $0.at < t - 2 * length }
+            let ms = old ? all.reduce(Int64(0)) { $1.at >= t - 2 * length && $1.at < t - length ? $0 + $1.ms : $0 } : 0
+            return (YearRecap(length == 0 ? all : all.filter { $0.at >= t - length }, year: nil), Int(ms / 60_000), YearRecap.years(all).map { YearRecap(all, year: $0) })
+        }.value
+        guard !Task.isCancelled else { return }
+        now = out.0; before = out.1; years = out.2
     }
+
+    /// Los minutos, en grande, sobre los colores de tu canción más escuchada.
+    private func minutes(_ r: YearRecap) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text([tr("Las últimas 4 semanas"), tr("Los últimos 6 meses"), tr("Desde siempre")][period]).font(.fig(15, .semibold)).foregroundColor(.white)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(num(r.minutes)).font(.fig(68, .black)).tracking(-2).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
+                Text(tr("minutos")).font(.fig(18, .bold)).foregroundColor(.white)
+            }
+            if before >= 30 {
+                let change = (r.minutes - before) * 100 / before
+                Text(change >= 0 ? tr("Un {0} % más que en el periodo anterior", change) : tr("Un {0} % menos que en el periodo anterior", -change)).font(.fig(14)).foregroundColor(.white.opacity(0.8))
+            }
+            YearFacts(recap: r).padding(.top, 16)
+        }
+        .padding(.horizontal, 22).padding(.vertical, 20).frame(maxWidth: .infinity, alignment: .leading)
+        .background(YearGlow(url: r.songs.first?.song.thumb))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    @ViewBuilder private func tops(_ r: YearRecap) -> some View {
+        title(tr("Tus artistas"))
+        if let a = r.artists.first {
+            HStack(spacing: 18) {
+                Cover(url: a.song.thumb, corner: 64).frame(width: 128, height: 128)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(a.name).font(.fig(26, .black)).foregroundColor(.white).lineLimit(2)
+                    Text(tr("{0} min · {1} escuchas", num(a.minutes), num(a.plays))).font(.fig(14)).foregroundColor(.sub)
+                }
+            }
+        }
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(1..<5, id: \.self) { i in
+                VStack(spacing: 2) {
+                    if r.artists.indices.contains(i) {
+                        Color.clear.aspectRatio(1, contentMode: .fit).overlay { Cover(url: r.artists[i].song.thumb, corner: 0) }.clipShape(Circle()).padding(.bottom, 6)
+                        Text(r.artists[i].name).font(.fig(13, .bold)).foregroundColor(.white).lineLimit(1)
+                        Text(num(r.artists[i].minutes) + " min").font(.fig(12)).foregroundColor(.sub).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.top, 18)
+        title(tr("Tus canciones"))
+        let songs = r.songs.map(\.song)
+        ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in SongRow(song: s, number: i + 1) { Player.shared.play(songs, at: i, source: tr("Tu resumen")) } }.padding(.horizontal, -16)
+        title(tr("Cuándo escuchas"))
+        HourDial(hours: r.hours, part: YearRecap.parts[r.moment]).frame(width: 270, height: 270).frame(maxWidth: .infinity).padding(.top, 8)
+        Text(tr("Eres {0}", momentNames[r.moment])).font(.fig(18, .bold)).foregroundColor(.white).frame(maxWidth: .infinity).padding(.top, 16)
+    }
+
+    private func title(_ t: String) -> some View { Text(t).font(.fig(22, .heavy)).foregroundColor(.white).padding(.top, 30).padding(.bottom, 12) }
 }

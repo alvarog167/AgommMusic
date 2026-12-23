@@ -92,7 +92,7 @@ object ShareImages {
     private val logo by lazy { decode(ShareImages::class.java.getResourceAsStream("/icon.png")!!.use { it.readBytes() }) }
     private fun decode(b: ByteArray) = org.jetbrains.skia.Image.makeFromEncoded(b).toComposeImageBitmap()
     private fun urls(songs: List<Song>) = songs.map { it.thumbnailUrl }.distinct().take(4)
-    private suspend fun covers(urls: List<String>) = pictures(urls).filterNotNull()
+    internal suspend fun covers(urls: List<String>) = pictures(urls).filterNotNull()
     private suspend fun pictures(urls: List<String>): List<ImageBitmap?> = coroutineScope { urls.map { u -> async(Dispatchers.IO) { picture(u.replace("hqdefault", "sddefault")) ?: picture(u) } }.awaitAll() }
     private fun picture(url: String) = runCatching { http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) decode(it.body!!.bytes()) else null } }.getOrNull()
     private suspend fun <T> make(block: suspend () -> T): T? = withContext(Dispatchers.Default) { runCatching { block() }.getOrNull() }

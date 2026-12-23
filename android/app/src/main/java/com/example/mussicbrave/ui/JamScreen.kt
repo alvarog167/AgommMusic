@@ -70,8 +70,8 @@ internal val JamDim = Color.White.copy(alpha = 0.62f)
 @Composable
 private fun Cover(url: String, side: Dp, corner: Dp) = Artwork(url, Modifier.size(side), RoundedCornerShape(corner))
 
-private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
-private fun needsLocalNetwork(c: Context) = runCatching { c.packageManager.getPermissionInfo(LOCAL_NETWORK, 0) }.isSuccess &&
+internal const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+internal fun needsLocalNetwork(c: Context) = runCatching { c.packageManager.getPermissionInfo(LOCAL_NETWORK, 0) }.isSuccess &&
     ContextCompat.checkSelfPermission(c, LOCAL_NETWORK) != android.content.pm.PackageManager.PERMISSION_GRANTED
 
 /** Jam a pantalla completa: crear uno, entrar con un código (o desde el QR / enlace) y la cola entre todos. */
@@ -84,6 +84,9 @@ fun JamScreen(initialCode: String?, now: Song?, onDismiss: () -> Unit) = Dialog(
     var typed by remember { mutableStateOf("") }
     var naming by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showInvite by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf("") }
+    LaunchedEffect(said) { if (said.isNotEmpty()) { delay(4_000); said = "" } }
 
     // Android 17+ pide permiso para hablar con los aparatos de la Wi-Fi. Si dice que no, queda la vía de internet
     var after by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -98,24 +101,25 @@ fun JamScreen(initialCode: String?, now: Song?, onDismiss: () -> Unit) = Dialog(
         Jam.notice = null
         if (CloudAccount.email == null) Jam.notice = tr("Inicia sesión para entrar en un Jam") else join(initialCode)
     }
-    BackHandler(showInvite) { showInvite = false }
+    BackHandler(showInvite || picking) { if (picking) picking = false else showInvite = false }
 
     val room = Jam.room
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Glow((room?.now ?: now)?.thumbnailUrl)
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(if (showInvite) Ico.ArrowBack else Ico.KeyboardArrowDown, tr("Cerrar")) { if (showInvite) showInvite = false else onDismiss() }
+                RoundIcon(if (showInvite || picking) Ico.ArrowBack else Ico.KeyboardArrowDown, tr("Cerrar")) { if (picking) picking = false else if (showInvite) showInvite = false else onDismiss() }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (room != null) {
                         Text(if (Jam.hosting) tr("Tu Jam") else tr("Jam de {0}", room.host), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                         Text(linkText(), color = if (Jam.link == Jam.Link.LOST) Color(0xFFFFC46B) else JamDim, fontSize = 12.sp)
                     }
                 }
-                if (room != null && !showInvite) RoundIcon(Ico.GroupAdd, tr("Invitar")) { showInvite = true } else Spacer(Modifier.size(48.dp))
+                if (room != null && !showInvite && !picking) RoundIcon(Ico.GroupAdd, tr("Invitar")) { showInvite = true } else Spacer(Modifier.size(48.dp))
             }
             when {
                 naming != null -> NameStep(Blend.myName(context)) { Blend.setMyName(context, it); val go = naming; naming = null; go?.invoke() }
+                room != null && picking -> PickPlaylist { said = Jam.load(it); picking = false; showInvite = false }
                 room != null && (showInvite || (Jam.hosting && room.members.size == 1 && room.items.isEmpty())) -> Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                 ) {
@@ -125,9 +129,10 @@ fun JamScreen(initialCode: String?, now: Song?, onDismiss: () -> Unit) = Dialog(
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tr("🎶 Únete a mi Jam en AgommMusic: añade canciones y vota la siguiente.\n{0}", Jam.link()))
                         context.startActivity(Intent.createChooser(send, tr("Invitar al Jam")))
                     }
+                    if (!showInvite) Box(Modifier.padding(top = 12.dp)) { BigButton(tr("Cargar una playlist"), filled = false) { picking = true } }
                     if (!showInvite) Text(tr("Terminar el Jam"), color = JamDim, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).clickable { Jam.leave() }.padding(14.dp))
                 }
-                room != null -> Room(room)
+                room != null -> Room(room, said) { picking = true }
                 busy || Jam.active -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
                     Text(tr("Entrando en el Jam…"), color = JamDim, fontSize = 15.sp, modifier = Modifier.padding(top = 18.dp))
@@ -169,7 +174,7 @@ internal fun NameStep(initial: String, onDone: (String) -> Unit) = Column(Modifi
 }
 
 @Composable
-private fun Room(room: Jam.Room) {
+private fun Room(room: Jam.Room, said: String, onPick: () -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -186,7 +191,15 @@ private fun Room(room: Jam.Room) {
                 return@LazyColumn
             }
             item(key = "now") { Column { NowPlaying(room); Spacer(Modifier.height(20.dp)); People(room) } }
-            item(key = "title") { Text(tr("Siguientes"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)) }
+            item(key = "title") {
+                Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Siguientes"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onPick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Ico.QueueMusic, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text(tr("Cargar una playlist"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
             if (room.items.isEmpty()) item(key = "empty") { Text(tr("Aún no hay ninguna. Añade la primera aquí abajo."), color = JamDim, fontSize = 15.sp, modifier = Modifier.padding(vertical = 10.dp)) }
             itemsIndexed(room.items, key = { _, i -> i.song.id }) { n, i -> QueueItem(i, n == 0, Modifier.animateItem()) }
             item(key = "leave") {
@@ -194,6 +207,7 @@ private fun Room(room: Jam.Room) {
                     modifier = Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(50)).clickable { Jam.leave() }.padding(14.dp))
             }
         }
+        if (said.isNotEmpty()) Text(said, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
         SearchField(query, Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { query = it }
     }
 }
@@ -309,6 +323,45 @@ private fun Found(s: Song, there: Boolean) = Row(
     Box(Modifier.size(38.dp).clip(CircleShape).background(if (there) Color.Transparent else Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
         Icon(if (there) Ico.Check else Ico.Add, if (there) tr("Ya está en el Jam") else tr("Añadir"), tint = if (there) JamAccent else Color.White, modifier = Modifier.size(20.dp))
     }
+}
+
+/** Tus playlists, para cargar una entera en el Jam. */
+@Composable
+private fun PickPlaylist(onPick: (List<Song>) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val db = remember { com.example.mussicbrave.PlaylistDatabaseHelper(context.applicationContext) }
+    val data by androidx.compose.runtime.produceState<Triple<List<com.example.mussicbrave.Playlist>, Map<Long, List<String>>, List<Song>>?>(null) {
+        value = withContext(Dispatchers.IO) { Triple(db.getAllPlaylists().filter { it.songsCount > 0 }, db.getPlaylistCovers(), db.getLikedSongs()) }
+    }
+    val d = data ?: return
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
+        item(key = "title") {
+            Text(tr("Elige una playlist"), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Sus canciones entran de fondo: lo que añadáis o votéis suena antes."), color = JamDim, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+            if (d.first.isEmpty() && d.third.isEmpty()) Text(tr("Aún no tienes ninguna playlist con canciones"), color = Color.White, fontSize = 15.sp)
+        }
+        if (d.third.isNotEmpty()) item(key = "liked") {
+            PickRow(tr("Me gusta"), d.third.size, { Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5)))), contentAlignment = Alignment.Center) { Icon(Ico.Favorite, null, tint = Color.White, modifier = Modifier.size(24.dp)) } }) { onPick(d.third) }
+        }
+        itemsIndexed(d.first, key = { _, p -> p.id }) { _, p ->
+            PickRow(p.name, p.songsCount, { com.example.mussicbrave.ui.components.MosaicCover(d.second[p.id].orEmpty(), Modifier.size(56.dp), RoundedCornerShape(10.dp)) }) {
+                scope.launch { onPick(withContext(Dispatchers.IO) { db.getSongsForPlaylist(p.id) }) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickRow(name: String, count: Int, cover: @Composable () -> Unit, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically
+) {
+    cover()
+    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+        Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(com.example.mussicbrave.songsLabel(count), color = JamDim, fontSize = 14.sp)
+    }
+    Icon(Ico.Add, null, tint = Color.White, modifier = Modifier.padding(end = 6.dp).size(22.dp))
 }
 
 @Composable

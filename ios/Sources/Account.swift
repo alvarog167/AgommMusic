@@ -52,6 +52,11 @@ final class Account: ObservableObject {
         return ts + "." + mac.map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Para abrir una conexión continua con el servidor (Jam). nil = sin sesión.
+    func socketHeaders(_ path: String) -> [String: String]? {
+        token.map { ["x-agomm": Account.sign(path), "Authorization": "Bearer " + $0, "User-Agent": "AgommMusic-iPhone"] }
+    }
+
     /// POST firmado (y con la sesión si [auth]). Devuelve (código, JSON).
     func post(_ path: String, _ body: [String: Any], auth: Bool = false, timeout: TimeInterval = 40) async throws -> (Int, J) {
         guard let u = URL(string: ReleaseConfig.url + path) else { throw Problem(tr("Sin servidor")) }

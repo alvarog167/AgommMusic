@@ -121,11 +121,6 @@ object TasteEngine {
         val topSongs: List<SongStat>
     )
 
-    /** Lo que has escuchado desde [sinceMs]: minutos, artistas y canciones top. */
-    suspend fun stats(db: PlaylistDatabaseHelper, sinceMs: Long): Stats = withContext(Dispatchers.IO) {
-        statsOf(db.getPlayEvents(sinceMs, limit = 50_000).filter { !it.skipped })
-    }
-
     private fun statsOf(events: List<com.example.mussicbrave.PlayEvent>): Stats {
         val minutes = (events.sumOf { it.listenedMs } / 60_000L).toInt()
         val byArtist = events.filter { it.song.artist.isNotBlank() && it.song.artist != "Desconocido" }
@@ -167,38 +162,53 @@ object TasteEngine {
         val bestDay: java.time.LocalDate?,
         val bestDayMinutes: Int,
         /** Las 50 más escuchadas, para "Tus canciones de <año>". */
-        val playlist: List<Song>
+        val playlist: List<Song>,
+        /** Minutos de cada día en el que sonó algo. */
+        val days: Map<java.time.LocalDate, Long>
     ) {
         val isEmpty get() = stats.plays == 0
+        /** Portadas distintas de lo más escuchado, para pintar el número del año. */
+        val covers: List<String> get() = playlist.map { it.thumbnailUrl }.distinct().take(20)
         /** 0 mañanas, 1 tardes, 2 noches, 3 madrugada. */
         val moment: Int get() {
-            val part = listOf(6..11, 12..17, 18..23, 0..5).map { r -> r.sumOf { hours[it] } }
+            val part = dayParts.map { r -> r.sumOf { hours[it] } }
             return part.indices.maxBy { part[it] }
         }
     }
 
-    suspend fun yearRecap(db: PlaylistDatabaseHelper, year: Int): YearRecap = withContext(Dispatchers.IO) {
-        val zone = java.time.ZoneId.systemDefault()
-        val from = java.time.LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val to = java.time.LocalDate.of(year + 1, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val events = db.getPlayEvents(from, limit = 100_000).filter { !it.skipped && it.timestamp < to }
-        val months = IntArray(12)
+    val dayParts = listOf(6..11, 12..17, 18..23, 0..5)
+
+    /** El año que se enseña solo: en enero, aún el anterior. Va por la fecha: no hay que tocar nada cada año. */
+    fun currentYear(d: java.time.LocalDate = java.time.LocalDate.now()) = if (d.monthValue == 1) d.year - 1 else d.year
+
+    private fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+
+    /** Los años que se pueden ver: el que toca y los anteriores con música de verdad (al menos una hora). */
+    fun years(all: List<com.example.mussicbrave.PlayEvent>, d: java.time.LocalDate = java.time.LocalDate.now()): List<Int> {
+        val ms = HashMap<Int, Long>()
+        all.forEach { ms.merge(day(it.timestamp).year, it.listenedMs, Long::plus) }
+        return (ms.filter { it.key < currentYear(d) && it.value >= 3_600_000 }.keys + currentYear(d)).sortedDescending()
+    }
+
+    /** «Tu <año>». */
+    fun yearRecap(year: Int, all: List<com.example.mussicbrave.PlayEvent>) = recapOf(year, all.filter { day(it.timestamp).year == year })
+
+    /** Las cuentas de unas escuchas cualquiera («Tu resumen» usa también esto). */
+    fun recapOf(year: Int, events: List<com.example.mussicbrave.PlayEvent>): YearRecap {
         val hours = LongArray(24)
         val monthMs = LongArray(12)
         val days = HashMap<java.time.LocalDate, Long>()
         events.forEach { e ->
-            val t = java.time.Instant.ofEpochMilli(e.timestamp).atZone(zone)
+            val t = day(e.timestamp)
             monthMs[t.monthValue - 1] += e.listenedMs
             hours[t.hour] += e.listenedMs
             days.merge(t.toLocalDate(), e.listenedMs, Long::plus)
         }
-        for (i in 0 until 12) months[i] = (monthMs[i] / 60_000L).toInt()
         val best = days.maxByOrNull { it.value }
-        val all = statsOf(events)
         val playlist = events.groupBy { it.song.id }.map { (_, l) -> l.first().song to l.size }
             .sortedByDescending { it.second }.take(50).map { it.first }
-        YearRecap(year, all, months.toList(), hours.map { (it / 60_000L).toInt() }, best?.key,
-            ((best?.value ?: 0L) / 60_000L).toInt(), playlist)
+        return YearRecap(year, statsOf(events), monthMs.map { (it / 60_000L).toInt() }, hours.map { (it / 60_000L).toInt() }, best?.key,
+            ((best?.value ?: 0L) / 60_000L).toInt(), playlist, days.mapValues { it.value / 60_000L })
     }
 
     // ------------------------------------------------------------------ Pantalla de inicio

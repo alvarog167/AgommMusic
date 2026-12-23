@@ -154,6 +154,15 @@ final class AgommMusicTests: XCTestCase {
         XCTAssertEqual(YearRecap.current(try XCTUnwrap(cal.date(from: DateComponents(year: 2027, month: 1, day: 15))), cal), 2026)
         XCTAssertEqual(YearRecap.current(try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 12, day: 22))), cal), 2026)
         XCTAssertEqual(YearRecap([], year: 2026).plays, 0)
+        XCTAssertEqual(r.days.values.sorted(), [3, 13])
+        // El año sale solo por la fecha, y los anteriores con al menos una hora se pueden seguir viendo
+        let all = [try play("vieja1", "Queen", 2024, 5, 1, 12, min: 59), try play("vieja2", "Queen", 2025, 5, 1, 12, min: 60), try play("cancion1", "Rosalía", 2026, 7, 4, 20, min: 90)]
+        func years(_ y: Int, _ m: Int) throws -> [Int] { YearRecap.years(all, try XCTUnwrap(cal.date(from: DateComponents(year: y, month: m, day: 15))), cal) }
+        XCTAssertEqual(try years(2026, 12), [2026, 2025])
+        XCTAssertEqual(try years(2027, 1), [2026, 2025])
+        XCTAssertEqual(try years(2027, 2), [2027, 2026, 2025])
+        XCTAssertEqual(try years(2031, 6), [2031, 2026, 2025])
+        XCTAssertEqual(YearRecap(all, year: nil, calendar: cal).plays, 3, "«Desde siempre» las cuenta todas")
     }
 
     func testArtistas() {
@@ -472,6 +481,112 @@ final class AgommMusicTests: XCTestCase {
         XCTAssertEqual(CastServer.range("GET / HTTP/1.1\r\nRange: bytes=10-", 100)?.0, 10)
         XCTAssertEqual(CastServer.range("GET / HTTP/1.1\r\nRange: bytes=10-500", 100)?.1, 99)
         XCTAssertNil(CastServer.range("GET / HTTP/1.1", 100))
+    }
+
+    func testEnlacesJam() {
+        XCTAssertEqual(Jam.codeFrom("https://music.gomezcloud.es/j#abcd2345"), "ABCD2345")
+        XCTAssertEqual(Jam.codeFrom("ven: agomm://j/ABCD2345 !"), "ABCD2345")
+        XCTAssertNil(Jam.codeFrom("agomm://j/ABCD23456"))
+        XCTAssertNil(Jam.codeFrom("https://music.gomezcloud.es/s/dQw4w9WgXcQ"))
+        XCTAssertEqual(Jam.normalize(" ab-cd 2345"), "ABCD2345")
+    }
+
+    /// La lista del Jam va justo detrás de lo que suena, y lo que ya había, después.
+    @MainActor
+    func testColaDelJam() {
+        let p = Player.shared, l = (1...6).map { jamSong($0) }
+        p.play(Array(l[0..<3]), source: "prueba")
+        p.jam([l[3], l[4]])
+        XCTAssertEqual(p.queue.map(\.id), [l[0], l[3], l[4], l[1], l[2]].map(\.id))
+        p.jam([l[4], l[2]]) // la 4 se ha quitado, la 5 sube y piden una que ya estaba
+        XCTAssertEqual(p.queue.map(\.id), [l[0], l[4], l[2], l[1]].map(\.id))
+        p.jam(nil)
+        XCTAssertEqual(p.queue.count, 4)
+        p.pause()
+    }
+
+    private func jamSong(_ i: Int) -> Song { Song(id: "prueba0000\(i)", title: "Canción \(i) ñ", artist: "Artista \(i)", thumb: Song.thumb("prueba0000\(i)")) }
+    private func ask(_ path: String) async throws -> String { String(decoding: try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8011/" + path)!).0, as: UTF8.self) }
+    private func until(_ what: String, _ seconds: Double = 12, line: UInt = #line, _ ok: () async -> Bool) async {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { if await ok() { return }; try? await Task.sleep(nanoseconds: 50_000_000) }
+        XCTFail(what, line: line)
+    }
+    @MainActor
+    private func jam(_ net: String) -> Jam {
+        let j = Jam()
+        j.server = "http://127.0.0.1:8799"
+        j.headers = { _ in ["x-agomm": "1.a", "Authorization": "Bearer x"] }
+        j.test = net == "wifi" ? 1 : 2
+        return j
+    }
+
+    /// Un Jam de verdad con otro aparato (ci/jam.js, comprobado contra el del PC): aquí el iPhone lo crea.
+    @MainActor
+    func testJamAnfitrion() async throws {
+        for net in ["wifi", "fuera"] {
+            let j = jam(net), s = jamSong
+            var queue: [Song]? = []
+            j.onQueue = { queue = $0 }
+            await j.create("Ana", outside: net == "fuera")
+            j.playing(s(9), true)
+            if net == "fuera" { try await Task.sleep(nanoseconds: 1_500_000_000) }
+            j.add(s(1)); j.add(s(2))
+            _ = try await ask("guest?net=\(net)&code=\(j.code)")
+            await until("\(net): entra") { j.room?.members.contains { $0.name == "Beto" } == true }
+            await until("\(net): su canción") { j.room?.items.contains { $0.id == s(3).id && $0.byName == "Beto" && $0.song.title == s(3).title } == true }
+            await until("\(net): su voto") { queue?.first?.id == s(2).id && j.room?.items.first?.votes.count == 2 }
+            try await Task.sleep(nanoseconds: 1_500_000_000)
+            j.playing(s(2), true)
+            await until("\(net): quita la suya y no la mía") { j.room?.items.map(\.id) == [s(1).id] }
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            j.leave()
+            XCTAssertFalse(j.active); XCTAssertNil(queue)
+            await until("\(net): el otro lo ha visto todo bien", 16) { ((try? await self.ask("log")) ?? "").contains("invitado/\(net) TOTAL TODO BIEN") }
+        }
+        let log = try await ask("log")
+        XCTAssertTrue(log.contains("un extraño no ve nada") && !log.contains("MAL  un extraño"))
+        await until("la sala del servidor tiene que borrarse") { ((try? await self.ask("log")) ?? "").contains("cierra con 4001") }
+    }
+
+    /// Una playlist enorme: entra lo que cabe, detrás de lo que ha puesto alguien, y el aviso lo dice.
+    @MainActor
+    func testJamPlaylist() async {
+        let j = Jam()
+        j.headers = { _ in nil }
+        await j.create("Ana", outside: false)
+        j.add(jamSong(1))
+        let many = (0..<500).map { Song(id: String(format: "larga%06d", $0), title: "Canción \($0)", artist: "Artista", thumb: Song.thumb("larga")) }
+        XCTAssertEqual(j.addAll(many), 199)
+        XCTAssertEqual(j.room?.items.count, 200)
+        XCTAssertEqual(j.room?.items.prefix(3).map(\.id), [jamSong(1).id, many[0].id, many[1].id])
+        j.vote(many[90].id, true); XCTAssertEqual(j.room?.items[1].id, many[90].id)
+        XCTAssertEqual(j.load([many[0]]), tr("Ya están todas en el Jam"))
+        j.leave()
+    }
+
+    /// Y aquí el iPhone entra en el de otro.
+    @MainActor
+    func testJamInvitado() async throws {
+        for net in ["wifi", "fuera"] {
+            let j = jam(net), s = jamSong
+            let code = try await ask("host?net=\(net)")
+            let inside = await j.join(" " + code.lowercased() + " ", "Beto")
+            XCTAssertTrue(inside, "\(net): \(j.notice ?? "")")
+            XCTAssertEqual(j.link, net == "wifi" ? .wifi : .internet)
+            await until("\(net): la sala") { j.room?.host == "Ana" && j.room?.items.count == 2 && j.room?.now?.id == s(9).id && j.room?.playing == true }
+            j.add(s(3)); j.vote(s(2).id, true)
+            await until("\(net): la votada, primera") { j.room?.items.first?.id == s(2).id && j.room?.items.contains { $0.id == s(3).id } == true }
+            XCTAssertEqual(j.addAll([s(1), s(4), s(5)]), 2)
+            await until("\(net): la playlist, sin votos y detrás") { j.room?.items.suffix(2).map(\.id) == [s(4).id, s(5).id] && j.room?.items.last?.votes.isEmpty == true }
+            j.remove(s(4).id); j.remove(s(5).id)
+            await until("\(net): cambio de canción") { j.room?.now?.id == s(2).id }
+            j.remove(s(3).id); j.remove(s(1).id)
+            await until("\(net): se entera de que termina", 16) { !j.active && j.notice != nil }
+            await until("\(net): el otro lo ha visto todo bien") { ((try? await self.ask("log")) ?? "").contains("anfitrion/\(net) TOTAL TODO BIEN") }
+        }
+        let j = jam("fuera"), no = await j.join("ZZZZ2222", "Beto")
+        XCTAssertFalse(no); XCTAssertNotNil(j.notice); XCTAssertFalse(j.active)
     }
 
     /// Contra un Chromecast de mentira (ci/falso.js): abre, manda la canción, pausa, sigue y cierra.

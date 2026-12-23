@@ -5,7 +5,7 @@ import WebKit
 // MARK: - Tu cuenta de YouTube Music
 
 /// Tus playlists y tus Me gusta de YouTube Music, como en Android y en el PC. Se entra en la web de Google; la sesión es la
-/// de toda la cuenta, así que no se guarda nunca: vive en la memoria mientras se importa y se olvida al salir.
+/// de toda la cuenta, así que se guarda en el llavero del iPhone y solo viaja a music.youtube.com.
 actor YtMusicAccount {
     static let shared = YtMusicAccount()
     static let login = URL(string: "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F")!
@@ -13,7 +13,7 @@ actor YtMusicAccount {
 
     struct SignedOut: LocalizedError { var errorDescription: String? { tr("La sesión de YouTube Music ha caducado: vuelve a entrar") } }
 
-    /// La sesión solo viaja a music.youtube.com: ni se guarda ni sigue redirecciones.
+    /// La sesión solo viaja a music.youtube.com: no sigue redirecciones.
     private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest: URLRequest, completionHandler done: @escaping (URLRequest?) -> Void) { done(nil) }
     }
@@ -24,10 +24,21 @@ actor YtMusicAccount {
         c.timeoutIntervalForRequest = 20
         return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }()
-    private var cookies: String?
+    private var cookies = AccountKeychain.get("ytmusic")
+    nonisolated static var signedIn: Bool { AccountKeychain.get("ytmusic") != nil }
 
-    func start(_ raw: String) { cookies = raw }
-    func forget() { cookies = nil }
+    func start(_ raw: String) { cookies = raw; _ = AccountKeychain.set("ytmusic", raw) }
+    /// Cerrar la sesión: se borra también lo guardado.
+    func forget() { cookies = nil; _ = AccountKeychain.set("ytmusic", nil) }
+
+    /// Google va cambiando algunas cookies: con las nuevas, la sesión guardada dura mucho más. Solo cambian las que ya había.
+    static func renew(_ raw: String, _ fresh: [(name: String, value: String)]) -> String {
+        raw.split(separator: ";").map { p in
+            let c = p.trimmingCharacters(in: .whitespaces), name = String(c.prefix { $0 != "=" })
+            guard let f = fresh.last(where: { $0.name == name && !$0.value.isEmpty && $0.value != "EXPIRED" }) else { return c }
+            return name + "=" + f.value
+        }.joined(separator: "; ")
+    }
 
     static func key(_ raw: String) -> String? {
         let all = raw.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -128,7 +139,14 @@ actor YtMusicAccount {
                 let (d, resp) = try await http.data(for: r)
                 offline = false
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                if code == 200 { return J(data: d) }
+                if code == 200 {
+                    if login, let raw, let h = resp as? HTTPURLResponse, let url = r.url {
+                        let set = HTTPCookie.cookies(withResponseHeaderFields: h.allHeaderFields as? [String: String] ?? [:], for: url).filter { ($0.expiresDate ?? .distantFuture) > Date() }
+                        let now = YtMusicAccount.renew(raw, set.map { ($0.name, $0.value) })
+                        if now != raw, cookies == raw { start(now) }
+                    }
+                    return J(data: d)
+                }
                 if code == 401 { throw SignedOut() }
             } catch is URLError { offline = true; try Task.checkCancellation() }
         }
@@ -136,7 +154,7 @@ actor YtMusicAccount {
     }
 }
 
-/// La página de Google para entrar, en una sesión aparte que no se guarda en el iPhone.
+/// La página de Google para entrar, en una sesión aparte: lo único que queda es la del llavero.
 struct YtMusicLogin: UIViewRepresentable {
     let done: (String) -> Void
 

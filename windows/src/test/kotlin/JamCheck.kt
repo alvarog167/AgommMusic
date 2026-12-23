@@ -46,11 +46,14 @@ fun main(args: Array<String>) = runBlocking {
         check("entra el invitado", 20_000) { Jam.room?.members?.any { it.name == "Beto" } == true }
         check("llega su canción") { items().any { it.song.id == s(3).id && it.byName == "Beto" } }
         check("su voto pone la 2 la primera") { queue?.firstOrNull()?.id == s(2).id && items().first().votes.size == 2 }
+        check("llega su playlist, sin votos y detrás") { items().map { it.song.id }.takeLast(2) == listOf(s(4).id, s(5).id) && items().last().votes.isEmpty() && queue?.lastOrNull()?.id == s(5).id }
+        check("y la quita") { items().size == 3 }
         Thread.sleep(1_500) // que al invitado le dé tiempo a ver el orden nuevo
         Jam.playing(s(2), true)
         check("al sonar, sale de la lista") { items().none { it.song.id == s(2).id } && Jam.room?.now?.id == s(2).id }
         check("el invitado quita la suya") { items().none { it.song.id == s(3).id } }
         check("no puede quitar la de otro") { items().any { it.song.id == s(1).id } }
+        Thread.sleep(800) // que el invitado vea la lista final antes de que se cierre
         Jam.leave()
         check("al terminar suelta la cola") { queue == null && !Jam.active }
         Thread.sleep(1_500)
@@ -64,6 +67,9 @@ fun main(args: Array<String>) = runBlocking {
         check("ve la lista y lo que suena") { items().size == 2 && Jam.room?.now?.id == s(9).id && Jam.room?.playing == true }
         Jam.add(s(3)); Jam.vote(s(2).id, true)
         check("la votada va primera") { items().firstOrNull()?.song?.id == s(2).id && items().any { it.song.id == s(3).id } }
+        val n = Jam.addAll(listOf(s(1), s(4), s(5))); check("carga una playlist: solo las 2 nuevas") { n == 2 }
+        check("y las ve detrás") { items().takeLast(2).map { it.song.id } == listOf(s(4).id, s(5).id) && items().last().votes.isEmpty() }
+        Jam.remove(s(4).id); Jam.remove(s(5).id)
         check("ve el cambio de canción") { Jam.room?.now?.id == s(2).id }
         Jam.remove(s(3).id)
         Jam.remove(s(1).id) // es de Ana: el anfitrión no debe hacerle caso

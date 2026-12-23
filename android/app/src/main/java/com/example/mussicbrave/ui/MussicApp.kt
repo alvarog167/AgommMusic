@@ -1310,7 +1310,12 @@ fun MussicApp(
             yt = showYtAccount,
             importedNames = library.playlists.map { it.name }.toSet(),
             onDismiss = { showSpotifyAccount = false; showYtAccount = false },
-            onImported = { title, songs -> library.importPlaylist(title, songs) },
+            onImported = { title, songs ->
+                // Volver a importar la misma de YouTube Music añade lo nuevo, sin otra copia (las compartidas con amigos no se tocan)
+                val same = if (showYtAccount) library.playlists.firstOrNull { it.name == title && com.example.mussicbrave.AccountSync.shareInfo(context, it.id) == null } else null
+                if (same != null) library.addSongsToPlaylist(same.id, songs)
+                else { library.importPlaylist(title, songs); songs.distinctBy { it.id }.size }
+            },
             onLiked = { songs -> library.likeAll(songs) },
             onFinished = { lists, songs, failed ->
                 showSpotifyAccount = false; showYtAccount = false

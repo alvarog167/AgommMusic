@@ -158,8 +158,10 @@ fun App() = Box(Modifier.fillMaxSize()) {
         importedNames = com.agomm.music.LibraryStore.playlists.map { it.name }.toSet(),
         onDismiss = { Nav.showSpotifyAccount = false; Nav.showYtAccount = false },
         onImported = { title, songs ->
-            val id = com.agomm.music.LibraryStore.createPlaylist(title)
-            com.agomm.music.LibraryStore.addManyToPlaylist(id, songs)
+            val store = com.agomm.music.LibraryStore
+            // Volver a importar la misma de YouTube Music añade lo nuevo, sin otra copia (las compartidas con amigos no se tocan)
+            val same = if (Nav.showYtAccount) store.playlists.firstOrNull { it.name == title && store.shareInfo(it.id) == null } else null
+            store.addManyToPlaylist(same?.id ?: store.createPlaylist(title), songs)
         },
         onLiked = { songs -> com.agomm.music.LibraryStore.likeAll(songs) },
         onFinished = { lists, songs, failed ->

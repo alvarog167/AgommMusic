@@ -159,7 +159,7 @@ enum Blend {
 private let dim = Color.white.opacity(0.62), warn = Color(hex: 0xFFB4A9)
 
 /// Los colores de la primera portada, quietos, y perdiéndose hacia el negro.
-private struct BlendGlow: View {
+struct BlendGlow: View {
     let url: String?
     var body: some View {
         ZStack {
@@ -202,7 +202,7 @@ private struct Faces: View {
     }
 }
 
-private struct BigButton: View {
+struct BigButton: View {
     let text: String
     var filled = true
     let action: () -> Void
@@ -240,12 +240,13 @@ struct LinkQr: View {
 }
 
 /// El código en ocho casillas. Admite pegar el enlace entero.
-private struct CodeBoxes: View {
+struct CodeBoxes: View {
     @Binding var code: String
+    var read: (String) -> String = { Blend.code(in: $0) ?? Blend.normalize($0) }
     @FocusState private var typing: Bool
     var body: some View {
         ZStack {
-            TextField("", text: Binding(get: { code }, set: { code = String((Blend.code(in: $0) ?? Blend.normalize($0)).prefix(8)) }))
+            TextField("", text: Binding(get: { code }, set: { code = String(read($0).prefix(8)) }))
                 .focused($typing).textInputAutocapitalization(.characters).autocorrectionDisabled().opacity(0.02).accessibilityLabel(tr("Código"))
             HStack(spacing: 6) {
                 ForEach(0..<8, id: \.self) { i in

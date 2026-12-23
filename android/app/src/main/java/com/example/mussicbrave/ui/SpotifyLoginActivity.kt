@@ -21,7 +21,7 @@ import com.example.mussicbrave.SpotifyAccount
 class SpotifyLoginActivity : ComponentActivity() {
     companion object { const val YOUTUBE = "youtube" }
 
-    /** La de Google, para importar de YouTube Music: la sesión no se guarda (ver `YtMusicAccount`). */
+    /** La de Google, para importar de YouTube Music: la sesión la guarda cifrada `YtMusicAccount`. */
     private val youtube by lazy { intent.getBooleanExtra(YOUTUBE, false) }
 
     private lateinit var web: WebView
@@ -37,6 +37,7 @@ class SpotifyLoginActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (youtube) com.example.mussicbrave.YtMusicAccount.open(com.example.mussicbrave.YtMusicStore(this))
         title = if (youtube) tr("Entrar en YouTube Music") else tr("Iniciar sesión en Spotify")
         val cookies = CookieManager.getInstance()
         cookies.setAcceptCookie(true)
@@ -99,7 +100,7 @@ class SpotifyLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(poll)
-        // Que no quede ni rastro de la cuenta de Google en el móvil
+        // La WebView no se queda con la cuenta de Google: lo único guardado es la sesión cifrada
         if (youtube) { CookieManager.getInstance().run { removeAllCookies(null); flush() }; web.clearCache(true); web.clearHistory(); android.webkit.WebStorage.getInstance().deleteAllData() }
         web.destroy()
         super.onDestroy()

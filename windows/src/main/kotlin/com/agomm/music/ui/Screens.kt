@@ -225,7 +225,7 @@ fun HomeScreen() {
 }
 
 private val moods: List<Triple<String, String, Color>> get() = listOf(
-    Triple(tr("Éxitos de hoy"), "exitos 2026", Color(0xFFE8115B)),
+    Triple(tr("Éxitos de hoy"), "exitos ${java.time.LocalDate.now().year}", Color(0xFFE8115B)),
     Triple("Reggaeton", "reggaeton exitos", Color(0xFFE1118C)),
     Triple("Pop", "pop hits", Color(0xFF148A08)),
     Triple(tr("Rock clásico"), "rock clasico", Color(0xFFBA5D07)),
@@ -236,7 +236,7 @@ private val moods: List<Triple<String, String, Color>> get() = listOf(
     Triple("Trap", "trap español", Color(0xFF8D67AB)),
     Triple("Flamenco", "flamenco pop", Color(0xFFBC5900)),
     Triple(tr("Para dormir"), "musica relajante dormir", Color(0xFF1E3264)),
-    Triple(tr("Fiesta"), "musica fiesta 2026", Color(0xFFE91429)),
+    Triple(tr("Fiesta"), "musica fiesta ${java.time.LocalDate.now().year}", Color(0xFFE91429)),
     Triple("Hip hop", "hip hop hits", Color(0xFF608108)),
     Triple("Indie", "indie español", Color(0xFF27856A)),
     Triple("Bachata", "bachata exitos", Color(0xFFDC148C)),

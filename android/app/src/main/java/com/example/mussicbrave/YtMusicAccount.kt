@@ -11,7 +11,7 @@ import java.security.MessageDigest
 
 /**
  * Las playlists y los Me gusta de una cuenta de YouTube Music. Se entra en la web de Google; la sesión es la de toda la
- * cuenta de Google, así que NO se guarda nunca: vive en la memoria mientras se importa y se olvida al cerrar la pantalla.
+ * cuenta de Google, así que se guarda CIFRADA y solo en este aparato (ver [Store]), y solo viaja a music.youtube.com.
  * Igual en el PC y en el móvil.
  */
 object YtMusicAccount {
@@ -21,15 +21,39 @@ object YtMusicAccount {
 
     class SignedOut : Exception(tr("La sesión de YouTube Music ha caducado: vuelve a entrar"))
 
+    /** Dónde queda la sesión entre una vez y otra: siempre cifrada; si no se puede cifrar, no se guarda. */
+    interface Store { fun read(): String?; fun write(session: String?) }
+    private var store: Store? = null
     @Volatile private var cookies: String? = null
+
+    /** Recupera la sesión guardada, si la hay. */
+    @Synchronized fun open(s: Store) {
+        if (store != null) return
+        store = s
+        if (cookies == null) cookies = s.read()?.takeIf { key(it) != null }
+    }
     val isSignedIn: Boolean get() = cookies != null
 
     /** Las cookies de music.youtube.com («a=1; b=2»), si ya hay sesión en ellas. */
     fun start(raw: String?): Boolean {
         if (raw == null || key(raw) == null || !raw.contains("SID=")) return false
-        cookies = raw; return true
+        keep(raw); return true
     }
-    fun forget() { cookies = null }
+    /** Cerrar la sesión: se borra también lo guardado. */
+    fun forget() = keep(null)
+    @Synchronized private fun keep(raw: String?) { cookies = raw; store?.write(raw) }
+
+    /** Google va cambiando algunas cookies: con las nuevas, la sesión guardada dura mucho más. */
+    fun renew(raw: String, fresh: List<String>): String {
+        val all = LinkedHashMap<String, String>()
+        raw.split(";").map { it.trim() }.filter { "=" in it }.forEach { all[it.substringBefore("=")] = it.substringAfter("=") }
+        for (f in fresh) {
+            val (name, value) = f.substringBefore(";").let { it.substringBefore("=").trim() to it.substringAfter("=", "").trim() }
+            // Solo se cambian las que ya había; un borrado no es una renovación
+            if (name in all && value.isNotEmpty() && value != "EXPIRED" && !f.contains("Max-Age=0", true)) all[name] = value
+        }
+        return all.entries.joinToString("; ") { it.key + "=" + it.value }
+    }
 
     private fun key(raw: String): String? {
         val all = raw.split(";").map { it.trim() }
@@ -118,7 +142,14 @@ object YtMusicAccount {
                 }
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
                 last = c.responseCode
-                if (last == 200) return@withContext JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                if (last == 200) {
+                    val answer = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    if (login) {
+                        val now = renew(raw!!, c.headerFields.entries.filter { it.key.equals("Set-Cookie", true) }.flatMap { it.value })
+                        synchronized(this@YtMusicAccount) { if (cookies == raw && now != raw) keep(now) }
+                    }
+                    return@withContext answer
+                }
                 if (last == 401) throw SignedOut()
             } catch (e: java.io.IOException) { last = -1 }
         }
