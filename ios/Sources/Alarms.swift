@@ -24,11 +24,11 @@ final class Alarms: ObservableObject {
 
         var time: String { String(format: "%02d:%02d", hour, minute) }
         var daysText: String {
-            if days.isEmpty { return "Una vez" }
-            if days.count == 7 { return "Todos los días" }
-            if days == [2, 3, 4, 5, 6] { return "De lunes a viernes" }
-            if days == [1, 7] { return "Fines de semana" }
-            return [2, 3, 4, 5, 6, 7, 1].filter(days.contains).map { ["D", "L", "M", "X", "J", "V", "S"][$0 - 1] }.joined(separator: " ")
+            if days.isEmpty { return tr("Una vez") }
+            if days.count == 7 { return tr("Todos los días") }
+            if days == [2, 3, 4, 5, 6] { return tr("De lunes a viernes") }
+            if days == [1, 7] { return tr("Fines de semana") }
+            return [2, 3, 4, 5, 6, 7, 1].filter(days.contains).map { Lang.day($0) }.joined(separator: " ")
         }
 
         /// La próxima vez que toca.
@@ -93,7 +93,7 @@ final class Alarms: ObservableObject {
             for a in todo {
                 let c = UNMutableNotificationContent()
                 c.title = "⏰ " + a.time
-                c.body = "Toca para poner " + (a.source.isEmpty ? "tu música" : "«\(a.source)»")
+                c.body = tr("Toca para poner ") + (a.source.isEmpty ? tr("tu música") : "«\(a.source)»")
                 c.userInfo = ["alarm": a.id]
                 c.sound = a.songs.first.flatMap { Alarms.sound($0) } ?? .default
                 let cal = Calendar.current
@@ -113,7 +113,7 @@ final class Alarms: ObservableObject {
         guard let a = list.first(where: { $0.id == id }) else { return }
         center.removeAllDeliveredNotifications()
         if a.days.isEmpty, let i = list.firstIndex(where: { $0.id == id }) { list[i].on = false; save() } else { replan() }
-        if a.songs.isEmpty { Player.shared.resume() } else { Player.shared.play(a.songs, source: a.source.isEmpty ? "Alarma" : a.source) }
+        if a.songs.isEmpty { Player.shared.resume() } else { Player.shared.play(a.songs, source: a.source.isEmpty ? tr("Alarma") : a.source) }
         Nav.shared.showPlayer = true
     }
 
@@ -200,25 +200,25 @@ struct AlarmsView: View {
                             Text(a.daysText + (a.source.isEmpty ? "" : " · " + a.source)).font(.fig(13)).foregroundColor(.sub).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).onTapGesture { editing = a }
-                        Toggle("", isOn: Binding(get: { a.on }, set: { alarms.setOn(a, $0) })).labelsHidden().tint(.accentGreen).accessibilityLabel("Alarma de las " + a.time)
+                        Toggle("", isOn: Binding(get: { a.on }, set: { alarms.setOn(a, $0) })).labelsHidden().tint(.accentGreen).accessibilityLabel(tr("Alarma de las ") + a.time)
                     }
                     .listRowBackground(Color.elevated)
                     .swipeActions { Button(role: .destructive) { alarms.delete(a) } label: { Image(systemName: "trash") } }
                 }
                 if alarms.list.count < Alarms.maxAlarms {
-                    Button { editing = Alarms.Alarm(source: "Tus me gusta", songs: Library.shared.liked) } label: { Label("Nueva alarma", systemImage: "plus").font(.fig(16, .bold)).foregroundColor(.accentGreen) }.listRowBackground(Color.elevated)
+                    Button { editing = Alarms.Alarm(source: tr("Tus me gusta"), songs: Library.shared.liked) } label: { Label(tr("Nueva alarma"), systemImage: "plus").font(.fig(16, .bold)).foregroundColor(.accentGreen) }.listRowBackground(Color.elevated)
                 }
             } footer: { AlarmWarning() }
         }
         .scrollContentBackground(.hidden).background(Color.panel.ignoresSafeArea())
-        .navigationTitle("Alarmas").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("Alarmas")).navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { AlarmEditor(alarm: $0).preferredColorScheme(.dark) }
     }
 }
 
 struct AlarmWarning: View {
     var body: some View {
-        Text("No suena con el iPhone en silencio ni con un modo de concentración que no deje pasar a AgommMusic: iOS no lo permite. Si no puedes llegar tarde, pon también la del Reloj. A la hora suena un trozo de la canción y, al tocar el aviso, empieza la música.").font(.fig(13)).foregroundColor(.sub)
+        Text(tr("No suena con el iPhone en silencio ni con un modo de concentración que no deje pasar a AgommMusic: iOS no lo permite. Si no puedes llegar tarde, pon también la del Reloj. A la hora suena un trozo de la canción y, al tocar el aviso, empieza la música.")).font(.fig(13)).foregroundColor(.sub)
     }
 }
 
@@ -240,15 +240,15 @@ struct AlarmEditor: View {
     var body: some View {
         NavigationStack {
             List {
-                DatePicker("Hora", selection: time, displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(maxWidth: .infinity).listRowBackground(Color.clear)
-                Section("Se repite") {
+                DatePicker(tr("Hora"), selection: time, displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                Section(tr("Se repite")) {
                     HStack {
                         ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { d in
                             let on = alarm.days.contains(d)
                             Button { if on { alarm.days.remove(d) } else { alarm.days.insert(d) } } label: {
-                                Text(["D", "L", "M", "X", "J", "V", "S"][d - 1]).font(.fig(14, .bold)).foregroundColor(on ? .black : .white).frame(width: 36, height: 36).background(Circle().fill(on ? Color.accentGreen : Color.white.opacity(0.1)))
+                                Text(Lang.day(d)).font(.fig(14, .bold)).foregroundColor(on ? .black : .white).frame(width: 36, height: 36).background(Circle().fill(on ? Color.accentGreen : Color.white.opacity(0.1)))
                             }
-                            .buttonStyle(Bounce()).accessibilityLabel(["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][d - 1]).accessibilityAddTraits(on ? .isSelected : [])
+                            .buttonStyle(Bounce()).accessibilityLabel([tr("Domingo"), tr("Lunes"), tr("Martes"), tr("Miércoles"), tr("Jueves"), tr("Viernes"), tr("Sábado")][d - 1]).accessibilityAddTraits(on ? .isSelected : [])
                             if d != 1 { Spacer(minLength: 0) }
                         }
                     }
@@ -256,29 +256,29 @@ struct AlarmEditor: View {
                 }
                 Section {
                     Menu {
-                        if !lib.liked.isEmpty { Button("Tus me gusta") { pick("Tus me gusta", lib.liked) } }
+                        if !lib.liked.isEmpty { Button(tr("Tus me gusta")) { pick(tr("Tus me gusta"), lib.liked) } }
                         ForEach(lib.playlists.filter { !$0.songs.isEmpty }) { p in Button(p.name) { pick(p.name, p.songs) } }
                     } label: {
-                        HStack { Text("Música").font(.fig(16)).foregroundColor(.white); Spacer(); Text(alarm.songs.isEmpty ? "Elegir" : alarm.source).font(.fig(16)).foregroundColor(.accentGreen).lineLimit(1) }
+                        HStack { Text(tr("Música")).font(.fig(16)).foregroundColor(.white); Spacer(); Text(alarm.songs.isEmpty ? tr("Elegir") : alarm.source).font(.fig(16)).foregroundColor(.accentGreen).lineLimit(1) }
                     }
                     .listRowBackground(Color.elevated)
-                    if let s = alarm.songs.first { Text("Suena primero «\(s.title)» (se descarga para tenerla lista)").font(.fig(13)).foregroundColor(.sub).listRowBackground(Color.elevated) }
+                    if let s = alarm.songs.first { Text(tr("Suena primero «{0}» (se descarga para tenerla lista)", s.title)).font(.fig(13)).foregroundColor(.sub).listRowBackground(Color.elevated) }
                 } footer: { AlarmWarning() }
-                if denied { Text("Activa las notificaciones de AgommMusic en Ajustes del iPhone: sin ellas la alarma no puede sonar.").font(.fig(14)).foregroundColor(Color(hex: 0xFF6B6B)).listRowBackground(Color.clear) }
-                if alarms.list.contains(where: { $0.id == alarm.id }) { Button("Borrar alarma", role: .destructive) { alarms.delete(alarm); dismiss() }.listRowBackground(Color.elevated) }
+                if denied { Text(tr("Activa las notificaciones de AgommMusic en Ajustes del iPhone: sin ellas la alarma no puede sonar.")).font(.fig(14)).foregroundColor(Color(hex: 0xFF6B6B)).listRowBackground(Color.clear) }
+                if alarms.list.contains(where: { $0.id == alarm.id }) { Button(tr("Borrar alarma"), role: .destructive) { alarms.delete(alarm); dismiss() }.listRowBackground(Color.elevated) }
             }
             .scrollContentBackground(.hidden).background(Color.panel.ignoresSafeArea())
-            .navigationTitle("Alarma").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("Alarma")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancelar")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") {
+                    Button(tr("Guardar")) {
                         Task {
                             guard await alarms.allowed() else { denied = true; return }
                             alarm.on = true
                             alarms.put(alarm)
                             dismiss()
-                            Toast.shared.show("Alarma puesta a las " + alarm.time)
+                            Toast.shared.show(tr("Alarma puesta a las ") + alarm.time)
                         }
                     }
                     .disabled(alarm.songs.isEmpty)

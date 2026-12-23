@@ -96,7 +96,7 @@ internal object MediaFoundation {
     }
 
     private fun open(mp4: ByteArray): Pointer {
-        val stream = shell.SHCreateMemStream(mp4, mp4.size) ?: throw IOException("sin memoria para el vídeo")
+        val stream = shell.SHCreateMemStream(mp4, mp4.size) ?: throw IOException(tr("sin memoria para el vídeo"))
         val ref = PointerByReference()
         try {
             ok(plat.MFCreateMFByteStreamOnStream(stream, ref))
@@ -185,7 +185,7 @@ internal object MediaFoundation {
                 ref.value = null
                 ok(reader.com(9, stream, 0, actual, flags, time, ref)) // ReadSample
                 val sample = ref.value
-                if (flags.value and 1 != 0) { sample?.release(); throw IOException("Media Foundation: vídeo o audio dañado") }
+                if (flags.value and 1 != 0) { sample?.release(); throw IOException(tr("Media Foundation: vídeo o audio dañado")) }
                 if (sample != null) try {
                     if (flags.value and 0x20 != 0) format() // ha cambiado de tamaño
                     val at = time.value / 1e7

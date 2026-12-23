@@ -32,18 +32,18 @@ object Blend {
     fun setMyName(c: Context, name: String) = prefs(c).edit().putString("name", name.trim().take(40)).apply()
 
     private fun call(path: String, body: JSONObject = JSONObject()): JSONObject {
-        if (CloudAccount.email == null) throw BlendError("Inicia sesión para usar Blend")
-        val (code, r) = runCatching { CloudAccount.authed(path, body) }.getOrElse { throw BlendError("No se ha podido conectar con el servidor") }
+        if (CloudAccount.email == null) throw BlendError(tr("Inicia sesión para usar Blend"))
+        val (code, r) = runCatching { CloudAccount.authed(path, body) }.getOrElse { throw BlendError(tr("No se ha podido conectar con el servidor")) }
         if (code == 200 && r != null) return r
         throw BlendError(
             when (r?.optString("error")) {
-                "none" -> "Ese código no existe o ya se ha usado"
-                "self" -> "Ese código es tuyo: mándaselo a tu amigo"
-                "full" -> "Ya tenéis el máximo de Blends"
-                "slow" -> "Demasiados intentos. Espera un poco"
-                "bad" -> "El código tiene que tener 8 letras o números"
-                "auth" -> "La sesión ha caducado: vuelve a iniciar sesión"
-                else -> "No se ha podido conectar con el servidor ($code)"
+                "none" -> tr("Ese código no existe o ya se ha usado")
+                "self" -> tr("Ese código es tuyo: mándaselo a tu amigo")
+                "full" -> tr("Ya tenéis el máximo de Blends")
+                "slow" -> tr("Demasiados intentos. Espera un poco")
+                "bad" -> tr("El código tiene que tener 8 letras o números")
+                "auth" -> tr("La sesión ha caducado: vuelve a iniciar sesión")
+                else -> tr("No se ha podido conectar con el servidor ({0})", code)
             }
         )
     }
@@ -53,7 +53,7 @@ object Blend {
         runCatching { AccountSync.sync(c, full = false) }
         val a = call("/acc/blend/list").optJSONArray("blends") ?: JSONArray()
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { o ->
-            Info(o.optString("id"), o.optString("me"), o.optString("friend").ifBlank { "Tu amigo" }, taste(o.optJSONObject("mine")), taste(o.optJSONObject("theirs")))
+            Info(o.optString("id"), o.optString("me"), o.optString("friend").ifBlank { tr("Tu amigo") }, taste(o.optJSONObject("mine")), taste(o.optJSONObject("theirs")))
         }
     }
 
@@ -76,8 +76,8 @@ object Blend {
     fun codeFromLink(text: String?): String? = text?.let { linkCode.find(it)?.groupValues?.get(1)?.uppercase() }
 
     fun shareText(code: String, url: String) =
-        "🎧 Hagamos un Blend en AgommMusic: una playlist con los gustos de los dos que cambia cada día.\n\n" +
-            "Toca el enlace con la app instalada, o en AgommMusic ve a Inicio → Blend → «Tengo un código» y escribe $code\n\n$url"
+        tr("🎧 Hagamos un Blend en AgommMusic: una playlist con los gustos de los dos que cambia cada día.\n\n") +
+            tr("Toca el enlace con la app instalada, o en AgommMusic ve a Inicio → Blend → «Tengo un código» y escribe {0}\n\n{1}", code, url)
 
     private fun taste(o: JSONObject?): Taste {
         fun song(j: JSONObject?) = j?.optString("id")?.takeIf { it.isNotBlank() }?.let { Song(it, j.optString("t"), j.optString("a"), j.optString("th")) }

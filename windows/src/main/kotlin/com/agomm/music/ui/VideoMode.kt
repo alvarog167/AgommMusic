@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -205,15 +206,15 @@ fun VideoSurface(song: Song, modifier: Modifier = Modifier) {
         when (state) {
             0 -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
-                Text("Cargando el videoclip…", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                Text(tr("Cargando el videoclip…"), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
             }
             3 -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("No se ha podido cargar el videoclip", color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
-                Text("Se volverá a intentar en unos segundos", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                Text(tr("No se ha podido cargar el videoclip"), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
+                Text(tr("Se volverá a intentar en unos segundos"), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
             }
             2 -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Esta canción no tiene videoclip", color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
-                Text("Sigue sonando el audio", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                Text(tr("Esta canción no tiene videoclip"), color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
+                Text(tr("Sigue sonando el audio"), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
             }
         }
     }

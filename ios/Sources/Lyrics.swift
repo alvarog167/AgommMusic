@@ -18,6 +18,8 @@ struct LyricLine: Hashable, Identifiable, Codable {
     var backing: [LyricWord] = []
     /// La segunda voz.
     var duet = false
+    /// La traducción, cuando se pide.
+    var alt: String?
 }
 
 struct Lyrics: Codable {
@@ -226,10 +228,15 @@ struct LyricsPanel: View {
     @State private var lyrics: Lyrics?
     @State private var loading = true
     @State private var now = -1
+    @State private var translated: Lyrics?
+    @State private var translating = false
+    @AppStorage("translate") private var translate = false
+
+    private var shown: Lyrics? { translate && LyricsTranslator.offered ? translated ?? lyrics : lyrics }
 
     var body: some View {
         Group {
-            if loading { ProgressView().tint(.white) } else if let l = lyrics, !l.synced.isEmpty {
+            if loading { ProgressView().tint(.white) } else if let l = shown, !l.synced.isEmpty {
                 ScrollViewReader { sv in
                     ScrollView(showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 16) {
@@ -243,13 +250,36 @@ struct LyricsPanel: View {
                     .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                     .onChange(of: now) { n in if n >= 0 { withAnimation(.easeInOut(duration: 0.4)) { sv.scrollTo(n, anchor: .center) } } }
                 }
-            } else if let l = lyrics, !l.plain.isEmpty {
+            } else if let l = shown, !l.plain.isEmpty {
                 ScrollView(showsIndicators: false) { Text(l.plain).font(.fig(20, .bold)).foregroundColor(.white).lineSpacing(8).frame(maxWidth: .infinity, alignment: .leading).padding(24) }
-            } else { Text("No hay letra de esta canción").font(.fig(16)).foregroundColor(.white.opacity(0.7)) }
+            } else { Text(tr("No hay letra de esta canción")).font(.fig(16)).foregroundColor(.white.opacity(0.7)) }
+        }
+        .overlay(alignment: .topTrailing) {
+            if LyricsTranslator.offered, !loading, let l = lyrics, !l.synced.isEmpty || !l.plain.isEmpty {
+                Button { translate.toggle() } label: {
+                    Group {
+                        if translating { ProgressView().tint(.white) } else {
+                            Image(systemName: "character.bubble").font(.system(size: 17, weight: .medium)).foregroundColor(translate ? .black : .white)
+                        }
+                    }
+                    .frame(width: 40, height: 40).background(Circle().fill(translate && !translating ? Color.accentGreen : Color.white.opacity(0.14)))
+                }
+                .buttonStyle(Bounce()).padding(.trailing, 16).padding(.top, 4)
+                .accessibilityLabel(translate ? tr("Quitar la traducción") : tr("Traducir la letra"))
+            }
+        }
+        .task(id: "\(song.id) \(translate) \(loading)") {
+            guard translate, LyricsTranslator.offered, !loading, translated == nil, let l = lyrics else { return }
+            translating = true
+            let r = await LyricsTranslator.add(song.id, l)
+            translating = false
+            if Task.isCancelled { return }
+            if let r { translated = r } else { translate = false; Toast.shared.show(tr("No se ha podido traducir la letra")) }
         }
         .task(id: song.id) {
             loading = true
             lyrics = nil
+            translated = nil
             now = -1
             // Con la duración se elige la versión correcta: se espera un poco a saberla
             for _ in 0..<20 where Player.shared.duration <= 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
@@ -292,6 +322,7 @@ struct LyricRow: View {
                 Text(line.text.isEmpty ? "♪" : line.text).font(.fig(25, .heavy)).foregroundColor(.white.opacity(alpha))
                 if !line.backing.isEmpty { Text(line.backing.map(\.text).joined()).font(.fig(18, .bold)).foregroundColor(.white.opacity(alpha * 0.8)) }
             }
+            if let alt = line.alt { Text(alt).font(.fig(16, .semibold)).foregroundColor(.white.opacity(alpha * 0.75)) }
         }
         .multilineTextAlignment(line.duet ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: line.duet ? .trailing : .leading)

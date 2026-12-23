@@ -68,7 +68,7 @@ final class Library: ObservableObject {
         let on = !isLiked(s.id)
         setLiked(s, on)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        Toast.shared.show(on ? "Añadida a Tus me gusta" : "Quitada de Tus me gusta")
+        Toast.shared.show(on ? tr("Añadida a Tus me gusta") : tr("Quitada de Tus me gusta"))
     }
 
     func playlist(_ id: Int64) -> Playlist? { playlists.first { $0.id == id } }
@@ -316,7 +316,7 @@ final class Downloads: ObservableObject {
         let bad = CharacterSet(charactersIn: "\\/:*?\"<>|%").union(.controlCharacters)
         var t = raw.components(separatedBy: bad).joined(separator: " ").replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         t = String(t.trimmingCharacters(in: CharacterSet(charactersIn: " .")).prefix(100))
-        return t.isEmpty ? "Canción " + s.id : t
+        return t.isEmpty ? tr("Canción ") + s.id : t
     }
 
     func download(_ list: [Song]) {
@@ -324,7 +324,7 @@ final class Downloads: ObservableObject {
         guard !todo.isEmpty else { return }
         for s in todo { progress[s.id] = 0 }
         queue.append(contentsOf: todo)
-        Toast.shared.show("Descargando " + songsLabel(todo.count))
+        Toast.shared.show(tr("Descargando ") + songsLabel(todo.count))
         if worker == nil { worker = Task { await self.run() } }
     }
 
@@ -333,13 +333,13 @@ final class Downloads: ObservableObject {
             let s = queue.removeFirst()
             if progress[s.id] == nil { continue }
             if Prefs.shared.wifiOnly, Net.shared.onMobileData {
-                Toast.shared.show("Las descargas siguen cuando haya Wi-Fi")
+                Toast.shared.show(tr("Las descargas siguen cuando haya Wi-Fi"))
                 while Prefs.shared.wifiOnly, Net.shared.onMobileData { try? await Task.sleep(nanoseconds: 5_000_000_000) }
                 if progress[s.id] == nil { continue }
             }
             do { try await fetch(s) } catch {
                 await StreamResolver.shared.invalidate(s.id)
-                do { try await fetch(s) } catch { Toast.shared.show("No se ha podido descargar «\(s.title)»") }
+                do { try await fetch(s) } catch { Toast.shared.show(tr("No se ha podido descargar «{0}»", s.title)) }
             }
             progress[s.id] = nil
         }
@@ -365,7 +365,7 @@ final class Downloads: ObservableObject {
             if info.size > 0 { progress[s.id] = min(1, Double(pos) / Double(info.size)) }
             if code == 200 || Int64(data.count) < chunk || (info.size > 0 && pos >= info.size) { break }
         }
-        guard pos > 10_000, info.size == 0 || pos >= info.size else { throw StreamError.unavailable("Incompleta") }
+        guard pos > 10_000, info.size == 0 || pos >= info.size else { throw StreamError.unavailable(tr("Incompleta")) }
         try h.synchronize()
         var name = Downloads.fileName(s) + ".m4a"
         if FileManager.default.fileExists(atPath: Dirs.downloads.appendingPathComponent(name).path) { name = Downloads.fileName(s) + " (" + s.id + ").m4a" }
@@ -456,14 +456,14 @@ final class Recommender: ObservableObject {
         count(lib.liked, 3)
         count(lib.history, 2)
         count(lib.playlists.flatMap(\.songs), 1)
-        // Tus mixes cambian cada día: los 3 artistas que más escuchas siempre tienen el suyo y los otros
-        // 2 se turnan; cada día parten de otra de tus canciones (otra radio) y lo de ayer va al final.
+        // Tus mixes (hasta 10) cambian cada día: los 5 artistas que más escuchas siempre tienen el suyo y los otros
+        // 5 se turnan; ninguna canción sale en dos, y cada día parten de otra de tus canciones (otra radio) y lo de ayer va al final.
         let day = Int64(floor(Date().timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT())) / 86400)
         var dayRng = DayRandom(seed: UInt64(day) &* 7919 &+ 17)
         let yesterday = MixMemory.yesterday(day)
         let ranked = weight.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
-        let top = Array(ranked.prefix(3)) + Array(Array(ranked.dropFirst(3).prefix(10)).shuffled(using: &dayRng).prefix(2))
-        var out: [Mix] = []
+        let top = Array(ranked.prefix(5)) + Array(Array(ranked.dropFirst(5).prefix(14)).shuffled(using: &dayRng).prefix(5))
+        var out: [Mix] = [], given = Set<String>()
         for (i, k) in top.enumerated() {
             guard let list = by[k], !list.isEmpty else { continue }
             let own = dedupe(list)
@@ -474,13 +474,14 @@ final class Recommender: ObservableObject {
                 return sh.filter { !yesterday.contains($0.id) } + sh.filter { yesterday.contains($0.id) }
             }
             let radio = dedupe(Hidden.shared.filter(await YTMusic.radio(seed.id).map(\.song).filter { !known.contains($0.id) }))
-            let songs = interleave(Array(freshFirst(own).prefix(12)), Array(freshFirst(radio).prefix(28)))
+            let songs = interleave(Array(freshFirst(own).prefix(12)), Array(freshFirst(radio.filter { !given.contains($0.id) }).prefix(28)))
             if songs.count < 8 { continue }
+            given.formUnion(songs.map(\.id))
             let name = seed.primaryArtist
             var others: [String] = []
             for s in songs where s.primaryArtist.lowercased() != k && !others.contains(s.primaryArtist) { others.append(s.primaryArtist) }
-            out.append(Mix(id: "mix-" + k, title: "Mix de " + name, subtitle: ([name] + others.prefix(3)).joined(separator: ", ") + " y más",
-                           songs: songs, color: Color(hex: colors[i % colors.count]), label: "Mix \(i + 1)"))
+            out.append(Mix(id: "mix-" + k, title: tr("Mix de ") + name, subtitle: ([name] + others.prefix(3)).joined(separator: ", ") + tr(" y más"),
+                           songs: songs, color: Color(hex: colors[i % colors.count]), label: tr("Mix {0}", i + 1)))
             mixes = out
         }
         if !out.isEmpty { MixMemory.save(day, out.flatMap { $0.songs.map(\.id) }); mixDay = day }
@@ -511,8 +512,8 @@ final class Recommender: ObservableObject {
     func rebuildMade() {
         var out = Recommender.made(from: Library.shared.plays, now: Date())
         let w = Weekly.load()
-        if w.discover.count >= 10 { out.append(Mix(id: "semanal", title: "Descubrimiento semanal", subtitle: "Música nueva elegida para ti. Cambia cada lunes", songs: w.discover, color: Color(hex: 0x7358FF), label: "Semanal")) }
-        if w.radar.count >= 5 { out.append(Mix(id: "radar", title: "Radar de novedades", subtitle: "Lo último de tus artistas. Cambia cada viernes", songs: w.radar, color: Color(hex: 0x148A08), label: "Radar")) }
+        if w.discover.count >= 10 { out.append(Mix(id: "semanal", title: tr("Descubrimiento semanal"), subtitle: tr("Música nueva elegida para ti. Cambia cada lunes"), songs: w.discover, color: Color(hex: 0x7358FF), label: tr("Semanal"))) }
+        if w.radar.count >= 5 { out.append(Mix(id: "radar", title: tr("Radar de novedades"), subtitle: tr("Lo último de tus artistas. Cambia cada viernes"), songs: w.radar, color: Color(hex: 0x148A08), label: tr("Radar"))) }
         made = out.map { Mix(id: $0.id, title: $0.title, subtitle: $0.subtitle, songs: Hidden.shared.filter($0.songs), color: $0.color, label: $0.label) }.filter { $0.songs.count >= 5 }
     }
 
@@ -536,13 +537,13 @@ final class Recommender: ObservableObject {
         }
         let habit = ranked(near) { pow(0.5, Double(ms - $0.at) / Double(45 * day)) }.prefix(30).map(\.song)
         if habit.count >= 8 {
-            let (name, tint): (String, UInt32) = (6..<14).contains(hour) ? ("Para esta mañana", 0xBA5D07) : (14..<21).contains(hour) ? ("Para esta tarde", 0xE8115B) : ("Para esta noche", 0x1E3264)
-            out.append(Mix(id: "ahora", title: name, subtitle: "Lo que sueles escuchar a estas horas", songs: habit, color: Color(hex: tint), label: "Ahora"))
+            let (name, tint): (String, UInt32) = (6..<14).contains(hour) ? (tr("Para esta mañana"), 0xBA5D07) : (14..<21).contains(hour) ? (tr("Para esta tarde"), 0xE8115B) : (tr("Para esta noche"), 0x1E3264)
+            out.append(Mix(id: "ahora", title: name, subtitle: tr("Lo que sueles escuchar a estas horas"), songs: habit, color: Color(hex: tint), label: tr("Ahora")))
         }
         let month = ranked(plays.filter { $0.at > ms - 30 * day }) { _ in 1 }.filter { $0.n >= 2 }.prefix(30).map(\.song)
-        if month.count >= 5 { out.append(Mix(id: "repeticion", title: "En repetición", subtitle: "Las que más has escuchado este mes", songs: month, color: Color(hex: 0x477D95), label: "Repetición")) }
+        if month.count >= 5 { out.append(Mix(id: "repeticion", title: tr("En repetición"), subtitle: tr("Las que más has escuchado este mes"), songs: month, color: Color(hex: 0x477D95), label: tr("Repetición"))) }
         let old = ranked(plays) { _ in 1 }.filter { $0.n >= 3 && $0.last < ms - 60 * day }.prefix(40).map(\.song)
-        if old.count >= 8 { out.append(Mix(id: "capsula", title: "Cápsula del tiempo", subtitle: "Las escuchabas mucho y hace tiempo que no suenan", songs: old, color: Color(hex: 0x8D67AB), label: "Cápsula")) }
+        if old.count >= 8 { out.append(Mix(id: "capsula", title: tr("Cápsula del tiempo"), subtitle: tr("Las escuchabas mucho y hace tiempo que no suenan"), songs: old, color: Color(hex: 0x8D67AB), label: tr("Cápsula"))) }
         return out
     }
 
@@ -621,7 +622,7 @@ enum SharedPlaylist {
         guard text.contains("watch_videos"), let r = text.range(of: "video_ids=[^#&\\s]+", options: .regularExpression) else { return nil }
         let ids = text[r].dropFirst("video_ids=".count).split(separator: ",").map(String.init).filter { $0.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil }
         guard !ids.isEmpty else { return nil }
-        var name = "Playlist compartida"
+        var name = tr("Playlist compartida")
         if let n = text.components(separatedBy: "#agomm=").dropFirst().first?.components(separatedBy: .whitespacesAndNewlines).first?
             .replacingOccurrences(of: "+", with: " ").removingPercentEncoding, !n.isEmpty { name = n }
         return (name, ids)
@@ -664,16 +665,16 @@ enum SpotifyImporter {
             q.setValue(ua, forHTTPHeaderField: "User-Agent")
             if let (data, resp) = try? await HTTP.session.data(for: q) { target = match(resp.url?.absoluteString ?? "") ?? match(String(decoding: data, as: UTF8.self)) }
         }
-        guard let (type, id) = target else { throw Failure("Ese enlace no parece de una playlist o disco de Spotify") }
+        guard let (type, id) = target else { throw Failure(tr("Ese enlace no parece de una playlist o disco de Spotify")) }
         guard let u = URL(string: "https://open.spotify.com/embed/\(type)/\(id)"), let (code, data) = try? await HTTP.request(u, headers: ["User-Agent": ua, "Accept-Language": "es-ES"]), code == 200 else {
-            throw Failure("No se ha podido leer Spotify. Prueba otra vez")
+            throw Failure(tr("No se ha podido leer Spotify. Prueba otra vez"))
         }
         let html = String(decoding: data, as: UTF8.self)
-        guard let a = html.range(of: "<script id=\"__NEXT_DATA__\" type=\"application/json\">"), let b = html.range(of: "</script>", range: a.upperBound..<html.endIndex) else { throw Failure("La playlist es privada o no existe") }
+        guard let a = html.range(of: "<script id=\"__NEXT_DATA__\" type=\"application/json\">"), let b = html.range(of: "</script>", range: a.upperBound..<html.endIndex) else { throw Failure(tr("La playlist es privada o no existe")) }
         let state = J(text: String(html[a.upperBound..<b.lowerBound]))["props"]["pageProps"]["state"]
         let entity = state["data"]["entity"]
-        guard entity.exists else { throw Failure("La playlist es privada o no existe") }
-        let name = entity["name"].str ?? entity["title"].str ?? "Playlist de Spotify"
+        guard entity.exists else { throw Failure(tr("La playlist es privada o no existe")) }
+        let name = entity["name"].str ?? entity["title"].str ?? tr("Playlist de Spotify")
         let sub = entity["subtitle"].str ?? ""
         var items = entity["trackList"].arr.compactMap { t -> Item? in
             guard let title = t["title"].str, !title.isEmpty else { return nil }
@@ -685,9 +686,9 @@ enum SpotifyImporter {
             let token = String(html[r].dropFirst("\"accessToken\":\"".count).dropLast())
             let (full, complete, total) = await fullPlaylist(id, token)
             if full.count >= items.count { items = full }
-            if !complete { note = "Spotify solo ha dado \(items.count)" + (total > items.count ? " de \(total)" : "") + " canciones" }
+            if !complete { note = total > items.count ? tr("Spotify solo ha dado {0} de {1} canciones", items.count, total) : tr("Spotify solo ha dado {0} canciones", items.count) }
         }
-        guard !items.isEmpty else { throw Failure("La playlist está vacía") }
+        guard !items.isEmpty else { throw Failure(tr("La playlist está vacía")) }
         return try await match(items, name: name, note: note, progress: progress)
     }
 
@@ -716,9 +717,9 @@ enum SpotifyImporter {
         }
         var seen = Set<String>()
         let songs = found.compactMap { $0 }.filter { seen.insert($0.id).inserted }
-        guard !songs.isEmpty else { throw Failure("No se ha encontrado ninguna canción") }
+        guard !songs.isEmpty else { throw Failure(tr("No se ha encontrado ninguna canción")) }
         let missing = found.filter { $0 == nil }.count
-        let notes = [missing > 0 ? "\(missing) no encontradas" : nil, note].compactMap { $0 }
+        let notes = [missing > 0 ? tr("{0} no encontradas", missing) : nil, note].compactMap { $0 }
         return Result(name: name, songs: songs, note: notes.isEmpty ? nil : notes.joined(separator: " · "))
     }
 

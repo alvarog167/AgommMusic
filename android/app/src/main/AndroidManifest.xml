@@ -19,6 +19,8 @@
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Hablar con AgommMusic para Windows por la Wi-Fi de casa (Android 17+) -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Jam: oír a los amigos de la misma Wi-Fi que lo buscan -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Actualizarse sola -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -67,7 +69,7 @@
         <receiver
             android:name=".playback.AlarmWidget"
             android:exported="false"
-            android:label="Próxima alarma">
+            android:label="@string/widget_alarm">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -80,7 +82,7 @@
         <receiver
             android:name=".playback.QuickPlayWidget"
             android:exported="false"
-            android:label="Accesos rápidos">
+            android:label="@string/widget_quick">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -108,6 +110,12 @@
 
         <service
             android:name=".playback.NativeAlarmMixJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Mixes del día listos sin conexión -->
+        <service
+            android:name=".playback.MixJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
@@ -236,6 +244,10 @@
                 <data android:pathPrefix="/p/" />
                 <!-- Invitaciones a un Blend: https://music.gomezcloud.es/b/<código> -->
                 <data android:pathPrefix="/b/" />
+                <!-- Canciones: https://music.gomezcloud.es/s/<id> -->
+                <data android:pathPrefix="/s/" />
+                <!-- Unirse a un Jam: https://music.gomezcloud.es/j#<código> (enlace o QR con la cámara) -->
+                <data android:path="/j" />
             </intent-filter>
             <!-- …y el botón «Abrir en AgommMusic» de la página: agomm://p/<id> -->
             <intent-filter>
@@ -249,6 +261,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="agomm" android:host="b" />
+                <data android:scheme="agomm" android:host="j" />
+                <data android:scheme="agomm" android:host="s" />
             </intent-filter>
             <!-- QR de AgommMusic para Windows (también desde la cámara del móvil) -->
             <intent-filter>

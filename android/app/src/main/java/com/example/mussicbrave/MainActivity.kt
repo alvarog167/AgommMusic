@@ -41,6 +41,15 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
 
+    /** Con la música en un Chromecast, las teclas de volumen suben y bajan el suyo. */
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        val up = when (e.keyCode) { android.view.KeyEvent.KEYCODE_VOLUME_UP -> true; android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> false; else -> return super.dispatchKeyEvent(e) }
+        val cast = com.example.mussicbrave.playback.Casting
+        if (!cast.active) return super.dispatchKeyEvent(e)
+        if (e.action == android.view.KeyEvent.ACTION_DOWN) cast.changeVolume(cast.volume.value + if (up) 0.05f else -0.05f)
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -94,7 +103,7 @@ class MainActivity : ComponentActivity() {
         val pending = com.example.mussicbrave.playback.NativeAlarmMix.pendingDefault(this) ?: return
         if (com.example.mussicbrave.playback.NativeAlarmMix.makeDefault(this, pending.first)) {
             com.example.mussicbrave.playback.NativeAlarmMix.setPendingDefault(this, null, null)
-            android.widget.Toast.makeText(this, "Listo: tu música es el sonido de alarma del móvil", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, tr("Listo: tu música es el sonido de alarma del móvil"), android.widget.Toast.LENGTH_LONG).show()
             com.example.mussicbrave.playback.NativeAlarm.openClockWithSound(this, pending.first, pending.second)
         }
     }

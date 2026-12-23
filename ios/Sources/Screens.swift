@@ -11,7 +11,7 @@ struct Avatar: View {
         Button { nav.showSettings = true } label: {
             Text("A").font(.fig(15, .black)).foregroundColor(.black).frame(width: 34, height: 34).background(Circle().fill(Color(hex: 0xF573A0)))
         }
-        .buttonStyle(Bounce()).accessibilityLabel("Ajustes")
+        .buttonStyle(Bounce()).accessibilityLabel(tr("Ajustes"))
     }
 }
 
@@ -46,9 +46,9 @@ struct HomeView: View {
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: Date()) {
-        case 6..<14: return "Buenos días"
-        case 14..<21: return "Buenas tardes"
-        default: return "Buenas noches"
+        case 6..<14: return tr("Buenos días")
+        case 14..<21: return tr("Buenas tardes")
+        default: return tr("Buenas noches")
         }
     }
 
@@ -61,19 +61,19 @@ struct HomeView: View {
                     Spacer()
                     if pc.linked {
                         Button { nav.showRemote = true } label: { Image(systemName: "laptopcomputer").font(.system(size: 20)).foregroundColor(pc.online ? .accentGreen : .sub).frame(width: 40, height: 40) }
-                            .buttonStyle(Bounce()).accessibilityLabel("Mando del PC")
+                            .buttonStyle(Bounce()).accessibilityLabel(tr("Mando del PC"))
                     }
                 }
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
                 if prefs.privateSession {
                     Button { nav.showSettings = true } label: {
-                        Label("Sesión privada: no se guarda lo que escuchas", systemImage: "eye.slash").font(.fig(13, .semibold)).foregroundColor(.white).padding(.horizontal, 14).padding(.vertical, 9).background(Capsule().fill(Color.white.opacity(0.12)))
+                        Label(tr("Sesión privada: no se guarda lo que escuchas"), systemImage: "eye.slash").font(.fig(13, .semibold)).foregroundColor(.white).padding(.horizontal, 14).padding(.vertical, 9).background(Capsule().fill(Color.white.opacity(0.12)))
                     }
                     .buttonStyle(Bounce()).padding(.horizontal, 16).padding(.bottom, 14)
                 }
 
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    Tile(title: "Tus me gusta") { IconCover(icon: "heart.fill", colors: [Color(hex: 0x450AF5), Color(hex: 0x8E8EE5)], corner: 0) } action: { nav.open(.liked) }
+                    Tile(title: tr("Tus me gusta")) { IconCover(icon: "heart.fill", colors: [Color(hex: 0x450AF5), Color(hex: 0x8E8EE5)], corner: 0) } action: { nav.open(.liked) }
                     ForEach(lib.playlists.prefix(5)) { p in
                         Tile(title: p.name) { PlaylistCover(songs: p.songs, corner: 0) } action: { nav.open(.playlist(p.id)) }
                     }
@@ -83,26 +83,26 @@ struct HomeView: View {
                 if lib.playlists.isEmpty && lib.liked.isEmpty { Welcome() }
 
                 if !recs.mixes.isEmpty || !recs.made.isEmpty {
-                    SectionTitle("Hecho para ti")
+                    SectionTitle(tr("Hecho para ti"))
                     Shelf {
                         ForEach(recs.made.filter { $0.id == "ahora" } + recs.mixes + recs.made.filter { $0.id != "ahora" }) { m in
                             Card(title: m.title, subtitle: m.subtitle) { MixCover(mix: m) } action: { nav.open(.mix(m)) }
                         }
                     }
                 } else if recs.loading {
-                    SectionTitle("Hecho para ti")
-                    HStack { ProgressView(); Text("Preparando tus mixes…").font(.fig(14)).foregroundColor(.sub) }.padding(.horizontal, 16)
+                    SectionTitle(tr("Hecho para ti"))
+                    HStack { ProgressView(); Text(tr("Preparando tus mixes…")).font(.fig(14)).foregroundColor(.sub) }.padding(.horizontal, 16)
                 }
                 if let (seed, list) = recs.because {
-                    SectionTitle("Porque escuchaste «\(seed.title)»")
-                    songShelf(list, "Porque escuchaste " + seed.title)
+                    SectionTitle(tr("Porque escuchaste «{0}»", seed.title))
+                    songShelf(list, tr("Porque escuchaste ") + seed.title)
                 }
                 Button { nav.openBlend() } label: {
                     HStack(spacing: 14) {
-                        BlendCover(me: "T", friend: "A", size: 56)
+                        Image(systemName: "person.2.fill").font(.system(size: 20)).foregroundColor(.white).frame(width: 52, height: 52).background(Circle().fill(Color.white.opacity(0.14)))
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Blend").font(.fig(17, .heavy)).foregroundColor(.white)
-                            Text("Una playlist con tus gustos y los de un amigo").font(.fig(13)).foregroundColor(.sub).multilineTextAlignment(.leading)
+                            Text(tr("Una playlist con tus gustos y los de un amigo")).font(.fig(13)).foregroundColor(.sub).multilineTextAlignment(.leading)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundColor(.sub)
@@ -111,27 +111,27 @@ struct HomeView: View {
                 }
                 .buttonStyle(Bounce()).padding(.horizontal, 16).padding(.top, 26)
                 if !recs.discover.isEmpty {
-                    SectionTitle(lib.liked.isEmpty ? "Para empezar" : "Descubre")
-                    songShelf(recs.discover, "Descubre")
+                    SectionTitle(lib.liked.isEmpty ? tr("Para empezar") : tr("Descubre"))
+                    songShelf(recs.discover, tr("Descubre"))
                 }
                 if !recs.artists.isEmpty {
-                    SectionTitle("Artistas que te pueden gustar")
+                    SectionTitle(tr("Artistas que te pueden gustar"))
                     Shelf { ForEach(recs.artists) { a in ArtistCard(artist: a) } }
                 }
                 if !lib.followed.isEmpty {
-                    SectionTitle("Tus artistas")
+                    SectionTitle(tr("Tus artistas"))
                     Shelf { ForEach(lib.followed) { a in ArtistCard(artist: a) } }
                 }
                 if !lib.history.isEmpty {
-                    SectionTitle("Volver a escuchar")
-                    songShelf(Array(lib.history.prefix(20)), "Escuchado recientemente")
+                    SectionTitle(tr("Volver a escuchar"))
+                    songShelf(Array(lib.history.prefix(20)), tr("Escuchado recientemente"))
                 }
                 if YearRecap.season { YearBanner().padding(.top, 28) }
                 Button { nav.open(.stats) } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Tu resumen").font(.fig(22, .black)).foregroundColor(.black)
-                            Text("Tus minutos, artistas y canciones top").font(.fig(13)).foregroundColor(.black.opacity(0.75))
+                            Text(tr("Tu resumen")).font(.fig(22, .black)).foregroundColor(.black)
+                            Text(tr("Tus minutos, artistas y canciones top")).font(.fig(13)).foregroundColor(.black.opacity(0.75))
                         }
                         Spacer()
                         Image(systemName: "sparkles").font(.system(size: 22, weight: .bold)).foregroundColor(.accentGreen).frame(width: 48, height: 48).background(Circle().fill(Color.black))
@@ -166,10 +166,10 @@ struct Welcome: View {
     @EnvironmentObject var nav: Nav
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Trae tu música").font(.fig(20, .heavy)).foregroundColor(.white)
-            Text("Importa una playlist de Spotify (entera, sin límite) o busca lo que quieras.").font(.fig(14)).foregroundColor(.sub)
+            Text(tr("Trae tu música")).font(.fig(20, .heavy)).foregroundColor(.white)
+            Text(tr("Importa una playlist de Spotify (entera, sin límite) o busca lo que quieras.")).font(.fig(14)).foregroundColor(.sub)
             Button { nav.showImport = true } label: {
-                Text("Importar de Spotify").font(.fig(15, .bold)).foregroundColor(.black).padding(.horizontal, 20).padding(.vertical, 12).background(Capsule().fill(Color.accentGreen))
+                Text(tr("Importar de Spotify")).font(.fig(15, .bold)).foregroundColor(.black).padding(.horizontal, 20).padding(.vertical, 12).background(Capsule().fill(Color.accentGreen))
             }
             .buttonStyle(Bounce())
         }
@@ -287,7 +287,7 @@ struct SongRow: View {
             Button { nav.menuSong = .init(song: song, playlist: playlist) } label: {
                 Image(systemName: "ellipsis").rotationEffect(.degrees(90)).foregroundColor(.sub).frame(width: 36, height: 44).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).accessibilityLabel("Más opciones")
+            .buttonStyle(.plain).accessibilityLabel(tr("Más opciones"))
         }
         .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 5)
         .contentShape(Rectangle())
@@ -305,11 +305,11 @@ struct PlayingMark: View {
 struct SongActions: View {
     let song: Song
     var body: some View {
-        Button { Player.shared.playNext(song) } label: { Label("Reproducir a continuación", systemImage: "text.insert") }
-        Button { Player.shared.addToQueue(song) } label: { Label("Añadir a la cola", systemImage: "text.append") }
-        Button { Library.shared.toggleLike(song) } label: { Label(Library.shared.isLiked(song.id) ? "Quitar de me gusta" : "Me gusta", systemImage: "heart") }
-        Button { Nav.shared.addTo = [song] } label: { Label("Añadir a playlist", systemImage: "plus") }
-        Button { Player.shared.startRadio(song) } label: { Label("Radio de la canción", systemImage: "dot.radiowaves.left.and.right") }
+        Button { Player.shared.playNext(song) } label: { Label(tr("Reproducir a continuación"), systemImage: "text.insert") }
+        Button { Player.shared.addToQueue(song) } label: { Label(tr("Añadir a la cola"), systemImage: "text.append") }
+        Button { Library.shared.toggleLike(song) } label: { Label(Library.shared.isLiked(song.id) ? tr("Quitar de me gusta") : tr("Me gusta"), systemImage: "heart") }
+        Button { Nav.shared.addTo = [song] } label: { Label(tr("Añadir a playlist"), systemImage: "plus") }
+        Button { Player.shared.startRadio(song) } label: { Label(tr("Radio de la canción"), systemImage: "dot.radiowaves.left.and.right") }
     }
 }
 
@@ -334,26 +334,24 @@ struct SongMenu: View {
                     Spacer()
                 }
                 .padding(16)
-                row(lib.isLiked(s.id) ? "heart.fill" : "heart", lib.isLiked(s.id) ? "Quitar de Tus me gusta" : "Añadir a Tus me gusta", lib.isLiked(s.id) ? .accentGreen : .white) { lib.toggleLike(s) }
-                row("plus.circle", "Añadir a playlist") { after { nav.addTo = [s] } }
-                row("text.insert", "Reproducir a continuación") { Player.shared.playNext(s) }
-                row("text.append", "Añadir a la cola") { Player.shared.addToQueue(s) }
-                row(downloads.has(s.id) ? "arrow.down.circle.fill" : "arrow.down.circle", downloads.has(s.id) ? "Quitar descarga" : "Descargar", downloads.has(s.id) ? .accentGreen : .white) {
+                row(lib.isLiked(s.id) ? "heart.fill" : "heart", lib.isLiked(s.id) ? tr("Quitar de Tus me gusta") : tr("Añadir a Tus me gusta"), lib.isLiked(s.id) ? .accentGreen : .white) { lib.toggleLike(s) }
+                row("plus.circle", tr("Añadir a playlist")) { after { nav.addTo = [s] } }
+                row("text.insert", tr("Reproducir a continuación")) { Player.shared.playNext(s) }
+                row("text.append", tr("Añadir a la cola")) { Player.shared.addToQueue(s) }
+                row(downloads.has(s.id) ? "arrow.down.circle.fill" : "arrow.down.circle", downloads.has(s.id) ? tr("Quitar descarga") : tr("Descargar"), downloads.has(s.id) ? .accentGreen : .white) {
                     downloads.has(s.id) ? downloads.remove([s]) : downloads.download([s])
                 }
-                row("dot.radiowaves.left.and.right", "Ir a la radio de la canción") { Player.shared.startRadio(s) }
+                row("dot.radiowaves.left.and.right", tr("Ir a la radio de la canción")) { Player.shared.startRadio(s) }
                 let who = splitArtists(s.artist)
-                ForEach(who.prefix(5), id: \.self) { a in row("person", who.count == 1 ? "Ir al artista" : "Ir a " + a) { after { nav.openArtist(a) } } }
+                ForEach(who.prefix(5), id: \.self) { a in row("person", who.count == 1 ? tr("Ir al artista") : tr("Ir a ") + a) { after { nav.openArtist(a) } } }
                 if pc.linked {
-                    row("laptopcomputer", "Escuchar en el PC") { Task { Toast.shared.show(await pc.playOnPc([s], at: 0, source: s.title) ? "Sonando en el PC" : "No llego al PC") } }
+                    row("laptopcomputer", tr("Escuchar en el PC")) { Task { Toast.shared.show(await pc.playOnPc([s], at: 0, source: s.title) ? tr("Sonando en el PC") : tr("No llego al PC")) } }
                 }
-                ShareLink(item: "https://music.youtube.com/watch?v=" + s.id) {
-                    HStack(spacing: 16) { Image(systemName: "square.and.arrow.up").frame(width: 26); Text("Compartir").font(.fig(16)); Spacer() }.foregroundColor(.white).padding(.horizontal, 20).padding(.vertical, 13)
-                }
-                row("alarm", "Despertarme con esta canción") { after { Alarms.shared.draft = .init(source: s.title, songs: [s]) } }
-                row("hand.thumbsdown", "No me interesa esta canción") { Hidden.shared.hide(s); Toast.shared.show("Vale, no te la recomendaremos") }
-                row("person.crop.circle.badge.xmark", "No me interesa " + s.primaryArtist) { Hidden.shared.hide(artist: s.primaryArtist); Toast.shared.show("Vale, no te recomendaremos a " + s.primaryArtist) }
-                if let p = item.playlist { row("minus.circle", "Quitar de esta playlist", Color(hex: 0xE35A5A)) { lib.remove(s.id, from: p) } }
+                row("square.and.arrow.up", tr("Compartir")) { after { Task { await ShareCard.share(s) } } }
+                row("alarm", tr("Despertarme con esta canción")) { after { Alarms.shared.draft = .init(source: s.title, songs: [s]) } }
+                row("hand.thumbsdown", tr("No me interesa esta canción")) { Hidden.shared.hide(s); Toast.shared.show(tr("Vale, no te la recomendaremos")) }
+                row("person.crop.circle.badge.xmark", tr("No me interesa ") + s.primaryArtist) { Hidden.shared.hide(artist: s.primaryArtist); Toast.shared.show(tr("Vale, no te recomendaremos a ") + s.primaryArtist) }
+                if let p = item.playlist { row("minus.circle", tr("Quitar de esta playlist"), Color(hex: 0xE35A5A)) { lib.remove(s.id, from: p) } }
             }
             .padding(.top, 10)
         }
@@ -382,11 +380,11 @@ struct AddToPlaylist: View {
     var body: some View {
         NavigationStack {
             List {
-                Button { creating = true } label: { Label("Nueva playlist", systemImage: "plus").font(.fig(16, .bold)).foregroundColor(.accentGreen) }.listRowBackground(Color.clear)
+                Button { creating = true } label: { Label(tr("Nueva playlist"), systemImage: "plus").font(.fig(16, .bold)).foregroundColor(.accentGreen) }.listRowBackground(Color.clear)
                 ForEach(lib.playlists) { p in
                     Button {
                         lib.add(songs, to: p.id)
-                        Toast.shared.show("Añadida a «\(p.name)»")
+                        Toast.shared.show(tr("Añadida a «{0}»", p.name))
                         dismiss()
                     } label: {
                         HStack(spacing: 12) {
@@ -398,13 +396,13 @@ struct AddToPlaylist: View {
                 }
             }
             .listStyle(.plain).scrollContentBackground(.hidden).background(Color.panel.ignoresSafeArea())
-            .navigationTitle("Añadir a playlist").navigationBarTitleDisplayMode(.inline)
-            .alert("Nueva playlist", isPresented: $creating) {
-                TextField("Nombre", text: $name)
-                Button("Cancelar", role: .cancel) {}
-                Button("Crear") {
+            .navigationTitle(tr("Añadir a playlist")).navigationBarTitleDisplayMode(.inline)
+            .alert(tr("Nueva playlist"), isPresented: $creating) {
+                TextField(tr("Nombre"), text: $name)
+                Button(tr("Cancelar"), role: .cancel) {}
+                Button(tr("Crear")) {
                     let n = name.trimmingCharacters(in: .whitespaces)
-                    lib.create(n.isEmpty ? "Mi playlist" : n, songs: songs)
+                    lib.create(n.isEmpty ? tr("Mi playlist") : n, songs: songs)
                     dismiss()
                 }
             }
@@ -460,7 +458,7 @@ struct CollectionView: View {
             if songs.count > 8 {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundColor(.sub)
-                    TextField("Buscar en la lista", text: $filter).font(.fig(15)).foregroundColor(.white).autocorrectionDisabled()
+                    TextField(tr("Buscar en la lista"), text: $filter).font(.fig(15)).foregroundColor(.white).autocorrectionDisabled()
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9).background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16)).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -475,7 +473,7 @@ struct CollectionView: View {
             }
             .onMove(perform: mover)
             if songs.isEmpty {
-                Text("Aún no hay canciones aquí.").font(.fig(15)).foregroundColor(.sub).frame(maxWidth: .infinity).padding(.top, 30).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                Text(tr("Aún no hay canciones aquí.")).font(.fig(15)).foregroundColor(.sub).frame(maxWidth: .infinity).padding(.top, 30).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             BottomSpace().listRowBackground(Color.clear).listRowSeparator(.hidden)
         }
@@ -489,22 +487,22 @@ struct CollectionView: View {
             if case .downloads = cover { color = Color(hex: 0x0F7A3F); return }
             if let u = coverUrl, let c = await ImageStore.shared.color(u) { withAnimation { color = c } }
         }
-        .alert("Cambiar nombre", isPresented: $renaming) {
-            TextField("Nombre", text: $newName)
-            Button("Cancelar", role: .cancel) {}
-            Button("Guardar") { if let p = playlist { lib.rename(p, newName.trimmingCharacters(in: .whitespaces)) } }
+        .alert(tr("Cambiar nombre"), isPresented: $renaming) {
+            TextField(tr("Nombre"), text: $newName)
+            Button(tr("Cancelar"), role: .cancel) {}
+            Button(tr("Guardar")) { if let p = playlist { lib.rename(p, newName.trimmingCharacters(in: .whitespaces)) } }
         }
-        .alert(share?.own == false ? "¿Salir de «\(title)»?" : "¿Borrar «\(title)»?", isPresented: $confirm) {
-            Button("Cancelar", role: .cancel) {}
-            Button(share?.own == false ? "Salir" : "Borrar", role: .destructive) {
+        .alert(share?.own == false ? tr("¿Salir de «{0}»?", title) : tr("¿Borrar «{0}»?", title), isPresented: $confirm) {
+            Button(tr("Cancelar"), role: .cancel) {}
+            Button(share?.own == false ? tr("Salir") : tr("Borrar"), role: .destructive) {
                 dismiss()
                 if let p = playlist { lib.delete(p) }
             }
         } message: {
-            if let s = share { Text(s.own ? "Dejará de estar compartida. Quien ya la tenga se queda una copia." : "Se quita de tu biblioteca. Los demás la siguen teniendo.") }
+            if let s = share { Text(s.own ? tr("Dejará de estar compartida. Quien ya la tenga se queda una copia.") : tr("Se quita de tu biblioteca. Los demás la siguen teniendo.")) }
         }
         .sheet(isPresented: $sharing) {
-            if let p = playlist { SharePlaylistSheet(name: title, songs: songs, playlist: p).preferredColorScheme(.dark) }
+            SharePlaylistSheet(name: title, songs: songs, playlist: playlist).preferredColorScheme(.dark)
         }
         .sheet(isPresented: $merging) { if let p = playlist { MergePlaylist(into: p).preferredColorScheme(.dark) } }
         .onAppear { if Demo.screen == "share", playlist != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { sharing = true } } }
@@ -535,40 +533,36 @@ struct CollectionView: View {
             Text([subtitle, songsLabel(songs.count)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.fig(13)).foregroundColor(.white.opacity(0.75))
             HStack(spacing: 18) {
                 if !songs.isEmpty {
-                    iconButton(allDownloaded ? "arrow.down.circle.fill" : "arrow.down.circle", allDownloaded ? .accentGreen : .sub, "Descargar") { allDownloaded ? downloads.remove(songs) : downloads.download(songs) }
+                    iconButton(allDownloaded ? "arrow.down.circle.fill" : "arrow.down.circle", allDownloaded ? .accentGreen : .sub, tr("Descargar")) { allDownloaded ? downloads.remove(songs) : downloads.download(songs) }
                     if pc.linked {
-                        iconButton("laptopcomputer", pc.online ? .accentGreen : .sub, "Escuchar en el PC") { Task { Toast.shared.show(await pc.playOnPc(songs, at: 0, source: title) ? "«\(title)» suena en el PC" : "No llego al PC") } }
+                        iconButton("laptopcomputer", pc.online ? .accentGreen : .sub, tr("Escuchar en el PC")) { Task { Toast.shared.show(await pc.playOnPc(songs, at: 0, source: title) ? tr("«{0}» suena en el PC", title) : tr("No llego al PC")) } }
                     }
-                    if playlist != nil {
-                        iconButton("square.and.arrow.up", .sub, "Compartir playlist") { sharing = true }
-                    } else {
-                        ShareLink(item: SharedPlaylist.link(title, songs)) { Image(systemName: "square.and.arrow.up").font(.system(size: 21)).foregroundColor(.sub) }.buttonStyle(Bounce(scale: 0.85)).accessibilityLabel("Compartir")
-                    }
+                    iconButton("square.and.arrow.up", .sub, tr("Compartir")) { sharing = true }
                 }
                 Menu {
                     if !songs.isEmpty {
-                        Button { nav.addTo = songs } label: { Label("Guardar en otra playlist", systemImage: "plus") }
-                        if playlist == nil { Button { lib.create(title, songs: songs); Toast.shared.show("Guardada en tu biblioteca") } label: { Label("Guardar como playlist", systemImage: "square.and.arrow.down") } }
+                        Button { nav.addTo = songs } label: { Label(tr("Guardar en otra playlist"), systemImage: "plus") }
+                        if playlist == nil { Button { lib.create(title, songs: songs); Toast.shared.show(tr("Guardada en tu biblioteca")) } label: { Label(tr("Guardar como playlist"), systemImage: "square.and.arrow.down") } }
                     }
-                    if !songs.isEmpty { Button { Alarms.shared.draft = .init(source: title, songs: songs) } label: { Label("Despertarme con esta lista", systemImage: "alarm") } }
+                    if !songs.isEmpty { Button { Alarms.shared.draft = .init(source: title, songs: songs) } label: { Label(tr("Despertarme con esta lista"), systemImage: "alarm") } }
                     if playlist != nil {
-                        Button { merging = true } label: { Label("Añadir canciones de otra playlist", systemImage: "text.badge.plus") }
-                        Button { editing.toggle() } label: { Label(editing ? "Terminar de ordenar" : "Cambiar el orden", systemImage: "arrow.up.arrow.down") }
-                        Button { newName = title; renaming = true } label: { Label("Cambiar nombre", systemImage: "pencil") }
-                        Button(role: .destructive) { confirm = true } label: { Label(share?.own == false ? "Salir de la playlist" : "Borrar playlist", systemImage: share?.own == false ? "rectangle.portrait.and.arrow.right" : "trash") }
+                        Button { merging = true } label: { Label(tr("Añadir canciones de otra playlist"), systemImage: "text.badge.plus") }
+                        Button { editing.toggle() } label: { Label(editing ? tr("Terminar de ordenar") : tr("Cambiar el orden"), systemImage: "arrow.up.arrow.down") }
+                        Button { newName = title; renaming = true } label: { Label(tr("Cambiar nombre"), systemImage: "pencil") }
+                        Button(role: .destructive) { confirm = true } label: { Label(share?.own == false ? tr("Salir de la playlist") : tr("Borrar playlist"), systemImage: share?.own == false ? "rectangle.portrait.and.arrow.right" : "trash") }
                     }
                 } label: { Image(systemName: "ellipsis").font(.system(size: 21)).foregroundColor(.sub).frame(width: 30, height: 30) }
                 Spacer()
                 if editing {
-                    Button("Listo") { editing = false }.font(.fig(15, .bold)).buttonStyle(.plain).foregroundColor(.accentGreen)
+                    Button(tr("Listo")) { editing = false }.font(.fig(15, .bold)).buttonStyle(.plain).foregroundColor(.accentGreen)
                 }
-                iconButton("shuffle", .white, "Aleatorio") { if !songs.isEmpty { player.play(songs, at: Int.random(in: 0..<songs.count), source: title, shuffled: true) } }
+                iconButton("shuffle", .white, tr("Aleatorio")) { if !songs.isEmpty { player.play(songs, at: Int.random(in: 0..<songs.count), source: title, shuffled: true) } }
                 Button {
                     if player.source == title && player.current != nil { player.toggle() } else if !songs.isEmpty { player.play(songs, source: title) }
                 } label: {
                     Image(systemName: player.source == title && player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 22)).foregroundColor(.black).frame(width: 54, height: 54).background(Circle().fill(Color.accentGreen))
                 }
-                .buttonStyle(Bounce(scale: 0.9)).accessibilityLabel("Reproducir")
+                .buttonStyle(Bounce(scale: 0.9)).accessibilityLabel(tr("Reproducir"))
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 10)
@@ -588,11 +582,11 @@ struct MergePlaylist: View {
     var body: some View {
         NavigationStack {
             List {
-                if !lib.liked.isEmpty { item("Tus me gusta", lib.liked) { IconCover(icon: "heart.fill", colors: [Color(hex: 0x450AF5), Color(hex: 0x8E8EE5)]) } }
+                if !lib.liked.isEmpty { item(tr("Tus me gusta"), lib.liked) { IconCover(icon: "heart.fill", colors: [Color(hex: 0x450AF5), Color(hex: 0x8E8EE5)]) } }
                 ForEach(lib.playlists.filter { $0.id != into && !$0.songs.isEmpty }) { p in item(p.name, p.songs) { PlaylistCover(songs: p.songs) } }
             }
             .listStyle(.plain).scrollContentBackground(.hidden).background(Color.panel.ignoresSafeArea())
-            .navigationTitle("Añadir canciones de…").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("Añadir canciones de…")).navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
     }
@@ -602,7 +596,7 @@ struct MergePlaylist: View {
         return Button {
             let have = Set(lib.playlist(into)?.songs.map(\.id) ?? []), new = songs.filter { !have.contains($0.id) }
             if !new.isEmpty { lib.add(new, to: into) }
-            Toast.shared.show(new.isEmpty ? "Ya estaban todas" : "Añadidas " + songsLabel(new.count))
+            Toast.shared.show(new.isEmpty ? tr("Ya estaban todas") : tr("Añadidas ") + songsLabel(new.count))
             dismiss()
         } label: {
             HStack(spacing: 12) {
@@ -629,17 +623,17 @@ struct PlaylistScreen: View {
 
 struct LikedScreen: View {
     @ObservedObject private var lib = Library.shared
-    var body: some View { CollectionView(title: "Tus me gusta", subtitle: "Playlist", songs: lib.liked, cover: .liked) }
+    var body: some View { CollectionView(title: tr("Tus me gusta"), subtitle: "Playlist", songs: lib.liked, cover: .liked) }
 }
 
 struct DownloadsScreen: View {
     @ObservedObject private var d = Downloads.shared
-    var body: some View { CollectionView(title: "Descargas", subtitle: "Sin conexión · en Archivos → AgommMusic", songs: d.songs, cover: .downloads) }
+    var body: some View { CollectionView(title: tr("Descargas"), subtitle: tr("Sin conexión · en Archivos → AgommMusic"), songs: d.songs, cover: .downloads) }
 }
 
 struct HistoryScreen: View {
     @ObservedObject private var lib = Library.shared
-    var body: some View { CollectionView(title: "Escuchado recientemente", subtitle: "Historial", songs: lib.history, cover: .history) }
+    var body: some View { CollectionView(title: tr("Escuchado recientemente"), subtitle: tr("Historial"), songs: lib.history, cover: .history) }
 }
 
 struct AlbumScreen: View {
@@ -648,7 +642,7 @@ struct AlbumScreen: View {
     @State private var loading = true
     var body: some View {
         ZStack {
-            CollectionView(title: release.title, subtitle: [release.isSingle ? "Sencillo" : "Álbum", release.year.map(String.init) ?? "", release.artist].filter { !$0.isEmpty }.joined(separator: " · "),
+            CollectionView(title: release.title, subtitle: [release.isSingle ? tr("Sencillo") : tr("Álbum"), release.year.map(String.init) ?? "", release.artist].filter { !$0.isEmpty }.joined(separator: " · "),
                            songs: songs, cover: .url(release.thumb), numbered: true)
             if loading { ProgressView().controlSize(.large) }
         }
@@ -684,7 +678,7 @@ struct ArtistScreen: View {
                     Button {
                         lib.follow(Artist(id: id, name: page?.name ?? name, thumb: page?.image), !on)
                     } label: {
-                        Text(on ? "Siguiendo" : "Seguir").font(.fig(14, .bold)).foregroundColor(.white).padding(.horizontal, 18).padding(.vertical, 8).overlay(Capsule().stroke(on ? Color.accentGreen : Color.white.opacity(0.5)))
+                        Text(on ? tr("Siguiendo") : tr("Seguir")).font(.fig(14, .bold)).foregroundColor(.white).padding(.horizontal, 18).padding(.vertical, 8).overlay(Capsule().stroke(on ? Color.accentGreen : Color.white.opacity(0.5)))
                     }
                     .buttonStyle(Bounce())
                     Spacer()
@@ -692,17 +686,17 @@ struct ArtistScreen: View {
                     Button { if let t = page?.top, !t.isEmpty { player.play(t, source: name) } } label: {
                         Image(systemName: "play.fill").font(.system(size: 22)).foregroundColor(.black).frame(width: 54, height: 54).background(Circle().fill(Color.accentGreen))
                     }
-                    .buttonStyle(Bounce(scale: 0.9)).accessibilityLabel("Reproducir")
+                    .buttonStyle(Bounce(scale: 0.9)).accessibilityLabel(tr("Reproducir"))
                 }
                 .padding(.horizontal, 16)
-                if loading { ProgressView().frame(maxWidth: .infinity).padding(40) } else if page == nil { Text("No se ha podido cargar este artista.").font(.fig(15)).foregroundColor(.sub).padding(16) }
+                if loading { ProgressView().frame(maxWidth: .infinity).padding(40) } else if page == nil { Text(tr("No se ha podido cargar este artista.")).font(.fig(15)).foregroundColor(.sub).padding(16) }
                 if let p = page {
                     if !p.top.isEmpty {
-                        SectionTitle("Populares")
+                        SectionTitle(tr("Populares"))
                         ForEach(Array(p.top.prefix(all ? 20 : 5).enumerated()), id: \.element.id) { i, s in
                             SongRow(song: s, number: i + 1) { player.play(p.top, at: i, source: p.name) }
                         }
-                        if p.top.count > 5 { Button(all ? "Ver menos" : "Ver más") { withAnimation { all.toggle() } }.font(.fig(14, .bold)).foregroundColor(.sub).padding(16) }
+                        if p.top.count > 5 { Button(all ? tr("Ver menos") : tr("Ver más")) { withAnimation { all.toggle() } }.font(.fig(14, .bold)).foregroundColor(.sub).padding(16) }
                     }
                     if !p.albums.isEmpty || !p.singles.isEmpty {
                         Button {
@@ -711,12 +705,12 @@ struct ArtistScreen: View {
                             Task {
                                 let l = await YTMusic.allSongs(p)
                                 gathering = false
-                                if l.isEmpty { Toast.shared.show("No se han podido cargar") } else { nav.open(.songs(p.name, l)) }
+                                if l.isEmpty { Toast.shared.show(tr("No se han podido cargar")) } else { nav.open(.songs(p.name, l)) }
                             }
                         } label: {
                             HStack(spacing: 12) {
                                 if gathering { ProgressView().tint(.white) } else { Image(systemName: "music.note.list").foregroundColor(.accentGreen) }
-                                Text(gathering ? "Reuniendo sus canciones…" : "Todas las canciones").font(.fig(16, .bold)).foregroundColor(.white)
+                                Text(gathering ? tr("Reuniendo sus canciones…") : tr("Todas las canciones")).font(.fig(16, .bold)).foregroundColor(.white)
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundColor(.sub)
                             }
@@ -724,10 +718,10 @@ struct ArtistScreen: View {
                         }
                         .buttonStyle(Bounce(scale: 0.98)).padding(.horizontal, 16).padding(.top, 12)
                     }
-                    releases("Álbumes", p.albums)
-                    releases("Sencillos y EP", p.singles)
+                    releases(tr("Álbumes"), p.albums)
+                    releases(tr("Sencillos y EP"), p.singles)
                     if !p.similar.isEmpty {
-                        SectionTitle("También te puede gustar")
+                        SectionTitle(tr("También te puede gustar"))
                         Shelf { ForEach(p.similar) { ArtistCard(artist: $0) } }
                     }
                 }
@@ -767,21 +761,21 @@ struct SearchView: View {
     @FocusState private var focus: Bool
 
     private let moods: [(String, UInt32, String)] = [
-        ("Éxitos de hoy", 0xE8115B, "exitos hoy"), ("Reggaeton", 0xC0168C, "reggaeton"), ("Pop", 0x148A08, "pop"), ("Rock clásico", 0xBA5D07, "rock clasico"),
-        ("Chill", 0x477D95, "chill"), ("Para entrenar", 0x1E3264, "musica para entrenar"), ("Electrónica", 0x7358FF, "electronica"), ("Años 80", 0xD84000, "80s hits"),
-        ("Trap", 0x8D67AB, "trap español"), ("Flamenco", 0xB06A10, "flamenco"), ("Fiesta", 0xE1142C, "fiesta"), ("Indie", 0x27856A, "indie español")
+        (tr("Éxitos de hoy"), 0xE8115B, "exitos hoy"), ("Reggaeton", 0xC0168C, "reggaeton"), ("Pop", 0x148A08, "pop"), (tr("Rock clásico"), 0xBA5D07, "rock clasico"),
+        ("Chill", 0x477D95, "chill"), (tr("Para entrenar"), 0x1E3264, "musica para entrenar"), (tr("Electrónica"), 0x7358FF, "electronica"), (tr("Años 80"), 0xD84000, "80s hits"),
+        ("Trap", 0x8D67AB, "trap español"), ("Flamenco", 0xB06A10, "flamenco"), (tr("Fiesta"), 0xE1142C, "fiesta"), ("Indie", 0x27856A, "indie español")
     ]
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) { Avatar(); Text("Buscar").font(.fig(26, .black)).foregroundColor(.white); Spacer() }.padding(.horizontal, 16).padding(.top, 8)
+                HStack(spacing: 10) { Avatar(); Text(tr("Buscar")).font(.fig(26, .black)).foregroundColor(.white); Spacer() }.padding(.horizontal, 16).padding(.top, 8)
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundColor(.black)
-                    TextField("", text: $text, prompt: Text("¿Qué quieres escuchar?").foregroundColor(.black.opacity(0.6)))
+                    TextField("", text: $text, prompt: Text(tr("¿Qué quieres escuchar?")).foregroundColor(.black.opacity(0.6)))
                         .font(.fig(16, .medium)).foregroundColor(.black).tint(.black).focused($focus).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
                         .onSubmit { run(text) }
-                    if !text.isEmpty { Button { text = ""; clear() } label: { Image(systemName: "xmark").foregroundColor(.black).frame(width: 30, height: 30) }.accessibilityLabel("Borrar") }
+                    if !text.isEmpty { Button { text = ""; clear() } label: { Image(systemName: "xmark").foregroundColor(.black).frame(width: 30, height: 30) }.accessibilityLabel(tr("Borrar")) }
                 }
                 .padding(.horizontal, 14).frame(height: 50).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white)).padding(16)
 
@@ -837,18 +831,18 @@ struct SearchView: View {
 
     @ViewBuilder private var empty: some View {
         if !lib.searches.isEmpty {
-            SectionTitle("Búsquedas recientes")
+            SectionTitle(tr("Búsquedas recientes"))
             ForEach(lib.searches, id: \.self) { q in
                 HStack {
                     Image(systemName: "clock").foregroundColor(.sub)
                     Text(q).font(.fig(16)).foregroundColor(.white)
                     Spacer()
-                    Button { lib.forget(q) } label: { Image(systemName: "xmark").font(.system(size: 13)).foregroundColor(.sub).frame(width: 40, height: 40) }.accessibilityLabel("Quitar")
+                    Button { lib.forget(q) } label: { Image(systemName: "xmark").font(.system(size: 13)).foregroundColor(.sub).frame(width: 40, height: 40) }.accessibilityLabel(tr("Quitar"))
                 }
                 .padding(.leading, 16).padding(.trailing, 6).contentShape(Rectangle()).onTapGesture { run(q) }
             }
         }
-        SectionTitle("Explorar todo")
+        SectionTitle(tr("Explorar todo"))
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             ForEach(moods, id: \.0) { m in
                 Button { run(m.2) } label: {
@@ -871,13 +865,13 @@ struct SearchView: View {
 
     @ViewBuilder private var results: some View {
         if let a = artists.first {
-            SectionTitle("Resultado principal")
+            SectionTitle(tr("Resultado principal"))
             Button { nav.open(.artist(a.id, a.name)) } label: {
                 HStack(spacing: 16) {
                     Cover(url: a.thumb, corner: 50).frame(width: 88, height: 88).clipShape(Circle())
                     VStack(alignment: .leading, spacing: 5) {
                         Text(a.name).font(.fig(22, .black)).foregroundColor(.white).lineLimit(1)
-                        Text(a.subtitle.isEmpty ? "Artista" : a.subtitle).font(.fig(13)).foregroundColor(.sub).lineLimit(1)
+                        Text(a.subtitle.isEmpty ? tr("Artista") : a.subtitle).font(.fig(13)).foregroundColor(.sub).lineLimit(1)
                     }
                     Spacer()
                 }
@@ -886,18 +880,18 @@ struct SearchView: View {
             .buttonStyle(Bounce())
         }
         if !songs.isEmpty {
-            SectionTitle("Canciones")
-            ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in SongRow(song: s) { player.play([s], source: "Búsqueda") /* luego siguen canciones del mismo artista y estilo */ } }
+            SectionTitle(tr("Canciones"))
+            ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in SongRow(song: s) { player.play([s], source: tr("Búsqueda")) /* luego siguen canciones del mismo artista y estilo */ } }
         }
         if artists.count > 1 {
-            SectionTitle("Artistas")
+            SectionTitle(tr("Artistas"))
             Shelf { ForEach(artists.dropFirst()) { ArtistCard(artist: $0) } }
         }
         if !albums.isEmpty {
-            SectionTitle("Álbumes")
+            SectionTitle(tr("Álbumes"))
             Shelf { ForEach(albums) { a in Card(title: a.title, subtitle: [a.year.map(String.init) ?? "", a.artist].filter { !$0.isEmpty }.joined(separator: " · ")) { Cover(url: a.thumb, corner: 10) } action: { nav.open(.album(a)) } } }
         }
-        if songs.isEmpty && artists.isEmpty { Text("No hay resultados. Comprueba la conexión.").font(.fig(15)).foregroundColor(.sub).padding(16) }
+        if songs.isEmpty && artists.isEmpty { Text(tr("No hay resultados. Comprueba la conexión.")).font(.fig(15)).foregroundColor(.sub).padding(16) }
     }
 }
 
@@ -917,35 +911,35 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     Avatar()
-                    Text("Tu biblioteca").font(.fig(26, .black)).foregroundColor(.white)
+                    Text(tr("Tu biblioteca")).font(.fig(26, .black)).foregroundColor(.white)
                     Spacer()
                     Menu {
-                        Button { name = ""; creating = true } label: { Label("Nueva playlist", systemImage: "plus") }
-                        Button { nav.importText = ""; nav.showImport = true } label: { Label("Importar o abrir un enlace", systemImage: "square.and.arrow.down") }
+                        Button { name = ""; creating = true } label: { Label(tr("Nueva playlist"), systemImage: "plus") }
+                        Button { nav.importText = ""; nav.showImport = true } label: { Label(tr("Importar o abrir un enlace"), systemImage: "square.and.arrow.down") }
                     } label: { Image(systemName: "plus").font(.system(size: 22)).foregroundColor(.white).frame(width: 40, height: 40) }
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
-                HStack(spacing: 8) { Chip(text: "Playlists", on: tab == 0) { tab = 0 }; Chip(text: "Artistas", on: tab == 1) { tab = 1 } }.padding(16)
+                HStack(spacing: 8) { Chip(text: "Playlists", on: tab == 0) { tab = 0 }; Chip(text: tr("Artistas"), on: tab == 1) { tab = 1 } }.padding(16)
                 if tab == 0 {
-                    row("Tus me gusta", "Playlist · " + songsLabel(lib.liked.count), .liked) { IconCover(icon: "heart.fill", colors: [Color(hex: 0x450AF5), Color(hex: 0x8E8EE5)]) }
-                    row("Descargas", "Sin conexión · " + songsLabel(downloads.songs.count), .downloads) { IconCover(icon: "arrow.down.circle.fill", colors: [Color(hex: 0x0F7A3F), .accentGreen]) }
-                    row("Escuchado recientemente", "Historial", .history) { IconCover(icon: "clock.arrow.circlepath", colors: [Color(hex: 0x1E3264), Color(hex: 0x477D95)]) }
+                    row(tr("Tus me gusta"), tr("Playlist · ") + songsLabel(lib.liked.count), .liked) { IconCover(icon: "heart.fill", colors: [Color(hex: 0x450AF5), Color(hex: 0x8E8EE5)]) }
+                    row(tr("Descargas"), tr("Sin conexión · ") + songsLabel(downloads.songs.count), .downloads) { IconCover(icon: "arrow.down.circle.fill", colors: [Color(hex: 0x0F7A3F), .accentGreen]) }
+                    row(tr("Escuchado recientemente"), tr("Historial"), .history) { IconCover(icon: "clock.arrow.circlepath", colors: [Color(hex: 0x1E3264), Color(hex: 0x477D95)]) }
                     ForEach(lib.playlists) { p in row(p.name, (sync.shareInfo(p.id)?.label ?? "Playlist") + " · " + songsLabel(p.songs.count), .playlist(p.id)) { PlaylistCover(songs: p.songs) } }
                 } else {
-                    if lib.followed.isEmpty { Text("Sigue artistas desde su página y aparecerán aquí.").font(.fig(15)).foregroundColor(.sub).padding(16) }
-                    ForEach(lib.followed) { a in row(a.name, "Artista", .artist(a.id, a.name)) { Cover(url: a.thumb, corner: 32).clipShape(Circle()) } }
+                    if lib.followed.isEmpty { Text(tr("Sigue artistas desde su página y aparecerán aquí.")).font(.fig(15)).foregroundColor(.sub).padding(16) }
+                    ForEach(lib.followed) { a in row(a.name, tr("Artista"), .artist(a.id, a.name)) { Cover(url: a.thumb, corner: 32).clipShape(Circle()) } }
                 }
                 BottomSpace()
             }
         }
         .background(Color.appBg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .alert("Nueva playlist", isPresented: $creating) {
-            TextField("Nombre", text: $name)
-            Button("Cancelar", role: .cancel) {}
-            Button("Crear") {
+        .alert(tr("Nueva playlist"), isPresented: $creating) {
+            TextField(tr("Nombre"), text: $name)
+            Button(tr("Cancelar"), role: .cancel) {}
+            Button(tr("Crear")) {
                 let n = name.trimmingCharacters(in: .whitespaces)
-                let id = lib.create(n.isEmpty ? "Mi playlist" : n)
+                let id = lib.create(n.isEmpty ? tr("Mi playlist") : n)
                 nav.open(.playlist(id))
             }
         }
@@ -991,20 +985,20 @@ struct StatsScreen: View {
         let bySong: [(Song, Int)] = Dictionary(grouping: e) { $0.song.id }.values.map { (l: [PlayEvent]) -> (Song, Int) in (l[0].song, l.count) }.sorted { $0.1 > $1.1 }
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) { ForEach(0..<3, id: \.self) { i in Chip(text: ["4 semanas", "6 meses", "Siempre"][i], on: period == i) { period = i } } }.padding(16)
+                HStack(spacing: 8) { ForEach(0..<3, id: \.self) { i in Chip(text: [tr("4 semanas"), tr("6 meses"), tr("Siempre")][i], on: period == i) { period = i } } }.padding(16)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Has escuchado").font(.fig(15, .semibold)).foregroundColor(.black.opacity(0.8))
+                    Text(tr("Has escuchado")).font(.fig(15, .semibold)).foregroundColor(.black.opacity(0.8))
                     Text("\(minutes)").font(.fig(64, .black)).foregroundColor(.black)
-                    Text("minutos de música").font(.fig(15, .bold)).foregroundColor(.black.opacity(0.8))
-                    HStack(spacing: 24) { stat(e.count, "escuchas"); stat(bySong.count, "canciones"); stat(byArtist.count, "artistas") }.padding(.top, 10)
+                    Text(tr("minutos de música")).font(.fig(15, .bold)).foregroundColor(.black.opacity(0.8))
+                    HStack(spacing: 24) { stat(e.count, tr("escuchas")); stat(bySong.count, tr("canciones")); stat(byArtist.count, tr("artistas")) }.padding(.top, 10)
                 }
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                 .background(LinearGradient(colors: [.accentGreen, Color(hex: 0x1E3264)], startPoint: .topLeading, endPoint: .bottomTrailing).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)))
                 .padding(.horizontal, 16)
                 YearBanner().padding(.top, 14)
-                if e.isEmpty { Text("Pon música y aquí verás tus favoritos.").font(.fig(15)).foregroundColor(.sub).padding(16) }
+                if e.isEmpty { Text(tr("Pon música y aquí verás tus favoritos.")).font(.fig(15)).foregroundColor(.sub).padding(16) }
                 if !byArtist.isEmpty {
-                    SectionTitle("Tus artistas top")
+                    SectionTitle(tr("Tus artistas top"))
                     ForEach(Array(byArtist.prefix(5).enumerated()), id: \.offset) { i, a in
                         HStack(spacing: 14) {
                             Text("\(i + 1)").font(.fig(20, .black)).foregroundColor(i == 0 ? .accentGreen : .white).frame(width: 26)
@@ -1014,15 +1008,15 @@ struct StatsScreen: View {
                         }
                         .padding(.horizontal, 16).padding(.vertical, 6)
                     }
-                    SectionTitle("Tus canciones top")
+                    SectionTitle(tr("Tus canciones top"))
                     let top: [Song] = bySong.prefix(10).map { $0.0 }
-                    ForEach(Array(top.enumerated()), id: \.element.id) { i, s in SongRow(song: s, number: i + 1) { Player.shared.play(top, at: i, source: "Tu resumen") } }
+                    ForEach(Array(top.enumerated()), id: \.element.id) { i, s in SongRow(song: s, number: i + 1) { Player.shared.play(top, at: i, source: tr("Tu resumen")) } }
                 }
                 BottomSpace()
             }
         }
         .background(Color.appBg.ignoresSafeArea())
-        .navigationTitle("Tu resumen").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("Tu resumen")).navigationBarTitleDisplayMode(.inline)
     }
 
     private func stat(_ n: Int, _ t: String) -> some View {

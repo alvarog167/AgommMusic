@@ -5,6 +5,8 @@ import UserNotifications
 struct AgommMusicApp: App {
     @Environment(\.scenePhase) private var phase
 
+    @AppStorage("lang") private var lang = ""
+
     init() {
         let nav = UINavigationBarAppearance()
         nav.configureWithTransparentBackground()
@@ -18,11 +20,14 @@ struct AgommMusicApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView().id(lang) // al cambiar de idioma se vuelve a pintar todo
                 .preferredColorScheme(.dark)
                 .onOpenURL { url in
                     guard url.scheme == "agomm" else { return }
-                    if let c = Blend.code(in: url.absoluteString) { Nav.shared.openBlend(c) } else if let r = SharedPlaylist.parseShare(url.absoluteString) { Nav.shared.openShared(r) } else if url.host == "link" { PcLink.shared.asking = url.absoluteString }
+                    if let c = Blend.code(in: url.absoluteString) { Nav.shared.openBlend(c) } else if let r = SharedPlaylist.parseShare(url.absoluteString) { Nav.shared.openShared(r) } else if let id = SongLink.parse(url.absoluteString) {
+                        // La radio de una canción empieza por ella misma, con su título y portada buenos
+                        Task { if let t = await YTMusic.radio(id).first?.song, t.id == id { Player.shared.play([t], source: tr("Compartida contigo")) } else { Toast.shared.show(tr("No se ha podido abrir la canción")) } }
+                    } else if url.host == "j" { Toast.shared.show(tr("El Jam todavía no está en el iPhone")) } else if url.host == "link" { PcLink.shared.asking = url.absoluteString }
                 }
         }
         .onChange(of: phase) { p in
@@ -123,7 +128,7 @@ enum Route: Hashable {
 
 enum Tab: Int, CaseIterable {
     case home, search, library
-    var title: String { ["Inicio", "Buscar", "Tu biblioteca"][rawValue] }
+    var title: String { [tr("Inicio"), tr("Buscar"), tr("Tu biblioteca")][rawValue] }
     var icon: String { ["house", "magnifyingglass", "books.vertical"][rawValue] }
     var iconOn: String { ["house.fill", "magnifyingglass", "books.vertical.fill"][rawValue] }
 }
@@ -176,7 +181,7 @@ final class Nav: ObservableObject {
     /// Página de un artista a partir de su nombre.
     func openArtist(_ name: String) {
         Task {
-            if let a = await YTMusic.searchArtists(name).first { open(.artist(a.id, a.name)) } else { Toast.shared.show("No encuentro a ese artista") }
+            if let a = await YTMusic.searchArtists(name).first { open(.artist(a.id, a.name)) } else { Toast.shared.show(tr("No encuentro a ese artista")) }
         }
     }
 
@@ -247,27 +252,27 @@ struct RootView: View {
         }
         .sheet(item: $nav.menuSong) { SongMenu(item: $0).environmentObject(nav).preferredColorScheme(.dark) }
         .sheet(isPresented: Binding(get: { nav.addTo != nil }, set: { if !$0 { nav.addTo = nil } })) { AddToPlaylist(songs: nav.addTo ?? []).environmentObject(nav).preferredColorScheme(.dark) }
-        .alert("AgommMusic \(updates.available?.name ?? "") ya está", isPresented: $updates.asking) {
-            if let s = updates.store { Button("Actualizar") { UIApplication.shared.open(s) } } else if let u = URL(string: updates.ipa) { Button("Descargar el archivo") { UIApplication.shared.open(u) } }
-            if let g = updates.guide { Button("¿Cómo se actualiza?") { UIApplication.shared.open(g) } }
-            Button("Luego", role: .cancel) {}
+        .alert(tr("AgommMusic {0} ya está", updates.available?.name ?? ""), isPresented: $updates.asking) {
+            if let s = updates.store { Button(tr("Actualizar")) { UIApplication.shared.open(s) } } else if let u = URL(string: updates.ipa) { Button(tr("Descargar el archivo")) { UIApplication.shared.open(u) } }
+            if let g = updates.guide { Button(tr("¿Cómo se actualiza?")) { UIApplication.shared.open(g) } }
+            Button(tr("Luego"), role: .cancel) {}
         } message: {
-            Text((updates.available?.notes ?? "") + "\n\n" + (updates.store != nil ? "Se abrirá tu tienda de apps para actualizarla. No se pierde nada." : "Apple no deja que se instale sola: descárgala y ponla encima con Sideloadly (o usa SideStore para que sea un toque). No se pierde nada."))
+            Text((updates.available?.notes ?? "") + "\n\n" + (updates.store != nil ? tr("Se abrirá tu tienda de apps para actualizarla. No se pierde nada.") : tr("Apple no deja que se instale sola: descárgala y ponla encima con Sideloadly (o usa SideStore para que sea un toque). No se pierde nada.")))
         }
         .alert(notices.current?.title ?? "", isPresented: Binding(get: { notices.current != nil && !account.needsGate }, set: { if !$0 { notices.current = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { notices.next() } } })) {
-            if notices.current?.update == true { Button("Actualizar") { Task { await updates.check(ask: true) } } }
-            Button("Vale", role: .cancel) {}
+            if notices.current?.update == true { Button(tr("Actualizar")) { Task { await updates.check(ask: true) } } }
+            Button(tr("Vale"), role: .cancel) {}
         } message: {
             Text(notices.current?.body ?? "")
         }
-        .alert("¿Vincular con \(pc.asking.flatMap { PcLink.parse($0)?.name } ?? "este PC")?", isPresented: Binding(get: { pc.asking != nil }, set: { if !$0 { pc.asking = nil } })) {
-            Button("Cancelar", role: .cancel) { pc.asking = nil }
-            Button("Vincular") {
+        .alert(tr("¿Vincular con {0}?", pc.asking.flatMap { PcLink.parse($0)?.name } ?? tr("este PC")), isPresented: Binding(get: { pc.asking != nil }, set: { if !$0 { pc.asking = nil } })) {
+            Button(tr("Cancelar"), role: .cancel) { pc.asking = nil }
+            Button(tr("Vincular")) {
                 if let t = pc.asking { Task { toast.show(await pc.pair(t)) } }
                 pc.asking = nil
             }
         } message: {
-            Text("Podrás manejar ese PC desde el iPhone y pasar la música de uno a otro. Acepta solo si acabas de escanear el código de tu PC.")
+            Text(tr("Podrás manejar ese PC desde el iPhone y pasar la música de uno a otro. Acepta solo si acabas de escanear el código de tu PC."))
         }
         .onAppear {
             if Demo.screen == "search" { nav.tab = .search }
@@ -341,14 +346,14 @@ struct MiniPlayer: View {
                 Button { lib.toggleLike(s) } label: {
                     Image(systemName: lib.isLiked(s.id) ? "heart.fill" : "heart").font(.system(size: 20)).foregroundColor(lib.isLiked(s.id) ? .accentGreen : .white).frame(width: 38, height: 44)
                 }
-                .buttonStyle(Bounce(scale: 0.8)).accessibilityLabel("Me gusta")
+                .buttonStyle(Bounce(scale: 0.8)).accessibilityLabel(tr("Me gusta"))
                 Button { player.toggle() } label: {
                     ZStack {
                         if player.loading { ProgressView().tint(.white) } else { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 22)).foregroundColor(.white) }
                     }
                     .frame(width: 40, height: 44)
                 }
-                .buttonStyle(Bounce(scale: 0.8)).accessibilityLabel(player.isPlaying ? "Pausar" : "Reproducir")
+                .buttonStyle(Bounce(scale: 0.8)).accessibilityLabel(player.isPlaying ? tr("Pausar") : tr("Reproducir"))
             }
             .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 7)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(player.color).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.25))))

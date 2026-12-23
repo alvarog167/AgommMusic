@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -51,7 +52,7 @@ import com.agomm.music.YouTubeMusic
 
 /** Artista redondo (búsqueda, similares, recomendaciones). */
 @Composable
-fun ArtistCircle(a: RelatedArtist, subtitle: String = "Artista") {
+fun ArtistCircle(a: RelatedArtist, subtitle: String = tr("Artista")) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Column(
@@ -99,12 +100,12 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(24.dp)) {
-                    Text("Artista", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Artista"), color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(name, color = TextMain, fontSize = if (name.length > 18) 52.sp else 80.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        if (loaded && page == null) item { Text("No se ha podido cargar este artista. Comprueba la conexión.", color = TextSub, modifier = Modifier.padding(24.dp)) }
+        if (loaded && page == null) item { Text(tr("No se ha podido cargar este artista. Comprueba la conexión."), color = TextSub, modifier = Modifier.padding(24.dp)) }
         item {
             Row(
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(color.copy(alpha = 0.35f), Panel))).padding(24.dp),
@@ -112,16 +113,16 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
             ) {
                 GreenPlayButton(56.dp) { if (top.isNotEmpty()) Player.play(top, source = name) }
                 Spacer(Modifier.width(20.dp))
-                HoverIcon(Ico.Shuffle, "Aleatorio", size = 28.dp) {
+                HoverIcon(Ico.Shuffle, tr("Aleatorio"), size = 28.dp) {
                     if (top.isNotEmpty()) Player.play(top, top.indices.random(), source = name, shuffled = true)
                 }
                 Spacer(Modifier.width(8.dp))
-                HoverIcon(Ico.Radio, "Radio del artista", size = 26.dp) { top.firstOrNull()?.let { Player.startRadio(it) } }
+                HoverIcon(Ico.Radio, tr("Radio del artista"), size = 26.dp) { top.firstOrNull()?.let { Player.startRadio(it) } }
                 Spacer(Modifier.width(16.dp))
                 val following = com.agomm.music.Followed.isFollowing(channelId)
-                PillButton(if (following) "Siguiendo" else "Seguir", filled = false) {
-                    val now = com.agomm.music.Followed.toggle(RelatedArtist(channelId, name, page?.image, "Artista"))
-                    Nav.toast(if (now) "Ahora sigues a $name" else "Has dejado de seguir a $name")
+                PillButton(if (following) tr("Siguiendo") else tr("Seguir"), filled = false) {
+                    val now = com.agomm.music.Followed.toggle(RelatedArtist(channelId, name, page?.image, tr("Artista")))
+                    Nav.toast(if (now) tr("Ahora sigues a {0}", name) else tr("Has dejado de seguir a {0}", name))
                 }
             }
         }
@@ -129,7 +130,7 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) } }
         }
         if (top.isNotEmpty()) {
-            item { Text("Populares", color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp, bottom = 8.dp)) }
+            item { Text(tr("Populares"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp, bottom = 8.dp)) }
             itemsIndexed(top, key = { _, s -> "t" + s.id }) { i, s ->
                 Box(Modifier.padding(horizontal = 12.dp)) { SongRow(s, i + 1, onPlay = { Player.play(top, i, source = name) }) }
             }
@@ -139,15 +140,15 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
         if (everything.isNotEmpty()) {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Todas las canciones", color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Todas las canciones"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(12.dp))
                     Text(if (everything.size >= 150) "150+" else "${everything.size}", color = TextSub, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    PillButton("Ver todas", filled = false) { Nav.go(Screen.ArtistSongs(channelId, name)) }
+                    PillButton(tr("Ver todas"), filled = false) { Nav.go(Screen.ArtistSongs(channelId, name)) }
                 }
             }
             val preview = everything.take(5)
             itemsIndexed(preview, key = { _, s -> "a" + s.id }) { i, s ->
-                Box(Modifier.padding(horizontal = 12.dp)) { SongRow(s, i + 1, onPlay = { Player.play(everything, i, source = "Todo de $name") }) }
+                Box(Modifier.padding(horizontal = 12.dp)) { SongRow(s, i + 1, onPlay = { Player.play(everything, i, source = tr("Todo de {0}", name)) }) }
             }
         }
 
@@ -164,10 +165,10 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
         if (albums.isNotEmpty() || singles.isNotEmpty()) {
             item {
                 Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 8.dp)) {
-                    Text("Discografía", color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Discografía"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
                     Row {
-                        listOf("Todo" to 0, "Álbumes (${albums.size})" to 1, "Sencillos y EP (${singles.size})" to 2).forEach { (label, i) ->
+                        listOf(tr("Todo") to 0, tr("Álbumes ({0})", albums.size) to 1, tr("Sencillos y EP ({0})", singles.size) to 2).forEach { (label, i) ->
                             if (i == 1 && albums.isEmpty() || i == 2 && singles.isEmpty()) return@forEach
                             PillButton(label, filled = discoFilter == i) { discoFilter = i; discoOpen = false }
                             Spacer(Modifier.width(8.dp))
@@ -185,7 +186,7 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
                                 row.forEach { rel ->
                                     Card(
                                         rel.title,
-                                        listOfNotNull(rel.year?.toString(), if (rel.isSingle) "Sencillo" else "Álbum").joinToString(" · "),
+                                        listOfNotNull(rel.year?.toString(), if (rel.isSingle) tr("Sencillo") else tr("Álbum")).joinToString(" · "),
                                         { Thumb(rel.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) },
                                         onOpen = { Nav.go(Screen.AlbumView(rel.browseId, rel.title, rel.thumbnailUrl, name)) }
                                     ) { playAlbum(rel.browseId, rel.title) }
@@ -194,7 +195,7 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
                         }
                         if (rows.size > 2) {
                             Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                                PillButton(if (discoOpen) "Mostrar menos" else "Mostrar todo (${shown.size})", filled = false) { discoOpen = !discoOpen }
+                                PillButton(if (discoOpen) tr("Mostrar menos") else tr("Mostrar todo ({0})", shown.size), filled = false) { discoOpen = !discoOpen }
                             }
                         }
                     }
@@ -202,7 +203,7 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
             }
         }
         if (!r?.similar.isNullOrEmpty()) {
-            item { Text("A sus fans también les gusta", color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp)) }
+            item { Text(tr("A sus fans también les gusta"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp)) }
             item {
                 ShelfRow(contentPadding = PaddingValues(horizontal = 16.dp)) {
                     items(r!!.similar, key = { "s" + it.channelId }) { ArtistCircle(it) }
@@ -218,7 +219,7 @@ private val albumScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Su
 private fun playAlbum(browseId: String, title: String) {
     albumScope.launch {
         val songs = YouTubeMusic.albumTracks(browseId).map { it.song }
-        if (songs.isNotEmpty()) Player.play(songs, source = title) else Nav.toast("No se ha podido abrir «$title»")
+        if (songs.isNotEmpty()) Player.play(songs, source = title) else Nav.toast(tr("No se ha podido abrir «{0}»", title))
     }
 }
 
@@ -249,16 +250,16 @@ fun ArtistSongsScreen(channelId: String, name: String) {
     val list = songs
     when {
         list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
-        list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No se han podido cargar las canciones de $name", color = TextSub) }
+        list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(tr("No se han podido cargar las canciones de {0}", name), color = TextSub) }
         else -> Column(Modifier.fillMaxSize()) {
             if (loading) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = Green, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp))
-                Text("Buscando más canciones en sus discos… (${list.size})", color = TextSub, fontSize = 13.sp)
+                Text(tr("Buscando más canciones en sus discos… ({0})", list.size), color = TextSub, fontSize = 13.sp)
             }
             CollectionScreen(
-            "Todo de $name", list, liked = false, playlistId = null,
-            curated = com.agomm.music.Curated("artist-all-$channelId", "Todo de $name", "Todas las canciones de $name", list, "Artista", colorFor(name).value.toLong() ushr 32, list.firstOrNull()?.thumbnailUrl)
+            tr("Todo de {0}", name), list, liked = false, playlistId = null,
+            curated = com.agomm.music.Curated("artist-all-$channelId", tr("Todo de {0}", name), tr("Todas las canciones de {0}", name), list, tr("Artista"), colorFor(name).value.toLong() ushr 32, list.firstOrNull()?.thumbnailUrl)
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.animateColorAsState
@@ -148,19 +149,48 @@ fun SleepTimerButton(tint: Color = TextSub) {
     val now by produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(1000); value = System.currentTimeMillis() } }
     Box {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HoverIcon(Ico.Bedtime, "Temporizador", tint = tint, size = 20.dp, active = SleepTimer.active) { open = true }
+            HoverIcon(Ico.Bedtime, tr("Temporizador"), tint = tint, size = 20.dp, active = SleepTimer.active) { open = true }
             if (SleepTimer.endsAt > 0) Text(formatTime(SleepTimer.endsAt - now), color = Green, fontSize = 11.sp)
         }
         DropdownMenu(open, { open = false }, containerColor = Elevated) {
-            Text("Temporizador", color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            Text(tr("Temporizador"), color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             listOf(5, 15, 30, 45, 60, 90).forEach { m ->
-                DropdownMenuItem({ Text("$m minutos", color = TextMain) }, onClick = { SleepTimer.start(m); open = false; Nav.toast("La música se parará en $m min") })
+                DropdownMenuItem({ Text(tr("{0} minutos", m), color = TextMain) }, onClick = { SleepTimer.start(m); open = false; Nav.toast(tr("La música se parará en {0} min", m)) })
             }
-            DropdownMenuItem({ Text("Al acabar la canción", color = TextMain) }, onClick = { SleepTimer.startEndOfSong(); open = false; Nav.toast("Se parará al acabar esta canción") })
-            if (SleepTimer.active) DropdownMenuItem({ Text("Desactivar", color = Color(0xFFE35A5A)) }, onClick = { SleepTimer.cancel(); open = false })
+            DropdownMenuItem({ Text(tr("Al acabar la canción"), color = TextMain) }, onClick = { SleepTimer.startEndOfSong(); open = false; Nav.toast(tr("Se parará al acabar esta canción")) })
+            if (SleepTimer.active) DropdownMenuItem({ Text(tr("Desactivar"), color = Color(0xFFE35A5A)) }, onClick = { SleepTimer.cancel(); open = false })
         }
     }
 }
+
+// ====================================================================== Chromecast
+
+/** «Escuchar en»: el PC y los Chromecast, teles y altavoces de la red. */
+@Composable
+fun CastButton(tint: Color = TextSub) {
+    val cast = com.agomm.music.Casting
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { while (open) { cast.find(); kotlinx.coroutines.delay(1500) } }
+    Box {
+        HoverIcon(Ico.Cast, cast.current?.let { tr("Sonando en ") + it.name } ?: tr("Escuchar en otro aparato"), tint = tint, size = 19.dp, active = cast.active) { open = true }
+        DropdownMenu(open, { open = false }, containerColor = Elevated) {
+            Text(tr("Escuchar en"), color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            CastRow(Ico.Computer, tr("Este PC"), !cast.active, "") { cast.disconnect(); open = false }
+            cast.devices.forEach { d -> CastRow(Ico.Cast, d.name, cast.current?.id == d.id, if (cast.connecting == d.id) tr("Conectando…") else d.model) { cast.connect(d) } }
+            if (cast.devices.isEmpty()) Text(tr("Buscando Chromecast, teles y altavoces en tu red…"), color = TextSub, fontSize = 13.sp, modifier = Modifier.width(280.dp).padding(horizontal = 16.dp, vertical = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun CastRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, on: Boolean, detail: String, onClick: () -> Unit) = DropdownMenuItem(
+    {
+        Column(Modifier.width(230.dp)) {
+            Text(name, color = if (on) Green else TextMain, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (on || detail.isNotEmpty()) Text(if (on) tr("Sonando aquí") else detail, color = if (on) Green else TextSub, fontSize = 12.sp, maxLines = 1)
+        }
+    }, onClick, leadingIcon = { Icon(icon, null, tint = if (on) Green else TextSub, modifier = Modifier.size(22.dp)) }
+)
 
 // ====================================================================== Ecualizador
 
@@ -171,7 +201,7 @@ fun EqualizerDialog(onDismiss: () -> Unit) {
         containerColor = Elevated,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ecualizador", color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(tr("Ecualizador"), color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Switch(Equalizer.enabled, { Equalizer.changeEnabled(it) }, colors = SwitchDefaults.colors(checkedTrackColor = Green))
             }
         },
@@ -181,7 +211,7 @@ fun EqualizerDialog(onDismiss: () -> Unit) {
                     Equalizer.presets.keys.forEach { name ->
                         val sel = Equalizer.preset == name
                         Text(
-                            name, color = if (sel) Color.Black else TextMain, fontSize = 12.sp,
+                            tr(name), color = if (sel) Color.Black else TextMain, fontSize = 12.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) Green else Color.White.copy(alpha = 0.1f))
                                 .clickable { Equalizer.choose(name); if (!Equalizer.enabled) Equalizer.changeEnabled(true) }.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
@@ -199,7 +229,7 @@ fun EqualizerDialog(onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Listo", color = Green, fontWeight = FontWeight.Bold) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Listo"), color = Green, fontWeight = FontWeight.Bold) } }
     )
 }
 
@@ -245,7 +275,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
             val file = csv
             val r = if (file != null) {
                 val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
-                if (text == null) PlaylistImportResult.Failure("No se ha podido leer el archivo")
+                if (text == null) PlaylistImportResult.Failure(tr("No se ha podido leer el archivo"))
                 else com.agomm.music.SpotifyImporter.importCsv(text, file.name) { d, t, _ -> scope.launch { progress = d to t } }
             } else Importer.import(link) { d, t -> scope.launch { progress = d to t } }
             busy = false
@@ -253,7 +283,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
                 is PlaylistImportResult.Success -> {
                     val id = LibraryStore.createPlaylist(r.title)
                     LibraryStore.addManyToPlaylist(id, r.songs)
-                    Nav.toast("Importada «${r.title}» · ${songsLabel(r.songs.size)}" + (r.note?.let { " · $it" } ?: ""))
+                    Nav.toast(tr("Importada «{0}» · {1}", r.title, songsLabel(r.songs.size)) + (r.note?.let { " · $it" } ?: ""))
                     onDismiss()
                     Nav.go(Screen.PlaylistView(id))
                 }
@@ -266,10 +296,10 @@ fun ImportDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = Elevated,
-        title = { Text("Importar playlist", color = TextMain, fontWeight = FontWeight.Bold) },
+        title = { Text(tr("Importar playlist"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.width(520.dp)) {
-                Text("Pega el enlace de una playlist o disco de Spotify, una playlist de YouTube / YouTube Music o una playlist compartida desde AgommMusic.", color = TextSub, fontSize = 13.sp)
+                Text(tr("Pega el enlace de una playlist o disco de Spotify, una playlist de YouTube / YouTube Music o una playlist compartida desde AgommMusic."), color = TextSub, fontSize = 13.sp)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -278,7 +308,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextMain, unfocusedTextColor = TextMain, focusedBorderColor = Green, cursorColor = Green),
                         modifier = Modifier.weight(1f).onFocusChanged { Nav.textFocused = it.isFocused }
                     )
-                    HoverIcon(Ico.ContentPaste, "Pegar") { SharedPlaylist.readClipboard()?.let { link = it.trim(); csv = null } }
+                    HoverIcon(Ico.ContentPaste, tr("Pegar")) { SharedPlaylist.readClipboard()?.let { link = it.trim(); csv = null } }
                 }
                 Text(com.agomm.music.SpotifyImporter.FULL_IMPORT_HINT, color = TextSub, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 // Desde la cuenta de Spotify: Me gusta y listas privadas, eligiendo cuáles
@@ -289,15 +319,24 @@ fun ImportDialog(onDismiss: () -> Unit) {
                 ) {
                     Icon(Ico.GraphicEq, null, tint = Color.Black, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Importar desde mi cuenta de Spotify", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(tr("Importar desde mi cuenta de Spotify"), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+                if (!busy) Row(
+                    Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))
+                        .clickable { onDismiss(); Nav.showYtAccount = true }.padding(vertical = 11.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Ico.QueueMusic, null, tint = Color(0xFFFF6B62), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Importar desde YouTube Music"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
                 if (!busy) Text(
-                    "¿Tienes el archivo de Exportify (.csv)? Elígelo aquí", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    tr("¿Tienes el archivo de Exportify (.csv)? Elígelo aquí"), color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).clickable {
                         javax.swing.SwingUtilities.invokeLater {
                             val chooser = javax.swing.JFileChooser(java.io.File(System.getProperty("user.home"), "Downloads")).apply {
-                                dialogTitle = "Elige el archivo de Exportify"
-                                fileFilter = javax.swing.filechooser.FileNameExtensionFilter("Archivo de Exportify (.csv)", "csv")
+                                dialogTitle = tr("Elige el archivo de Exportify")
+                                fileFilter = javax.swing.filechooser.FileNameExtensionFilter(tr("Archivo de Exportify (.csv)"), "csv")
                             }
                             if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
                                 csv = chooser.selectedFile
@@ -312,15 +351,15 @@ fun ImportDialog(onDismiss: () -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     val f by animateFloatAsState(if (t > 0) d.toFloat() / t else 0f, tween(300))
                     LinearProgressIndicator({ f }, Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = Green, trackColor = Color.White.copy(alpha = 0.15f))
-                    Text("Buscando canciones… $d de $t", color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    Text(tr("Buscando canciones… {0} de {1}", d, t), color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
                 error?.let { Text(it, color = Color(0xFFE35A5A), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && link.isNotBlank(), onClick = start) { Text(if (busy) "Importando…" else "Importar", color = Green, fontWeight = FontWeight.Bold) }
+            TextButton(enabled = !busy && link.isNotBlank(), onClick = start) { Text(if (busy) tr("Importando…") else tr("Importar"), color = Green, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { if (!busy) TextButton(onClick = onDismiss) { Text("Cancelar", color = TextMain) } }
+        dismissButton = { if (!busy) TextButton(onClick = onDismiss) { Text(tr("Cancelar"), color = TextMain) } }
     )
 }
 
@@ -341,18 +380,18 @@ fun StatsScreen() {
         }
     }
     val list = entries
-    val periodName = listOf("las últimas 4 semanas", "los últimos 6 meses", "desde siempre")[period]
+    val periodName = listOf(tr("las últimas 4 semanas"), tr("los últimos 6 meses"), tr("desde siempre"))[period]
     val statsScroll = androidx.compose.foundation.rememberScrollState()
     WithScrollbar(statsScroll, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().smoothVerticalScroll(statsScroll)) {
             Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1ED760), Color(0xFF1E3264)))).padding(32.dp)) {
                 Column {
-                    Text("Tu resumen", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
-                    Text(if (fromPhone) "Lo que has escuchado últimamente en el PC y en el móvil" else if (PlayLog.phoneKnown() > 0) "Lo que has escuchado en el PC y en el móvil " + periodName else "Lo que has escuchado en este PC " + periodName, color = Color.White.copy(alpha = 0.85f))
+                    Text(tr("Tu resumen"), color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
+                    Text(if (fromPhone) tr("Lo que has escuchado últimamente en el PC y en el móvil") else if (PlayLog.phoneKnown() > 0) tr("Lo que has escuchado en el PC y en el móvil ") + periodName else tr("Lo que has escuchado en este PC ") + periodName, color = Color.White.copy(alpha = 0.85f))
                 }
             }
             Row(Modifier.padding(start = 32.dp, top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("4 semanas", "6 meses", "Siempre").forEachIndexed { i, label ->
+                listOf(tr("4 semanas"), tr("6 meses"), tr("Siempre")).forEachIndexed { i, label ->
                     val sel = period == i
                     Text(label, color = if (sel) Color.Black else TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) Color.White else Color.White.copy(alpha = 0.1f)).clickable { period = i }.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -361,22 +400,22 @@ fun StatsScreen() {
             YearBanner(Modifier.padding(start = 32.dp, end = 32.dp, top = 20.dp))
             if (list == null) return@Column
             if (list.isEmpty()) {
-                Text("Todavía no hay escuchas. Pon música y vuelve en un rato.", color = TextSub, modifier = Modifier.padding(32.dp))
+                Text(tr("Todavía no hay escuchas. Pon música y vuelve en un rato."), color = TextSub, modifier = Modifier.padding(32.dp))
                 return@Column
             }
             val minutes = list.sumOf { it.listenedMs } / 60_000
             val animMin by animateFloatAsState(minutes.toFloat(), tween(1200, easing = FastOutSlowInEasing))
             Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                StatBox("${animMin.toInt()}", "minutos")
-                StatBox("${list.map { it.song.id }.distinct().size}", "canciones distintas")
-                StatBox("${list.map { primaryArtist(it.song.artist) }.distinct().size}", "artistas")
+                StatBox("${animMin.toInt()}", tr("minutos"))
+                StatBox("${list.map { it.song.id }.distinct().size}", tr("canciones distintas"))
+                StatBox("${list.map { primaryArtist(it.song.artist) }.distinct().size}", tr("artistas"))
             }
             val topArtists = list.filter { it.song.artist.isNotBlank() && it.song.artist != "Desconocido" }
                 .groupBy { primaryArtist(it.song.artist).split(" y ", " & ").first().lowercase().filter { c -> c.isLetterOrDigit() } }
                 .values.associate { l -> primaryArtist(l.last().song.artist).split(" y ", " & ").first() to l.sumOf { it.listenedMs } }
                 .entries.sortedByDescending { it.value }.take(5)
             val topSongs = list.groupBy { it.song.id }.map { (_, v) -> v.first().song to v.size }.sortedByDescending { it.second }.take(10)
-            Text("Tus artistas top", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 32.dp))
+            Text(tr("Tus artistas top"), color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 32.dp))
             val maxA = topArtists.firstOrNull()?.value ?: 1
             topArtists.forEachIndexed { i, (name, ms) ->
                 var shown by remember { mutableStateOf(false) }
@@ -391,10 +430,10 @@ fun StatsScreen() {
                     Text("${ms / 60_000} min", color = TextSub, modifier = Modifier.padding(start = 12.dp))
                 }
             }
-            Text("Tus canciones top", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 32.dp, top = 28.dp, bottom = 8.dp))
+            Text(tr("Tus canciones top"), color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 32.dp, top = 28.dp, bottom = 8.dp))
             val songs = topSongs.map { it.first }
             topSongs.forEachIndexed { i, (s, n) ->
-                Box(Modifier.padding(horizontal = 20.dp)) { SongRow(s, i + 1, onPlay = { Player.play(songs, i, source = "Tu resumen") }) }
+                Box(Modifier.padding(horizontal = 20.dp)) { SongRow(s, i + 1, onPlay = { Player.play(songs, i, source = tr("Tu resumen")) }) }
             }
             Spacer(Modifier.height(40.dp))
         }
@@ -427,8 +466,8 @@ fun YearBanner(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.CenterStart
     ) {
         Column {
-            Text("Tu ${recapYear()} ya está aquí", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
-            Text("Tu artista y tu canción del año, tus minutos y mucho más →", color = Color.White.copy(alpha = 0.9f))
+            Text(tr("Tu {0} ya está aquí", recapYear()), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+            Text(tr("Tu artista y tu canción del año, tus minutos y mucho más →"), color = Color.White.copy(alpha = 0.9f))
         }
     }
 }
@@ -458,21 +497,21 @@ fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange
 @Composable
 fun ShortcutsDialog(onDismiss: () -> Unit) {
     val list = listOf(
-        "Espacio" to "Reproducir / pausa",
-        "Ctrl + → / ←" to "Siguiente / anterior",
-        "Ctrl + ↑ / ↓" to "Subir / bajar volumen",
-        "Ctrl + S" to "Aleatorio",
-        "Ctrl + L" to "Buscar",
-        "Ctrl + K" to "Ir rápido a playlist, canción o artista",
-        "Ctrl + F" to "Pantalla completa",
-        "Esc" to "Salir de pantalla completa",
-        "Alt + ←" to "Atrás",
-        "F1" to "Ver estos atajos"
+        tr("Espacio") to tr("Reproducir / pausa"),
+        "Ctrl + → / ←" to tr("Siguiente / anterior"),
+        tr("Ctrl + ↑ / ↓") to tr("Subir / bajar volumen"),
+        "Ctrl + S" to tr("Aleatorio"),
+        "Ctrl + L" to tr("Buscar"),
+        "Ctrl + K" to tr("Ir rápido a playlist, canción o artista"),
+        "Ctrl + F" to tr("Pantalla completa"),
+        "Esc" to tr("Salir de pantalla completa"),
+        "Alt + ←" to tr("Atrás"),
+        "F1" to tr("Ver estos atajos")
     )
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Elevated,
-        title = { Text("Atajos de teclado", color = TextMain, fontWeight = FontWeight.Bold) },
+        title = { Text(tr("Atajos de teclado"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.width(420.dp)) {
                 list.forEach { (k, v) ->
@@ -484,7 +523,7 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar", color = Green, fontWeight = FontWeight.Bold) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Cerrar"), color = Green, fontWeight = FontWeight.Bold) } }
     )
 }
 
@@ -496,7 +535,7 @@ internal fun UpNext() {
     val idx = Player.index
     val upcoming = q.drop(idx + 1).take(60)
     if (upcoming.isEmpty()) {
-        Text("No hay más canciones en la cola. Al acabar seguirán otras parecidas.", color = TextMain.copy(alpha = 0.7f), fontSize = 18.sp, modifier = Modifier.padding(32.dp))
+        Text(tr("No hay más canciones en la cola. Al acabar seguirán otras parecidas."), color = TextMain.copy(alpha = 0.7f), fontSize = 18.sp, modifier = Modifier.padding(32.dp))
         return
     }
     val qState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -512,7 +551,7 @@ internal fun UpNext() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Añadida por el aleatorio inteligente
                                 if (s.id in Player.smartIds) {
-                                    Icon(Ico.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(14.dp))
+                                    Icon(Ico.AutoAwesome, tr("Recomendada"), tint = Green, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
                                 }
                                 ArtistLink(s.artist, TextMain.copy(alpha = 0.7f), 14.sp) { Nav.nowPlaying = false }
@@ -546,15 +585,15 @@ internal fun ArtistPanel(song: Song) {
             }
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 artist?.let { a ->
-                    PillButton("Ver artista") { Nav.nowPlaying = false; Nav.go(Screen.ArtistView(a.channelId, a.name)) }
+                    PillButton(tr("Ver artista")) { Nav.nowPlaying = false; Nav.go(Screen.ArtistView(a.channelId, a.name)) }
                     Spacer(Modifier.width(10.dp))
                     val following = com.agomm.music.Followed.isFollowing(a.channelId)
-                    PillButton(if (following) "Siguiendo" else "Seguir", filled = false) { com.agomm.music.Followed.toggle(a) }
+                    PillButton(if (following) tr("Siguiendo") else tr("Seguir"), filled = false) { com.agomm.music.Followed.toggle(a) }
                 }
             }
             val top = page?.topSongs.orEmpty().take(5)
             if (top.isNotEmpty()) {
-                Text("Populares", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
+                Text(tr("Populares"), color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
                 top.forEachIndexed { i, s ->
                     Box(Modifier.padding(horizontal = 8.dp)) { SongRow(s, i + 1, onPlay = { Player.play(top, i, source = name) }) }
                 }

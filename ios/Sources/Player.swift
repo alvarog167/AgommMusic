@@ -120,7 +120,7 @@ final class Player: ObservableObject {
 
     private func fadeIfDue(_ s: Double) {
         let fade = Double(Prefs.shared.crossfade)
-        guard fade > 0, fading == nil, isPlaying, !loading, !repeatOne, !sleepEndOfSong, index + 1 < queue.count,
+        guard fade > 0, !Cast.shared.active, fading == nil, isPlaying, !loading, !repeatOne, !sleepEndOfSong, index + 1 < queue.count,
               duration > fade * 2 + 10 else { return } // canciones muy cortas: sin fundido
         let left = duration - s
         guard left <= fade, left > 0.7 else { return }
@@ -175,7 +175,7 @@ final class Player: ObservableObject {
     func toggleRepeat() {
         repeatOne.toggle()
         UserDefaults.standard.set(repeatOne, forKey: "repeatOne")
-        Toast.shared.show(repeatOne ? "Se repite esta canción" : "Sin repetir")
+        Toast.shared.show(repeatOne ? tr("Se repite esta canción") : tr("Sin repetir"))
     }
 
     // MARK: Sonar
@@ -204,11 +204,11 @@ final class Player: ObservableObject {
     }
 
     func startRadio(_ s: Song) {
-        Toast.shared.show("Preparando la radio…")
+        Toast.shared.show(tr("Preparando la radio…"))
         Task {
             let t = await YTMusic.radio(s.id).map(\.song)
             let rest = Hidden.shared.filter(t.filter { $0.id != s.id })
-            play([s] + rest, source: "Radio de " + s.title)
+            play([s] + rest, source: tr("Radio de ") + s.title)
         }
     }
 
@@ -272,6 +272,8 @@ final class Player: ObservableObject {
             guard !Task.isCancelled, current?.id == s.id else { return }
             if isPlaying { av.play() }
             loading = isPlaying && av.timeControlStatus != .playing
+            applyCast()
+            Cast.shared.load(s, at: livePosition)
             updateNowPlaying()
             failStreak = 0
             if !Prefs.shared.privateSession { Library.shared.played(s) }
@@ -317,7 +319,7 @@ final class Player: ObservableObject {
     /// La dirección pudo caducar: se pide otra una vez y se sigue por donde iba.
     private func failed(_ s: Song) {
         guard current?.id == s.id, !retried else {
-            if current?.id == s.id { unavailable(s, "no se puede reproducir") }
+            if current?.id == s.id { unavailable(s, tr("no se puede reproducir")) }
             return
         }
         retried = true
@@ -342,15 +344,38 @@ final class Player: ObservableObject {
         if Prefs.shared.autoplay, index >= queue.count - 2 { Task { await self.extend() } }
     }
 
+    /// Las que se han añadido solas: no cuentan como elegidas por ti.
+    private var autoAdded = Set<String>()
+
     /// Al acabar la cola sigue con canciones parecidas.
     private func extend() async {
         guard !radioLoading, let last = queue.last else { return }
         radioLoading = true
         defer { radioLoading = false }
+        // Si has puesto una canción o un artista, lo que sigue es su radio (no la de lo último que se añadió solo)
+        let chosen = queue.filter { !autoAdded.contains($0.id) }
+        let main = (chosen.last ?? last).primaryArtist
+        let one = chosen.count == 1 || Double(chosen.filter { $0.artist.localizedCaseInsensitiveContains(main) }.count) >= Double(chosen.count) * 0.8
+        let anchor = one ? (chosen.last ?? last) : last
         let have = Set(queue.map(\.id))
-        let more = Hidden.shared.filter(await YTMusic.radio(last.id).map(\.song).filter { !have.contains($0.id) })
-        queue.append(contentsOf: more.prefix(25))
-        original.append(contentsOf: more.prefix(25))
+        func fresh(_ t: [Track]) -> [Song] { Hidden.shared.filter(t.map(\.song).filter { !have.contains($0.id) }) }
+        var more = fresh(await YTMusic.radio(anchor.id))
+        if one, !main.isEmpty {
+            // Una de cada tres, del mismo artista
+            func his(_ s: Song) -> Bool { s.artist.localizedCaseInsensitiveContains(main) }
+            var seen = Set<String>()
+            var own = (more.filter(his) + fresh(await YTMusic.searchSongs(main)).filter(his)).filter { seen.insert($0.title.lowercased()).inserted }
+            var near = more.filter { !his($0) }
+            more = []
+            while more.count < 25, !(own.isEmpty && near.isEmpty) {
+                if (more.count % 3 == 0 && !own.isEmpty) || near.isEmpty { more.append(own.removeFirst()) } else { more.append(near.removeFirst()) }
+            }
+        }
+        if more.isEmpty, anchor.id != last.id { more = fresh(await YTMusic.radio(last.id)) }
+        more = Array(more.prefix(25))
+        autoAdded.formUnion(more.map(\.id))
+        queue.append(contentsOf: more)
+        original.append(contentsOf: more)
     }
 
     private func ended() {
@@ -359,7 +384,7 @@ final class Player: ObservableObject {
             sleepEndOfSong = false
             isPlaying = false
             updateNowPlaying()
-            Toast.shared.show("Temporizador: buenas noches")
+            Toast.shared.show(tr("Temporizador: buenas noches"))
             return
         }
         if repeatOne { load(); return }
@@ -377,7 +402,7 @@ final class Player: ObservableObject {
         if let at = sleepAt, Date() >= at {
             sleepAt = nil
             pause()
-            Toast.shared.show("Temporizador: buenas noches")
+            Toast.shared.show(tr("Temporizador: buenas noches"))
         }
         fadeIfDue(clock.position)
         if Int(s) % 10 == 0 { UserDefaults.standard.set(s, forKey: "pos") }
@@ -398,6 +423,7 @@ final class Player: ObservableObject {
         loading = false
         endFade()
         av.pause()
+        Cast.shared.pause()
         updateNowPlaying()
         UserDefaults.standard.set(clock.position, forKey: "pos")
     }
@@ -405,7 +431,7 @@ final class Player: ObservableObject {
     func resume() {
         guard current != nil else { return }
         isPlaying = true
-        if av.currentItem == nil { load(startAt: clock.position) } else { activateSession(); av.play(); updateNowPlaying() }
+        if av.currentItem == nil { load(startAt: clock.position) } else { activateSession(); av.play(); Cast.shared.play(); updateNowPlaying() }
     }
 
     func next() {
@@ -440,8 +466,13 @@ final class Player: ObservableObject {
         load()
     }
 
-    func seek(_ s: Double) {
+    /// Con la música en un Chromecast, el iPhone sigue la canción sin hacer ruido.
+    func applyCast() { av.isMuted = Cast.shared.active }
+
+    /// [tell]: avisar al Chromecast, si suena en uno.
+    func seek(_ s: Double, tell: Bool = true) {
         endFade()
+        if tell { Cast.shared.seek(s) }
         clock.position = s
         lastTick = -1
         if av.currentItem == nil || loading && pendingSeek > 0 { pendingSeek = s; return }
@@ -453,7 +484,7 @@ final class Player: ObservableObject {
     /// Botón de aleatorio: apagado → aleatorio → aleatorio inteligente → apagado.
     func cycleShuffle() {
         if !shuffle { toggleShuffle() }
-        else if !smartShuffle { smartShuffle = true; addSmartSongs(); Toast.shared.show("Aleatorio inteligente") }
+        else if !smartShuffle { smartShuffle = true; addSmartSongs(); Toast.shared.show(tr("Aleatorio inteligente")) }
         else { disableSmartShuffle(); toggleShuffle() }
     }
 
@@ -513,14 +544,14 @@ final class Player: ObservableObject {
     func playNext(_ s: Song) {
         if queue.isEmpty { play([s], source: s.title); return }
         queue.insert(s, at: index + 1)
-        Toast.shared.show("Sonará a continuación")
+        Toast.shared.show(tr("Sonará a continuación"))
         save()
     }
 
     func addToQueue(_ s: Song) {
         if queue.isEmpty { play([s], source: s.title); return }
         queue.append(s)
-        Toast.shared.show("Añadida a la cola")
+        Toast.shared.show(tr("Añadida a la cola"))
         save()
     }
 

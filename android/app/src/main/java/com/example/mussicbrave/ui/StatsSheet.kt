@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -71,9 +72,9 @@ fun StatsSheet(
         value = TasteEngine.stats(db, since)
     }
     val periodName = when (period) {
-        0 -> "las últimas 4 semanas"
-        1 -> "los últimos 6 meses"
-        else -> "siempre"
+        0 -> tr("las últimas 4 semanas")
+        1 -> tr("los últimos 6 meses")
+        else -> tr("siempre")
     }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -89,7 +90,7 @@ fun StatsSheet(
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
-                "Tu resumen",
+                tr("Tu resumen"),
                 color = Color.White,
                 fontWeight = FontWeight.Black,
                 fontSize = 28.sp,
@@ -99,9 +100,9 @@ fun StatsSheet(
                 Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SpotifyChip("4 semanas", period == 0, { period = 0 })
-                SpotifyChip("6 meses", period == 1, { period = 1 })
-                SpotifyChip("Siempre", period == 2, { period = 2 })
+                SpotifyChip(tr("4 semanas"), period == 0, { period = 0 })
+                SpotifyChip(tr("6 meses"), period == 1, { period = 1 })
+                SpotifyChip(tr("Siempre"), period == 2, { period = 2 })
             }
             YearBanner(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
                 scope.launch { year = TasteEngine.yearRecap(db, recapYear()) }
@@ -122,14 +123,14 @@ fun StatsSheet(
 
                     if (s.topArtists.isEmpty()) {
                         Text(
-                            "Escucha algo de música y aquí verás tus artistas y canciones favoritas.",
+                            tr("Escucha algo de música y aquí verás tus artistas y canciones favoritas."),
                             color = SpotifyTextSecondary,
                             modifier = Modifier.padding(20.dp)
                         )
                         return@Column
                     }
 
-                    Header("Tus artistas top")
+                    Header(tr("Tus artistas top"))
                     s.topArtists.forEachIndexed { i, a ->
                         Row(
                             Modifier
@@ -145,18 +146,18 @@ fun StatsSheet(
                             Column(Modifier.weight(1f)) {
                                 Text(a.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${a.minutes} min · ${a.plays} escuchas", color = SpotifyTextSecondary, fontSize = 13.sp)
+                                Text(tr("{0} min · {1} escuchas", a.minutes, a.plays), color = SpotifyTextSecondary, fontSize = 13.sp)
                             }
                         }
                     }
 
-                    Header("Tus canciones top")
+                    Header(tr("Tus canciones top"))
                     val songs = s.topSongs.map { it.song }
                     s.topSongs.forEachIndexed { i, st ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .bounceClick(0.98f) { dismiss { onPlay(songs, i, "Tu resumen") } }
+                                .bounceClick(0.98f) { dismiss { onPlay(songs, i, tr("Tu resumen")) } }
                                 .padding(horizontal = 20.dp, vertical = 6.dp)
                                 .enterAnimation("stat-s-${st.song.id}-$period", i),
                             verticalAlignment = Alignment.CenterVertically
@@ -167,7 +168,7 @@ fun StatsSheet(
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(st.song.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${st.song.artist} · ${st.plays} ${if (st.plays == 1) "vez" else "veces"}",
+                                Text("${st.song.artist} · ${st.plays} ${if (st.plays == 1) tr("vez") else tr("veces")}",
                                     color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -206,7 +207,7 @@ private fun MinutesCard(minutes: Int, plays: Int, songs: Int, artists: Int, peri
             .background(Brush.linearGradient(listOf(Color(0xFF1ED760), Color(0xFF0B7A3B), Color(0xFF1E3264))))
             .padding(20.dp)
     ) {
-        Text("Has escuchado", color = Color.Black.copy(alpha = 0.75f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(tr("Has escuchado"), color = Color.Black.copy(alpha = 0.75f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
             "%,d".format(counter.value.toInt()).replace(',', '.'),
             color = Color.Black,
@@ -214,12 +215,12 @@ private fun MinutesCard(minutes: Int, plays: Int, songs: Int, artists: Int, peri
             fontSize = 56.sp,
             lineHeight = 58.sp
         )
-        Text("minutos de música en $periodName", color = Color.Black.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(tr("minutos de música en {0}", periodName), color = Color.Black.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            MiniStat("$plays", "escuchas")
-            MiniStat("$songs", "canciones")
-            MiniStat("$artists", "artistas")
+            MiniStat("$plays", tr("escuchas"))
+            MiniStat("$songs", tr("canciones"))
+            MiniStat("$artists", tr("artistas"))
         }
     }
 }

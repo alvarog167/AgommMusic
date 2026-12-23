@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.player
 
+import com.example.mussicbrave.tr
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -197,7 +198,7 @@ fun SeekBar(
             Modifier
                 .fillMaxWidth()
                 .height(28.dp)
-                .semantics { contentDescription = "Posición de la canción: " + formatTime(position) + " de " + formatTime(duration) }
+                .semantics { contentDescription = tr("Posición de la canción: {0} de {1}", formatTime(position), formatTime(duration)) }
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         val f = (offset.x / size.width).coerceIn(0f, 1f)

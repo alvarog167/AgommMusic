@@ -104,17 +104,17 @@ object Updater {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = c.getSystemService(android.app.NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, "Actualizaciones", android.app.NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Aviso cuando hay una versión nueva de AgommMusic"
+            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, tr("Actualizaciones"), android.app.NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("Aviso cuando hay una versión nueva de AgommMusic")
             })
         }
         val open = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return
         val pi = PendingIntent.getActivity(c, NOTIF_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif_logo)
-            .setContentTitle("AgommMusic $name disponible")
-            .setContentText("Toca para actualizar")
-            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(notes.ifBlank { "Toca para actualizar" }))
+            .setContentTitle(tr("AgommMusic {0} disponible", name))
+            .setContentText(tr("Toca para actualizar"))
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(notes.ifBlank { tr("Toca para actualizar") }))
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
@@ -127,27 +127,27 @@ object Updater {
     }
 
     suspend fun checkNow(c: Context, force: Boolean) = mutex.withLock {
-        if (BuildConfig.REL_URL.isBlank()) { status = "Las actualizaciones aún no están activadas"; return@withLock }
+        if (BuildConfig.REL_URL.isBlank()) { status = tr("Las actualizaciones aún no están activadas"); return@withLock }
         try {
-            status = "Buscando…"
-            val m = verify(String(connect(BuildConfig.REL_URL + "/" + BuildConfig.REL_PATH + "/version.json").inputStream.use { it.readBytes() })) ?: run { status = "No se ha podido comprobar"; return@withLock }
+            status = tr("Buscando…")
+            val m = verify(String(connect(BuildConfig.REL_URL + "/" + BuildConfig.REL_PATH + "/version.json").inputStream.use { it.readBytes() })) ?: run { status = tr("No se ha podido comprobar"); return@withLock }
             prefs(c).edit().putLong("checked", System.currentTimeMillis()).apply()
             val a = m.optJSONObject("android")
             val code = a?.optInt("code") ?: 0
-            if (a == null || code <= BuildConfig.VERSION_CODE) { status = "Tienes la última versión (" + BuildConfig.VERSION_NAME + ")"; return@withLock }
+            if (a == null || code <= BuildConfig.VERSION_CODE) { status = tr("Tienes la última versión (") + BuildConfig.VERSION_NAME + ")"; return@withLock }
             val name = a.optString("name")
             if (available != name) dismissed = false // versión distinta: que vuelva a salir el aviso
             available = name
-            notes = m.optString("notes")
-            if (ready != null && prefs(c).getInt("code", 0) >= code) { status = "La versión $name está lista"; return@withLock }
-            if (!force && !unmetered(c)) { status = "Hay versión nueva ($name)"; return@withLock }
+            notes = (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes"))
+            if (ready != null && prefs(c).getInt("code", 0) >= code) { status = tr("La versión {0} está lista", name); return@withLock }
+            if (!force && !unmetered(c)) { status = tr("Hay versión nueva ({0})", name); return@withLock }
             download(c, a, name)
-            if (!sameSigner(c)) { apk(c).delete(); status = "La descarga no es válida"; return@withLock }
-            prefs(c).edit().putInt("code", code).putString("name", name).putString("notes", m.optString("notes")).apply()
+            if (!sameSigner(c)) { apk(c).delete(); status = tr("La descarga no es válida"); return@withLock }
+            prefs(c).edit().putInt("code", code).putString("name", name).putString("notes", (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes"))).apply()
             ready = name
-            status = "La versión $name está lista"
+            status = tr("La versión {0} está lista", name)
         } catch (e: Exception) {
-            status = "No se ha podido comprobar"
+            status = tr("No se ha podido comprobar")
         } finally {
             progress = null
         }
@@ -188,15 +188,15 @@ object Updater {
                         o.write(b, 0, r)
                         md.update(b, 0, r)
                         progress = done.toFloat() / size
-                        status = "Descargando $name… ${done * 100 / size} %"
+                        status = tr("Descargando {0}… {1} %", name, done * 100 / size)
                     }
                 }
             }
         }
         val sum = md.digest().joinToString("") { "%02x".format(it) }
-        if (done != size || sum != a.getString("sha256")) { tmp.delete(); throw java.io.IOException("huella distinta") }
+        if (done != size || sum != a.getString("sha256")) { tmp.delete(); throw java.io.IOException(tr("huella distinta")) }
         apk(c).delete()
-        if (!tmp.renameTo(apk(c))) throw java.io.IOException("no se pudo guardar")
+        if (!tmp.renameTo(apk(c))) throw java.io.IOException(tr("no se pudo guardar"))
     }
 
     /** Misma app y misma firma que la instalada (Android también lo comprueba al instalar). */
@@ -245,12 +245,12 @@ object Updater {
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
                     s.commit(PendingIntent.getBroadcast(c, id, i, flags).intentSender)
                 }
-                if (!quiet) status = "Instalando…"
-            }.onFailure { status = "No se ha podido instalar" }
+                if (!quiet) status = tr("Instalando…")
+            }.onFailure { status = tr("No se ha podido instalar") }
         }
     }
 
-    internal fun result(text: String) { status = text; if (text != "Instalando…") installing = false }
+    internal fun result(text: String) { status = text; if (text != tr("Instalando…")) installing = false }
 
     /** Solo si la app no está a la vista ni sonando. Devuelve true si se ha puesto a instalar sola. */
     internal fun installWhenIdle(c: Context): Boolean {
@@ -274,9 +274,9 @@ class UpdateReceiver : BroadcastReceiver() {
                 val ask = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else i.getParcelableExtra(Intent.EXTRA_INTENT)
                 ask?.let { runCatching { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             }
-            PackageInstaller.STATUS_SUCCESS -> Updater.result("Actualizada")
-            PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.result("Instalación cancelada")
-            else -> Updater.result("No se ha podido instalar" + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: ""))
+            PackageInstaller.STATUS_SUCCESS -> Updater.result(tr("Actualizada"))
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.result(tr("Instalación cancelada"))
+            else -> Updater.result(tr("No se ha podido instalar") + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: ""))
         }
     }
 }
@@ -369,8 +369,8 @@ object Notices {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = c.getSystemService(android.app.NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, "Avisos de AgommMusic", android.app.NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Mensajes importantes del autor de AgommMusic"
+            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, tr("Avisos de AgommMusic"), android.app.NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("Mensajes importantes del autor de AgommMusic")
             })
         }
         for (i in 0 until msgs.length()) {
@@ -380,7 +380,7 @@ object Notices {
             val open = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: continue
             val pi = PendingIntent.getActivity(c, (5000 + id % 1000).toInt(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val title = m.optString("title").take(60)
-            val text = m.optString("body").take(300).ifBlank { if (m.optString("action") == "update") "Toca para actualizar" else "" }
+            val text = m.optString("body").take(300).ifBlank { if (m.optString("action") == "update") tr("Toca para actualizar") else "" }
             val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notif_logo)
                 .setContentTitle(title)

@@ -296,5 +296,7 @@ data class AppActions(
     val openAlarms: () -> Unit = {},
     val openPcRemote: () -> Unit = {},
     /** Blend: playlists que mezclan tus gustos con los de un amigo. */
-    val openBlend: () -> Unit = {}
+    val openBlend: () -> Unit = {},
+    /** Jam: una cola entre todos, con votos. */
+    val openJam: () -> Unit = {}
 )

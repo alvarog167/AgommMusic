@@ -1,57 +1,58 @@
 package com.example.mussicbrave.ui
 
-import com.example.mussicbrave.ui.components.Ico
+import com.example.mussicbrave.tr
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.mussicbrave.AccountSync
+import com.example.mussicbrave.CloudAccount
 import com.example.mussicbrave.SharedPlaylist
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.songsLabel
-import com.example.mussicbrave.ui.components.MosaicCover
+import com.example.mussicbrave.ui.components.Ico
 import com.example.mussicbrave.ui.components.bounceClick
-import com.example.mussicbrave.ui.components.rememberDominantColor
 import com.example.mussicbrave.ui.theme.SpotifyGreen
 import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 import kotlinx.coroutines.launch
 
-/**
- * Compartir una playlist (como la hoja de compartir de Spotify): vista previa de la tarjeta,
- * "Copiar enlace", "Compartir" (imagen + enlace + instrucciones) y una mini guía para quien la recibe.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Compartir una playlist: se ve la imagen que se va a mandar, y se manda con su enlace. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SharePlaylistSheet(
     name: String,
@@ -62,183 +63,60 @@ fun SharePlaylistSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val covers = remember(songs) { songs.map { it.thumbnailUrl }.distinct().take(4) }
-    val accent = rememberDominantColor(covers.firstOrNull(), Color(0xFF3A2A6E))
-    // Playlist de tu cuenta: enlace de AgommMusic (y otro para colaborar). Si no, el de YouTube de siempre.
-    var links by remember { mutableStateOf<com.example.mussicbrave.AccountSync.ShareLinks?>(null) }
-    var loadingLinks by remember { mutableStateOf(playlistId != null && com.example.mussicbrave.CloudAccount.email != null) }
-    androidx.compose.runtime.LaunchedEffect(playlistId) {
-        if (loadingLinks && playlistId != null) {
-            links = com.example.mussicbrave.AccountSync.shareLinks(context, playlistId)
-            loadingLinks = false
-        }
+    val image by produceState<ImageBitmap?>(null, name, songs) { value = ShareCard.playlist(context, name, songs) }
+    var links by remember { mutableStateOf<AccountSync.ShareLinks?>(null) }
+    var loading by remember { mutableStateOf(CloudAccount.email != null) }
+    LaunchedEffect(playlistId) {
+        if (!loading) return@LaunchedEffect
+        links = if (playlistId != null) AccountSync.shareLinks(context, playlistId) else AccountSync.shareList(name, songs)
+        loading = false
+        // La imagen que saldrá en WhatsApp al mandar el enlace
+        links?.let { l -> ShareCard.playlistPreview(context, name, songs)?.let { AccountSync.sharePreview(l.url, it) } }
     }
-    val oldText = remember(name, songs) { SharedPlaylist.shareText(name, songs) }
-    val oldLink = remember(name, songs) { SharedPlaylist.buildLink(name, songs) }
-    val text = links?.let { "🎵 Escucha mi playlist «$name» en AgommMusic (${songsLabel(songs.size)}):\n${it.url}" } ?: oldText
-    val link = links?.url ?: oldLink
-    val collabText = links?.collabUrl?.let { "🤝 Te invito a mi playlist «$name» en AgommMusic: añade las canciones que quieras.\n$it" }
+    // Sin conexión con la cuenta queda el enlace de YouTube de siempre
+    val text = links?.let { tr("🎵 Escucha «{0}» en AgommMusic ({1}):\n{2}", name, songsLabel(songs.size), it.url) } ?: SharedPlaylist.shareText(name, songs)
+    val collabText = links?.collabUrl?.let { tr("🤝 Te invito a mi playlist «{0}» en AgommMusic: añade las canciones que quieras.\n{1}", name, it) }
     var copied by remember { mutableStateOf(false) }
-    var preparing by remember { mutableStateOf(false) }
 
     SpotifySheet(onDismiss) { dismiss ->
-        Text(
-            "Compartir playlist",
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-        )
-
-        // Vista previa de la tarjeta que se envía
-        Column(
-            Modifier
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Brush.verticalGradient(listOf(accent, Color(0xFF121212))))
-                .padding(vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            MosaicCover(covers, Modifier.size(150.dp), RoundedCornerShape(8.dp))
-            Spacer(Modifier.height(14.dp))
-            Text(name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp))
-            Text("${songsLabel(songs.size)} · Playlist", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(SpotifyGreen))
-                Spacer(Modifier.width(6.dp))
-                Text("AgommMusic", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-        }
-
-        // Acciones
-        Row(
-            Modifier
-                .padding(horizontal = 20.dp)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ShareButton(
-                icon = if (copied) Ico.Check else Ico.Link,
-                label = if (loadingLinks) "Preparando…" else if (copied) "¡Copiado!" else "Copiar enlace",
-                highlighted = copied,
-                modifier = Modifier.weight(1f)
-            ) {
-                if (loadingLinks) return@ShareButton
-                val clipboard = context.getSystemService(ClipboardManager::class.java)
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Playlist de AgommMusic", text))
-                onCopied(text)
-                copied = true
-            }
-            ShareButton(
-                icon = Ico.Share,
-                label = if (preparing) "Preparando…" else "Compartir",
-                highlighted = true,
-                modifier = Modifier.weight(1f)
-            ) {
-                if (preparing || loadingLinks) return@ShareButton
-                preparing = true
-                scope.launch {
-                    val uri = ShareCard.playlistCardUri(context, name, songs)
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        putExtra(Intent.EXTRA_TEXT, text)
-                        if (uri != null) {
-                            type = "image/png"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        } else {
-                            type = "text/plain"
-                        }
-                    }
-                    preparing = false
-                    dismiss { context.startActivity(Intent.createChooser(intent, "Compartir playlist")) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.padding(top = 4.dp, bottom = 22.dp).width(214.dp).height(380.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
+                Crossfade(image) { i ->
+                    if (i != null) Image(i, tr("La imagen que se comparte"), Modifier.fillMaxSize())
+                    else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(28.dp)) }
                 }
             }
-        }
-
-        // Colaborar: quien lo abra (con cuenta) podrá añadir y quitar canciones
-        if (collabText != null) {
-            ShareButton(
-                icon = Ico.GroupAdd,
-                label = "Invitar a colaborar",
-                highlighted = false,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth()
-            ) {
-                onCopied(collabText)
-                val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, collabText) }
-                context.startActivity(Intent.createChooser(intent, "Invitar a colaborar"))
+            ShareButton(Ico.Share, if (loading) tr("Preparando…") else tr("Compartir"), main = true, Modifier.fillMaxWidth()) {
+                if (!loading) scope.launch { ShareCard.send(context, image, text, tr("Compartir playlist")); dismiss {} }
             }
-        }
-
-        // Mini guía para quien la recibe
-        Column(
-            Modifier
-                .padding(20.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.06f))
-                .padding(16.dp)
-        ) {
-            Text("¿Cómo la abre tu amigo?", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Spacer(Modifier.height(10.dp))
-            if (links != null) {
-                Step(1, "Toca el enlace: se abre en AgommMusic y puede escucharla o guardarla.")
-                Step(2, "Si no tiene la app, ve la playlist en una página web.")
-                if (collabText != null) Step(3, "Con «Invitar a colaborar», además puede añadir y quitar canciones (necesita cuenta). Lo que cambie uno lo veis todos.")
-            } else {
-            Step(1, "Necesita tener AgommMusic instalada.")
-            Step(2, "En WhatsApp, que mantenga pulsado tu mensaje → Copiar y abra AgommMusic: le saldrá «Playlist copiada · Abrir».")
-            Step(3, "O desde WhatsApp: Compartir → AgommMusic, y se abre directamente.")
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ShareButton(if (copied) Ico.Check else Ico.Link, if (copied) tr("Copiado") else tr("Copiar enlace"), main = false, Modifier.weight(1f)) {
+                    if (loading) return@ShareButton
+                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(tr("Playlist de AgommMusic"), text))
+                    onCopied(text)
+                    copied = true
+                }
+                // Colaborar: quien lo abra (con cuenta) podrá añadir y quitar canciones
+                if (collabText != null) ShareButton(Ico.GroupAdd, tr("Colaborar"), main = false, Modifier.weight(1f)) {
+                    onCopied(collabText)
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, collabText), tr("Invitar a colaborar")))
+                }
             }
-            Spacer(Modifier.height(6.dp))
-            if (links == null) Text(
-                "Sin la app, el enlace se abre en YouTube con las canciones.",
-                color = SpotifyTextSecondary,
-                fontSize = 12.sp
+            Text(
+                if (loading || links != null) tr("Con la app se abre directamente en ella. Sin la app, se ve en una página web.") else tr("Ahora no hay conexión con tu cuenta: el enlace se abre en YouTube."),
+                color = SpotifyTextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 20.dp)
             )
         }
-        Text(
-            link.take(70) + if (link.length > 70) "…" else "",
-            color = SpotifyTextSecondary.copy(alpha = 0.6f),
-            fontSize = 12.sp,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
     }
 }
 
 @Composable
-private fun ShareButton(icon: ImageVector, label: String, highlighted: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ShareButton(icon: ImageVector, label: String, main: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (highlighted) SpotifyGreen else Color.White.copy(alpha = 0.1f))
-            .bounceClick(0.95f, onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        modifier.height(52.dp).clip(RoundedCornerShape(50)).background(if (main) SpotifyGreen else Color.White.copy(alpha = 0.1f)).bounceClick(0.96f, onClick),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = if (highlighted) Color.Black else Color.White, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = if (highlighted) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-    }
-}
-
-@Composable
-private fun Step(number: Int, text: String) {
-    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(SpotifyGreen),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("$number", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 12.sp)
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(text, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+        Icon(icon, null, tint = if (main) Color.Black else Color.White, modifier = Modifier.size(20.dp))
+        Text(label, color = if (main) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(start = 9.dp))
     }
 }

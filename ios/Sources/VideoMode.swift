@@ -105,12 +105,12 @@ struct VideoSurface: View {
             if sync.state == 0 {
                 VStack(spacing: 10) {
                     ProgressView().tint(.white)
-                    Text("Cargando el videoclip…").font(.fig(13)).foregroundColor(.white.opacity(0.7))
+                    Text(tr("Cargando el videoclip…")).font(.fig(13)).foregroundColor(.white.opacity(0.7))
                 }
             } else if sync.state == 2 {
                 VStack(spacing: 4) {
-                    Text("Esta canción no tiene videoclip").font(.fig(16, .semibold)).foregroundColor(.white)
-                    Text("Sigue sonando el audio").font(.fig(13)).foregroundColor(.white.opacity(0.6))
+                    Text(tr("Esta canción no tiene videoclip")).font(.fig(16, .semibold)).foregroundColor(.white)
+                    Text(tr("Sigue sonando el audio")).font(.fig(13)).foregroundColor(.white.opacity(0.6))
                 }
             }
         }
@@ -159,7 +159,7 @@ struct LikeButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(liked ? "Quitar de Me gusta" : "Me gusta")
+        .accessibilityLabel(liked ? tr("Quitar de Me gusta") : tr("Me gusta"))
         .onChange(of: liked) { now in
             if now {
                 burst = 0

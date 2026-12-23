@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -62,14 +63,14 @@ fun EqualizerSheet(onDismiss: () -> Unit, onOpenSystemEqualizer: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Ecualizador", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                    Text(if (s.enabled) s.preset else "Desactivado", color = if (s.enabled) SpotifyGreen else SpotifyTextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Ecualizador"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+                    Text(if (s.enabled) tr(s.preset) else tr("Desactivado"), color = if (s.enabled) SpotifyGreen else SpotifyTextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Switch(
                     checked = s.enabled,
                     onCheckedChange = { AppEqualizer.setEnabled(it) },
                     colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = SpotifyGreen),
-                    modifier = Modifier.semantics { contentDescription = "Activar ecualizador" }
+                    modifier = Modifier.semantics { contentDescription = tr("Activar ecualizador") }
                 )
             }
 
@@ -85,7 +86,7 @@ fun EqualizerSheet(onDismiss: () -> Unit, onOpenSystemEqualizer: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AppEqualizer.PRESETS.keys.forEach { name ->
-                    SpotifyChip(name, s.enabled && s.preset == name, { AppEqualizer.setPreset(name) })
+                    SpotifyChip(tr(name), s.enabled && s.preset == name, { AppEqualizer.setPreset(name) })
                 }
             }
 
@@ -104,7 +105,7 @@ fun EqualizerSheet(onDismiss: () -> Unit, onOpenSystemEqualizer: () -> Unit) {
                         onValueChange = { AppEqualizer.setBand(i, Math.round(it * 2) / 2f) },
                         valueRange = s.minDb..s.maxDb,
                         colors = colors,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "Banda " + freqLabel(hz) },
+                        modifier = Modifier.weight(1f).semantics { contentDescription = tr("Banda ") + freqLabel(hz) },
                         thumb = { Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White)) },
                         track = { st ->
                             SliderDefaults.Track(sliderState = st, colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp, modifier = Modifier.height(5.dp))
@@ -118,12 +119,12 @@ fun EqualizerSheet(onDismiss: () -> Unit, onOpenSystemEqualizer: () -> Unit) {
             }
 
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                TextButton(onClick = { AppEqualizer.setPreset("Plano") }) { Text("Restablecer", color = SpotifyTextSecondary) }
+                TextButton(onClick = { AppEqualizer.setPreset(tr("Plano")) }) { Text(tr("Restablecer"), color = SpotifyTextSecondary) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { dismiss(onOpenSystemEqualizer) }) { Text("Ecualizador del sistema", color = SpotifyTextSecondary) }
+                TextButton(onClick = { dismiss(onOpenSystemEqualizer) }) { Text(tr("Ecualizador del sistema"), color = SpotifyTextSecondary) }
             }
             Text(
-                "Se aplica a toda la música de AgommMusic, también en el coche y con los auriculares.",
+                tr("Se aplica a toda la música de AgommMusic, también en el coche y con los auriculares."),
                 color = SpotifyTextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)
             )
         }

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.components
 
+import com.example.mussicbrave.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -309,7 +310,7 @@ fun LikeButton(
     ) {
         Icon(
             if (liked) Ico.Favorite else Ico.FavoriteBorder,
-            contentDescription = if (liked) "Quitar de Me gusta" else "Me gusta",
+            contentDescription = if (liked) tr("Quitar de Me gusta") else tr("Me gusta"),
             tint = tint,
             modifier = Modifier
                 .size(size)
@@ -352,7 +353,7 @@ fun PlayCircleButton(
         ) { playing ->
             Icon(
                 if (playing) Ico.Pause else Ico.PlayArrow,
-                contentDescription = if (playing) "Pausar" else "Reproducir",
+                contentDescription = if (playing) tr("Pausar") else tr("Reproducir"),
                 tint = contentColor,
                 modifier = Modifier.size(size * 0.55f)
             )
@@ -423,7 +424,7 @@ fun SongRow(
                 contentAlignment = Alignment.CenterStart
             ) {
                 Icon(
-                    Ico.PlaylistAdd, "Añadir a la cola", tint = Color.Black,
+                    Ico.PlaylistAdd, tr("Añadir a la cola"), tint = Color.Black,
                     modifier = Modifier.graphicsLayer {
                         val p = (offset.value / threshold).coerceIn(0f, 1f)
                         scaleX = 0.6f + 0.4f * p
@@ -495,7 +496,7 @@ fun SongRow(
             Spacer(Modifier.height(1.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (song.id in LocalDownloadedIds.current) {
-                    Icon(AppIcons.Downloaded, "Descargada", tint = SpotifyGreen, modifier = Modifier.size(14.dp))
+                    Icon(AppIcons.Downloaded, tr("Descargada"), tint = SpotifyGreen, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
@@ -510,10 +511,10 @@ fun SongRow(
         }
         // El corazón a la derecha (solo si te gusta), como en el PC
         if (isLiked) {
-            Icon(Ico.Favorite, "Te gusta", tint = SpotifyGreen, modifier = Modifier.padding(horizontal = 4.dp).size(18.dp))
+            Icon(Ico.Favorite, tr("Te gusta"), tint = SpotifyGreen, modifier = Modifier.padding(horizontal = 4.dp).size(18.dp))
         }
         IconButton(onClick = onMore) {
-            Icon(Ico.MoreHoriz, contentDescription = "Más opciones", tint = SpotifyTextSecondary)
+            Icon(Ico.MoreHoriz, contentDescription = tr("Más opciones"), tint = SpotifyTextSecondary)
         }
     }
     }
@@ -605,8 +606,8 @@ fun DownloadButton(songs: List<Song>, onDownload: () -> Unit, onRemove: () -> Un
                 )
                 Icon(Ico.ArrowDownward, null, tint = Color.White, modifier = Modifier.size(14.dp))
             }
-            done -> Icon(AppIcons.Downloaded, "Quitar descarga", tint = SpotifyGreen, modifier = Modifier.size(28.dp))
-            else -> Icon(AppIcons.Download, "Descargar", tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp))
+            done -> Icon(AppIcons.Downloaded, tr("Quitar descarga"), tint = SpotifyGreen, modifier = Modifier.size(28.dp))
+            else -> Icon(AppIcons.Download, tr("Descargar"), tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -639,7 +640,7 @@ fun ShuffleGlyph(
         Box {
             Icon(
                 AppIcons.Shuffle,
-                if (smart) "Aleatorio inteligente" else "Aleatorio",
+                if (smart) tr("Aleatorio inteligente") else tr("Aleatorio"),
                 tint = tint,
                 modifier = Modifier.size(size)
             )

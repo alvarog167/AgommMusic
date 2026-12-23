@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -144,24 +145,24 @@ fun CollectionScreen(
     val accent = rememberDominantColor(colorUrl, fallbackColor)
 
     val subtitle = when (collection) {
-        MusicCollection.Liked -> "Tus canciones favoritas, todas en un sitio."
-        MusicCollection.Downloads -> "Disponibles sin conexión."
-        MusicCollection.History -> "Lo último que has escuchado."
+        MusicCollection.Liked -> tr("Tus canciones favoritas, todas en un sitio.")
+        MusicCollection.Downloads -> tr("Disponibles sin conexión.")
+        MusicCollection.History -> tr("Lo último que has escuchado.")
         is MusicCollection.UserPlaylist -> {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val sh = remember(library.version, collection.id) { com.example.mussicbrave.AccountSync.shareInfo(ctx, collection.id) }
             when {
-                sh == null -> "Tu playlist"
-                sh.people > 1 -> "Colaborativa · ${sh.people} personas" + if (sh.own) "" else " · te invitaron"
-                else -> "Compartida por enlace"
+                sh == null -> tr("Tu playlist")
+                sh.people > 1 -> tr("Colaborativa · {0} personas", sh.people) + if (sh.own) "" else tr(" · te invitaron")
+                else -> tr("Compartida por enlace")
             }
         }
-        is MusicCollection.Mix -> "Lo mejor de ${collection.category.title.lowercase()}, seleccionado para ti."
+        is MusicCollection.Mix -> tr("Lo mejor de {0}, seleccionado para ti.", collection.category.title.lowercase())
         is MusicCollection.YtPlaylist -> listOf(collection.artistName, collection.subtitle).filter { it.isNotBlank() }.joinToString(" · ")
-        is MusicCollection.Radio -> "Canciones parecidas a ${collection.seed.title} de ${collection.seed.artist}."
+        is MusicCollection.Radio -> tr("Canciones parecidas a {0} de {1}.", collection.seed.title, collection.seed.artist)
         is MusicCollection.Curated -> collection.subtitle
         is MusicCollection.Artist -> collection.name
-        is MusicCollection.ArtistAllSongs -> "Todas las canciones de ${collection.name}, de la más nueva a la más antigua."
+        is MusicCollection.ArtistAllSongs -> tr("Todas las canciones de {0}, de la más nueva a la más antigua.", collection.name)
     }
 
     val listState = rememberLazyListState()
@@ -282,11 +283,11 @@ fun CollectionScreen(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 when (collection) {
-                                    MusicCollection.Downloads -> "Sin conexión"
-                                    MusicCollection.History -> "Historial"
-                                    is MusicCollection.Mix, is MusicCollection.Curated -> "Hecho para ti"
+                                    MusicCollection.Downloads -> tr("Sin conexión")
+                                    MusicCollection.History -> tr("Historial")
+                                    is MusicCollection.Mix, is MusicCollection.Curated -> tr("Hecho para ti")
                                     is MusicCollection.Radio -> "Radio"
-                                    is MusicCollection.Artist, is MusicCollection.ArtistAllSongs -> "Artista"
+                                    is MusicCollection.Artist, is MusicCollection.ArtistAllSongs -> tr("Artista")
                                     else -> "Playlist"
                                 },
                                 color = Color.White, fontSize = 12.sp
@@ -334,7 +335,7 @@ fun CollectionScreen(
                                 IconButton(onClick = { actions.saveSongs(saveTitle, toSave) }) {
                                     Icon(
                                         com.example.mussicbrave.ui.components.AppIcons.AddCircle,
-                                        "Guardar en una playlist",
+                                        tr("Guardar en una playlist"),
                                         tint = SpotifyTextSecondary,
                                         modifier = Modifier.size(28.dp)
                                     )
@@ -351,12 +352,12 @@ fun CollectionScreen(
                                 val fctx = androidx.compose.ui.platform.LocalContext.current
                                 IconButton(onClick = {
                                     if (!com.example.mussicbrave.playback.DownloadFiles.openFolder(fctx))
-                                        android.widget.Toast.makeText(fctx, "Están en Música/AgommMusic", android.widget.Toast.LENGTH_LONG).show()
-                                }) { Icon(Ico.FolderOpen, "Abrir la carpeta de descargas", tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp)) }
+                                        android.widget.Toast.makeText(fctx, tr("Están en Música/AgommMusic"), android.widget.Toast.LENGTH_LONG).show()
+                                }) { Icon(Ico.FolderOpen, tr("Abrir la carpeta de descargas"), tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp)) }
                             }
                             if (collection is MusicCollection.UserPlaylist && (songs?.size ?: 0) > 1) {
                                 IconButton(onClick = { editOrder = true }) {
-                                    Icon(Ico.SwapVert, "Editar orden", tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp))
+                                    Icon(Ico.SwapVert, tr("Editar orden"), tint = SpotifyTextSecondary, modifier = Modifier.size(28.dp))
                                 }
                             }
                             // Escuchar esta lista en el PC vinculado
@@ -367,17 +368,17 @@ fun CollectionScreen(
                                     val list = shownSongs.orEmpty().ifEmpty { songs }
                                     pcScope.launch {
                                         val ok = com.example.mussicbrave.PcLink.playOnPc(ctx, list, 0, collection.title)
-                                        android.widget.Toast.makeText(ctx, if (ok) "«" + collection.title + "» suena en el PC" else "No llego al PC: ¿está AgommMusic abierta en el PC?", android.widget.Toast.LENGTH_SHORT).show()
+                                        android.widget.Toast.makeText(ctx, if (ok) "«" + collection.title + tr("» suena en el PC") else tr("No llego al PC: ¿está AgommMusic abierta en el PC?"), android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }) {
-                                    Icon(Ico.SendToPc, "Escuchar en el PC", tint = if (com.example.mussicbrave.PcLink.online) com.example.mussicbrave.ui.theme.SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(26.dp))
+                                    Icon(Ico.SendToPc, tr("Escuchar en el PC"), tint = if (com.example.mussicbrave.PcLink.online) com.example.mussicbrave.ui.theme.SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(26.dp))
                                 }
                             }
                             if (collection is MusicCollection.UserPlaylist) {
                                 IconButton(onClick = {
                                     library.playlists.firstOrNull { it.id == collection.id }?.let(actions.showPlaylistOptions)
                                 }) {
-                                    Icon(Ico.MoreHoriz, "Opciones", tint = SpotifyTextSecondary)
+                                    Icon(Ico.MoreHoriz, tr("Opciones"), tint = SpotifyTextSecondary)
                                 }
                             }
                         }
@@ -396,7 +397,7 @@ fun CollectionScreen(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Arrastra ≡ para cambiar el orden", color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text(tr("Arrastra ≡ para cambiar el orden"), color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                             Box(
                                 Modifier
                                     .clip(RoundedCornerShape(50))
@@ -407,7 +408,7 @@ fun CollectionScreen(
                                     }
                                     .padding(horizontal = 18.dp, vertical = 8.dp)
                             ) {
-                                Text("Listo", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(tr("Listo"), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                         }
                     }
@@ -429,7 +430,7 @@ fun CollectionScreen(
                                     Text(song.artist, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Icon(
-                                    Ico.DragHandle, "Mover",
+                                    Ico.DragHandle, tr("Mover"),
                                     tint = if (dragging) SpotifyGreen else SpotifyTextSecondary,
                                     modifier = Modifier
                                         .size(44.dp)
@@ -455,7 +456,7 @@ fun CollectionScreen(
                     if (list.isEmpty()) {
                         item(key = "no-match") {
                             Text(
-                                "No hay canciones que coincidan con \"${filterText.trim()}\"",
+                                tr("No hay canciones que coincidan con \"{0}\"", filterText.trim()),
                                 color = SpotifyTextSecondary,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
@@ -483,8 +484,8 @@ fun CollectionScreen(
             if (collection is MusicCollection.UserPlaylist && !songs.isNullOrEmpty()) {
                 item(key = "suggest-title") {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 8.dp)) {
-                        Text("Canciones recomendadas", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("Basadas en lo que hay en esta playlist", color = SpotifyTextSecondary, fontSize = 13.sp)
+                        Text(tr("Canciones recomendadas"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text(tr("Basadas en lo que hay en esta playlist"), color = SpotifyTextSecondary, fontSize = 13.sp)
                     }
                 }
                 if (suggestions == null) {
@@ -493,7 +494,7 @@ fun CollectionScreen(
                     itemsIndexed(suggestions.orEmpty(), key = { _, s -> "suggest-${s.id}" }) { index, song ->
                         SuggestionRow(
                             song = song,
-                            onPlay = { actions.play(suggestions.orEmpty(), index, "Recomendadas para ${collection.title}") },
+                            onPlay = { actions.play(suggestions.orEmpty(), index, tr("Recomendadas para {0}", collection.title)) },
                             onAdd = {
                                 library.addToPlaylist(collection.id, song)
                                 addedSuggestions = addedSuggestions + song.id
@@ -511,7 +512,7 @@ fun CollectionScreen(
                                 .bounceClick(0.95f) { suggestionPage++ }
                                 .padding(horizontal = 22.dp, vertical = 10.dp)
                         ) {
-                            Text("Actualizar", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(tr("Actualizar"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                 }
@@ -537,7 +538,7 @@ fun CollectionScreen(
                         .background(Color.Black.copy(alpha = 0.35f * (1f - collapse))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Ico.ArrowBack, "Volver", tint = Color.White)
+                    Icon(Ico.ArrowBack, tr("Volver"), tint = Color.White)
                 }
             }
             Text(
@@ -587,7 +588,7 @@ private fun SuggestionRow(song: Song, onPlay: () -> Unit, onAdd: () -> Unit, mod
             Text(song.artist, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onAdd) {
-            Icon(com.example.mussicbrave.ui.components.AppIcons.AddCircle, "Añadir a la playlist", tint = Color.White, modifier = Modifier.size(28.dp))
+            Icon(com.example.mussicbrave.ui.components.AppIcons.AddCircle, tr("Añadir a la playlist"), tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -602,14 +603,14 @@ private fun EmptyCollection(collection: MusicCollection, actions: AppActions) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         val (title, text) = when (collection) {
-            MusicCollection.Liked -> "Las canciones que te gusten aparecerán aquí" to "Pulsa el corazón para guardar canciones."
-            MusicCollection.Downloads -> "Aún no has descargado nada" to "Pulsa el botón de descarga en una playlist o disco para escucharlo sin conexión."
-            MusicCollection.History -> "Aún no has escuchado nada" to "Empieza a reproducir música para verla aquí."
-            is MusicCollection.UserPlaylist -> "Vamos a empezar con tu playlist" to "Busca canciones y añádelas desde su menú de opciones."
+            MusicCollection.Liked -> tr("Las canciones que te gusten aparecerán aquí") to tr("Pulsa el corazón para guardar canciones.")
+            MusicCollection.Downloads -> tr("Aún no has descargado nada") to tr("Pulsa el botón de descarga en una playlist o disco para escucharlo sin conexión.")
+            MusicCollection.History -> tr("Aún no has escuchado nada") to tr("Empieza a reproducir música para verla aquí.")
+            is MusicCollection.UserPlaylist -> tr("Vamos a empezar con tu playlist") to tr("Busca canciones y añádelas desde su menú de opciones.")
             is MusicCollection.Mix, is MusicCollection.YtPlaylist, is MusicCollection.Radio, is MusicCollection.Artist,
             is MusicCollection.ArtistAllSongs ->
-                "No se ha podido cargar" to "Comprueba tu conexión e inténtalo de nuevo."
-            is MusicCollection.Curated -> "Aún no hay recomendaciones" to "Escucha algo de música y vuelve en un rato."
+                tr("No se ha podido cargar") to tr("Comprueba tu conexión e inténtalo de nuevo.")
+            is MusicCollection.Curated -> tr("Aún no hay recomendaciones") to tr("Escucha algo de música y vuelve en un rato.")
         }
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
         Text(text, color = SpotifyTextSecondary, textAlign = TextAlign.Center)
@@ -621,7 +622,7 @@ private fun EmptyCollection(collection: MusicCollection, actions: AppActions) {
                 .background(Color.White)
                 .padding(horizontal = 22.dp, vertical = 10.dp)
         ) {
-            Text("Buscar canciones", color = Color.Black, fontWeight = FontWeight.Bold)
+            Text(tr("Buscar canciones"), color = Color.Black, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -660,7 +661,7 @@ fun RadioCover(seed: Song, modifier: Modifier = Modifier) {
 /** Campo para buscar dentro de la lista y botón para cambiar el orden. */
 @Composable
 private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: Int, onSortChange: (Int) -> Unit) {
-    val sortLabels = listOf("Orden de la lista", "Título", "Artista")
+    val sortLabels = listOf(tr("Orden de la lista"), tr("Título"), tr("Artista"))
     Row(
         Modifier
             .fillMaxWidth()
@@ -687,14 +688,14 @@ private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: In
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (text.isEmpty()) Text("Buscar en la lista", color = SpotifyTextSecondary, fontSize = 13.sp)
+                        if (text.isEmpty()) Text(tr("Buscar en la lista"), color = SpotifyTextSecondary, fontSize = 13.sp)
                         inner()
                     }
                 }
             )
             if (text.isNotEmpty()) {
                 Icon(
-                    Ico.Close, "Borrar", tint = SpotifyTextSecondary,
+                    Ico.Close, tr("Borrar"), tint = SpotifyTextSecondary,
                     modifier = Modifier
                         .size(18.dp)
                         .clickable { onTextChange("") }

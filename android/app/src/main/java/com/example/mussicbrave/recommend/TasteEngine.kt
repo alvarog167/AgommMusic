@@ -1,5 +1,6 @@
 package com.example.mussicbrave.recommend
 
+import com.example.mussicbrave.tr
 import android.content.Context
 import com.example.mussicbrave.Categories
 import com.example.mussicbrave.PlaylistDatabaseHelper
@@ -21,9 +22,9 @@ import kotlin.math.pow
 data class DailyMix(val number: Int, val artists: List<String>, val coverUrl: String, val songs: List<Song>) {
     val title get() = "Daily Mix $number"
     val subtitle get() = when (artists.size) {
-        0 -> "Tu mezcla diaria"
-        1 -> "${artists[0]} y más"
-        else -> artists.take(3).joinToString(", ") + " y más"
+        0 -> tr("Tu mezcla diaria")
+        1 -> tr("{0} y más", artists[0])
+        else -> artists.take(3).joinToString(", ") + tr(" y más")
     }
 }
 
@@ -66,7 +67,7 @@ data class HomeRecs(
 object TasteEngine {
 
     private const val DAY = 24 * 60 * 60 * 1000L
-    private const val FORMAT_VERSION = 4
+    private const val FORMAT_VERSION = 5
 
     /** Clave para identificar a un artista: "Bad Bunny ft. X", "BAD BUNNY" y "BadBunnyVEVO" son el mismo. */
     fun artistKey(artist: String): String = Taste.artistKey(artist)
@@ -99,7 +100,8 @@ object TasteEngine {
     }
 
     private suspend fun radios(seeds: List<Song>): List<Pair<Song, List<MusicTrack>>> = coroutineScope {
-        seeds.distinctBy { it.id }.map { s -> async { s to runCatching { YouTubeMusic.radio(s.id) }.getOrDefault(emptyList()) } }.awaitAll()
+        // De seis en seis: pedirlas todas a la vez es la forma de que YouTube nos frene
+        seeds.distinctBy { it.id }.chunked(6).flatMap { l -> l.map { s -> async { s to runCatching { YouTubeMusic.radio(s.id) }.getOrDefault(emptyList()) } }.awaitAll() }
     }.filter { it.second.isNotEmpty() }
 
     /** Día y parte del día de ahora: al cambiar, toca otra lista de "Para esta tarde/noche…". */
@@ -224,14 +226,14 @@ object TasteEngine {
         val radarKey = Math.floorDiv(epochDay - 1, 7L).toInt()  // semanas que empiezan en viernes
         val hour = Taste.hourOf(now); val weekend = Taste.weekendAt(now); val nowKey = nowKey(now)
 
-        val topSeeds = taste.seeds(8, epochDay)
+        val topSeeds = taste.seeds(Taste.MIX_SEEDS, epochDay)
         val recentSeeds = db.getRecentHistory(30).filter { taste.allowed(it) }.distinctBy { artistKey(it.artist) }.take(2)
         val hourSeeds = if (previous?.now?.key == nowKey) emptyList() else taste.seeds(5, epochDay, hour, weekend)
         // Primero las radios de lo que escuchas ahora: son las que piden las primeras secciones
         val radios = radios((recentSeeds + topSeeds + hourSeeds).ifEmpty { fallbackSeeds() })
         val byId = radios.associate { it.first.id to it }
         fun of(seeds: List<Song>) = seeds.mapNotNull { byId[it.id] }
-        val general = of(recentSeeds + topSeeds).distinctBy { it.first.id }.ifEmpty { radios }
+        val general = of(recentSeeds + topSeeds.take(8)).distinctBy { it.first.id }.ifEmpty { radios }
 
         // Los canales y los nombres como los escribe YouTube Music ("Nicky Jam", no "NickyJamTV")
         // Hay artistas distintos con el mismo nombre: vale el que más sale en tus radios
@@ -250,7 +252,7 @@ object TasteEngine {
             .mapIndexed { i, m -> DailyMix(i + 1, m.artists.map(::name), hiResCover(m.cover.thumbnailUrl), m.songs) }
         val nowMix = previous?.now?.takeIf { it.key == nowKey } ?: taste.forNow(of(hourSeeds), hour, weekend, epochDay)?.let { m ->
             val part = Moment.at(hour)
-            NowMix(nowKey, part.title, if (m.artists.isEmpty()) part.text else m.artists.joinToString(", ", transform = ::name) + " y más", hiResCover(m.cover.thumbnailUrl), m.songs)
+            NowMix(nowKey, part.title, if (m.artists.isEmpty()) part.text else m.artists.joinToString(", ", transform = ::name) + tr(" y más"), hiResCover(m.cover.thumbnailUrl), m.songs)
         }
         val topArtists = taste.ranked.take(12).mapNotNull { (key, name) ->
             taste.best(key)?.let { TopArtist(ytmNames[key] ?: name, artistIds[key], it, taste.scoreOf(key)) }
@@ -302,6 +304,7 @@ object TasteEngine {
         val offered = (if (sameDay) emptyList() else dailyMixes.flatMap { it.songs }) + result.forYou.take(12) + (nowMix?.songs.orEmpty())
         shown(context).add(offered.filter { !taste.known(it) }, epochDay)
         runCatching { file(context).writeText(encode(result).toString()) }
+        com.example.mussicbrave.playback.OfflineMixes.refresh(context, result)
         result
     }
 
@@ -366,16 +369,28 @@ object TasteEngine {
     // ------------------------------------------------------------------ Autoplay y radios
 
     /**
-     * Canciones para seguir sonando cuando se acaba la [queue] (como el autoplay de Spotify): parecidas
-     * a lo último que ha sonado, a tu gusto y sin insistir con lo que acabas de saltar.
+     * Canciones para seguir sonando cuando se acaba la [queue] (como el autoplay de Spotify). Si has puesto una
+     * canción o un artista, su radio; si era una playlist, parecidas a lo último que ha sonado, a tu gusto.
+     * [chosen]: lo que elegiste tú (la cola sin lo que se fue añadiendo solo).
      */
-    suspend fun autoplay(context: Context, db: PlaylistDatabaseHelper, seed: Song, queue: List<Song>): List<Song> =
+    suspend fun autoplay(context: Context, db: PlaylistDatabaseHelper, seed: Song, queue: List<Song>, chosen: List<Song> = queue): List<Song> =
         withContext(Dispatchers.IO) {
             YouTubeMusic.init(context)
+            val taste = taste(context, db)
+            if (taste.isOneThing(chosen)) {
+                val anchor = chosen.last()
+                val (radios, mine) = coroutineScope {
+                    val r = async { radios(listOf(anchor, seed)) }
+                    val m = async { runCatching { YouTubeMusic.searchSongs(anchor.artist.split(",", " & ").first().trim()).map { it.song } }.getOrDefault(emptyList()) }
+                    r.await() to m.await()
+                }
+                val own = radios.firstOrNull { it.first.id == anchor.id } ?: (anchor to emptyList())
+                return@withContext taste.follow(listOf(own) + radios.filter { it.first.id != anchor.id }, mine, queue + seed)
+            }
             val ids = queue.mapTo(HashSet()) { it.id }
             val before = db.getRecentHistory(6).filter { it.id != seed.id && it.id in ids }.take(2)
             val radios = radios(listOf(seed) + before)
-            if (radios.isEmpty()) emptyList() else taste(context, db).next(radios, queue + seed)
+            if (radios.isEmpty()) emptyList() else taste.next(radios, queue + seed)
         }
 
     /** Radio de una canción ya filtrada con tus gustos (pantalla "Radio de…"). */

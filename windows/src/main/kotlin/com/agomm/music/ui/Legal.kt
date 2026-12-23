@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -42,15 +43,15 @@ object Legal {
         "jsoup" to "MIT",
         "nanojson" to "MIT / Apache 2.0",
         "Protocol Buffers" to "BSD 3-Clause",
-        "Compose Multiplatform y Material Icons" to "Apache 2.0",
-        "Kotlin y kotlinx.coroutines" to "Apache 2.0",
-        "OkHttp y Okio" to "Apache 2.0",
+        tr("Compose Multiplatform y Material Icons") to "Apache 2.0",
+        tr("Kotlin y kotlinx.coroutines") to "Apache 2.0",
+        tr("OkHttp y Okio") to "Apache 2.0",
         "Coil" to "Apache 2.0",
         "Reorderable (Calvin Liang)" to "Apache 2.0",
         "JSON-java (org.json)" to "Public Domain",
         "JNA" to "Apache 2.0 / LGPL 2.1",
-        "OpenJFX (JavaFX)" to "GPL v2 con Classpath Exception",
-        "JetBrains Runtime" to "GPL v2 con Classpath Exception",
+        "OpenJFX (JavaFX)" to tr("GPL v2 con Classpath Exception"),
+        "JetBrains Runtime" to tr("GPL v2 con Classpath Exception"),
     )
 }
 
@@ -61,28 +62,28 @@ fun LicensesDialog() {
     AlertDialog(
         onDismissRequest = close,
         containerColor = PanelHover,
-        title = { Text("Licencias", color = TextMain, fontWeight = FontWeight.Black, fontSize = 24.sp) },
+        title = { Text(tr("Licencias"), color = TextMain, fontWeight = FontWeight.Black, fontSize = 24.sp) },
         text = {
             Column(Modifier.width(460.dp).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 Text(
-                    "AgommMusic es software libre: puedes usarlo, estudiarlo, compartirlo y modificarlo según la licencia GNU GPL versión 3. Se ofrece sin ninguna garantía.",
+                    tr("AgommMusic es software libre: puedes usarlo, estudiarlo, compartirlo y modificarlo según la licencia GNU GPL versión 3. Se ofrece sin ninguna garantía."),
                     color = TextMain, fontSize = 14.sp
                 )
-                LegalLink("Leer la licencia GPL v3") { Legal.open("https://www.gnu.org/licenses/gpl-3.0.html") }
-                if (Legal.SOURCE.isNotBlank()) LegalLink("Código fuente") { Legal.open(Legal.SOURCE) }
-                Text("Incluye estas librerías de código abierto:", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                LegalLink(tr("Leer la licencia GPL v3")) { Legal.open("https://www.gnu.org/licenses/gpl-3.0.html") }
+                if (Legal.SOURCE.isNotBlank()) LegalLink(tr("Código fuente")) { Legal.open(Legal.SOURCE) }
+                Text(tr("Incluye estas librerías de código abierto:"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 Legal.libraries.forEach { (name, license) ->
                     Text(name, color = TextMain, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                     Text(license, color = TextSub, fontSize = 13.sp)
                 }
                 Text(
-                    "Letras: LyricsPlus y LRCLIB. La música y las letras pertenecen a sus autores. AgommMusic no está afiliada a YouTube, Google ni Spotify.",
+                    tr("Letras: LyricsPlus y LRCLIB. La música y las letras pertenecen a sus autores. AgommMusic no está afiliada a YouTube, Google ni Spotify."),
                     color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp)
                 )
-                LegalLink("Aviso legal") { Legal.open(Legal.NOTICE) }
+                LegalLink(tr("Aviso legal")) { Legal.open(Legal.NOTICE) }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text("Cerrar", color = Green, fontWeight = FontWeight.Bold) } },
+        confirmButton = { TextButton(onClick = close) { Text(tr("Cerrar"), color = Green, fontWeight = FontWeight.Bold) } },
     )
 }
 

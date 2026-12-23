@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
@@ -24,7 +25,17 @@ import kotlin.math.abs
  * Nada más salir se ajusta oyendo la voz de la canción (medio segundo, una sola vez por canción).
  */
 @Composable
-fun rememberLyrics(song: Song?): State<Lyrics?> =
+fun rememberLyrics(song: Song?): State<Lyrics?> {
+    val found = rememberOriginal(song)
+    val l = found.value; val on = com.agomm.music.LyricsTranslator.active
+    return produceState(l, l, on) {
+        value = l
+        if (l != null && on && song != null) value = com.agomm.music.LyricsTranslator.add(song.id, l) ?: l.also { Nav.toast(tr("No se ha podido traducir la letra")) }
+    }
+}
+
+@Composable
+private fun rememberOriginal(song: Song?): State<Lyrics?> =
     produceState<Lyrics?>(null, song?.id, Player.clip) {
         value = null
         if (song == null) return@produceState

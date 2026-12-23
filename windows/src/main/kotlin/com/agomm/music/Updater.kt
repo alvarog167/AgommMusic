@@ -97,7 +97,7 @@ object Updater {
     /** Aviso de Windows (junto al reloj) si la ventana no está delante: al pulsarlo se abre la app. */
     private fun notifyNew(name: String) {
         if (windowFocused) return
-        runCatching { trayIcon?.displayMessage("AgommMusic $name disponible", "Pulsa para abrir y actualizar", java.awt.TrayIcon.MessageType.INFO) }
+        runCatching { trayIcon?.displayMessage(tr("AgommMusic {0} disponible", name), tr("Pulsa para abrir y actualizar"), java.awt.TrayIcon.MessageType.INFO) }
     }
 
     @Volatile private var lastOpen = 0L
@@ -112,26 +112,27 @@ object Updater {
         if (!first) checkNow() // al arrancar ya busca start()
     }
 
-    fun checkNow() = Thread({ runCatching { check() }.onFailure { status = "No se ha podido comprobar" } }, "updater-now").apply { isDaemon = true }.start()
+    fun checkNow() = Thread({ runCatching { check() }.onFailure { status = tr("No se ha podido comprobar") } }, "updater-now").apply { isDaemon = true }.start()
 
     @Synchronized
     private fun check() {
-        if (busy || AppRelease.url.isBlank()) { if (AppRelease.url.isBlank()) status = "Las actualizaciones aún no están activadas"; return }
+        if (busy || AppRelease.url.isBlank()) { if (AppRelease.url.isBlank()) status = tr("Las actualizaciones aún no están activadas"); return }
         busy = true
         try {
-            status = "Buscando…"
-            val m = verify(String(get(AppRelease.url + "/" + AppRelease.path + "/version.json", 512 * 1024))) ?: run { status = "No se ha podido comprobar"; return }
+            status = tr("Buscando…")
+            val m = verify(String(get(AppRelease.url + "/" + AppRelease.path + "/version.json", 512 * 1024))) ?: run { status = tr("No se ha podido comprobar"); return }
+            Discord.know(m.optString("discord"))
             val w = m.optJSONObject("windows")
             val code = w?.optInt("code") ?: 0
             val bad = runCatching { File(dir, "bad.txt").readText().trim().toInt() }.getOrDefault(-1)
-            if (w == null || code <= AppRelease.code || code == bad) { status = "Tienes la última versión (" + AppRelease.name + ")"; return }
+            if (w == null || code <= AppRelease.code || code == bad) { status = tr("Tienes la última versión (") + AppRelease.name + ")"; return }
             val isNew = available != w.optString("name")
             available = w.optString("name")
-            notes = m.optString("notes")
+            notes = (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes"))
             if (isNew) { dismissed = false; notifyNew(w.optString("name")) }
-            val libs = lib ?: run { status = "Hay una versión nueva (" + w.optString("name") + ")"; return }
+            val libs = lib ?: run { status = tr("Hay una versión nueva (") + w.optString("name") + ")"; return }
             if (runCatching { JSONObject(pending.readText()).optInt("code") }.getOrDefault(0) >= code) {
-                readReady(); status = "Lista para instalar"
+                readReady(); status = tr("Lista para instalar")
                 if (installing) restart()
                 return
             }
@@ -141,14 +142,14 @@ object Updater {
             val out = File(dir, if (small) "app.jar" else "full.exe")
             download(part, out, w.optString("name"))
             pending.writeText(
-                JSONObject().put("code", code).put("name", w.optString("name")).put("notes", m.optString("notes"))
+                JSONObject().put("code", code).put("name", w.optString("name")).put("notes", (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes")))
                     .put("type", if (small) "app" else "full").put("sha256", part.getString("sha256")).toString()
             )
             readReady()
-            status = "Lista para instalar"
+            status = tr("Lista para instalar")
             if (installing) restart()
         } catch (e: Exception) {
-            if (installing) { installing = false; status = "No se ha podido descargar la actualización" }
+            if (installing) { installing = false; status = tr("No se ha podido descargar la actualización") }
             throw e
         } finally {
             progress = null
@@ -170,7 +171,7 @@ object Updater {
      * runtime o el lanzador (p. ej. "rt2": el AgommMusic.exe del Administrador de tareas): así las
      * versiones anteriores ven una huella distinta y bajan el instalador completo una vez.
      */
-    private const val RUNTIME = "rt3"
+    private const val RUNTIME = "rt4"
 
     private fun baseHash(lib: File): String {
         val list = lib.listFiles().orEmpty().filter { it.name.endsWith(".jar") && !it.name.startsWith("AgommMusicDesktop") }.sortedBy { it.name }.joinToString("\n") { it.name + ":" + it.length() }
@@ -208,15 +209,15 @@ object Updater {
                         o.write(b, 0, r)
                         md.update(b, 0, r)
                         progress = done.toFloat() / size
-                        status = "Descargando " + name + "… " + (done * 100 / size) + " %"
+                        status = tr("Descargando ") + name + "… " + (done * 100 / size) + " %"
                     }
                 }
             }
         }
         if (done != size || hex(md.digest()) != part.getString("sha256")) {
             tmp.delete()
-            status = "La descarga no es válida"
-            throw java.io.IOException("huella distinta")
+            status = tr("La descarga no es válida")
+            throw java.io.IOException(tr("huella distinta"))
         }
         java.nio.file.Files.move(tmp.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
@@ -369,8 +370,8 @@ object Stats {
     // iOS no deja leer el nombre que cada uno le pone: llega el modelo, p. ej. «iPhone16,1».
     private val iphones = mapOf(
         "10,1" to "8", "10,4" to "8", "10,2" to "8 Plus", "10,5" to "8 Plus", "10,3" to "X", "10,6" to "X", "11,2" to "XS", "11,4" to "XS Max", "11,6" to "XS Max", "11,8" to "XR",
-        "12,1" to "11", "12,3" to "11 Pro", "12,5" to "11 Pro Max", "12,8" to "SE (2.ª gen.)", "13,1" to "12 mini", "13,2" to "12", "13,3" to "12 Pro", "13,4" to "12 Pro Max",
-        "14,2" to "13 Pro", "14,3" to "13 Pro Max", "14,4" to "13 mini", "14,5" to "13", "14,6" to "SE (3.ª gen.)", "14,7" to "14", "14,8" to "14 Plus", "15,2" to "14 Pro", "15,3" to "14 Pro Max",
+        "12,1" to "11", "12,3" to "11 Pro", "12,5" to "11 Pro Max", "12,8" to tr("SE (2.ª gen.)"), "13,1" to "12 mini", "13,2" to "12", "13,3" to "12 Pro", "13,4" to "12 Pro Max",
+        "14,2" to "13 Pro", "14,3" to "13 Pro Max", "14,4" to "13 mini", "14,5" to "13", "14,6" to tr("SE (3.ª gen.)"), "14,7" to "14", "14,8" to "14 Plus", "15,2" to "14 Pro", "15,3" to "14 Pro Max",
         "15,4" to "15", "15,5" to "15 Plus", "16,1" to "15 Pro", "16,2" to "15 Pro Max", "17,1" to "16 Pro", "17,2" to "16 Pro Max", "17,3" to "16", "17,4" to "16 Plus", "17,5" to "16e",
         "18,1" to "17 Pro", "18,2" to "17 Pro Max", "18,3" to "17", "18,4" to "Air"
     )

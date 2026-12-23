@@ -62,7 +62,7 @@ private val softCache = java.util.Collections.synchronizedMap(object : LinkedHas
     override fun removeEldestEntry(e: Map.Entry<String, SoftArt>) = size > 24
 })
 
-private suspend fun softCover(url: String?): SoftArt? {
+internal suspend fun softCover(url: String?): SoftArt? {
     if (url.isNullOrBlank()) return null
     softCache[url]?.let { return it }
     return withContext(Dispatchers.IO) {
@@ -119,7 +119,7 @@ private fun bitmap(ch: Array<FloatArray>, n: Int, round: Boolean): ImageBitmap {
 }
 
 /** Una pizca de grano: sin él, los degradados tan oscuros se ven a rayas. */
-private val grain by lazy {
+internal val grain by lazy {
     val n = 160; val r = java.util.Random(7)
     val im = java.awt.image.BufferedImage(n, n, java.awt.image.BufferedImage.TYPE_INT_ARGB)
     for (y in 0 until n) for (x in 0 until n) im.setRGB(x, y, (r.nextInt(6) shl 24) or if (r.nextBoolean()) 0xFFFFFF else 0)

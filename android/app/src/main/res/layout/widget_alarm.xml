@@ -40,7 +40,7 @@
             android:ellipsize="end"
             android:fontFamily="@font/figtree_500"
             android:maxLines="1"
-            android:text="Sin alarmas activadas"
+            android:text="@string/w_no_alarms"
             android:textColor="#FFB3B3B3"
             android:textSize="12sp" />
     </LinearLayout>

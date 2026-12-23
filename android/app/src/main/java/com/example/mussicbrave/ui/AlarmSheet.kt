@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import android.app.NotificationManager
 import android.app.TimePickerDialog
@@ -136,7 +137,7 @@ fun AlarmSheet(
                     onUseClock = { showClock = true },
                     onDelete = { a ->
                         MusicAlarm.delete(context, a.id); refresh()
-                        Toast.makeText(context, "Alarma eliminada", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Alarma eliminada"), Toast.LENGTH_SHORT).show()
                     }
                 )
             } else {
@@ -150,7 +151,7 @@ fun AlarmSheet(
                         refresh()
                         editing = null
                         MusicAlarm.nextTrigger(saved)?.let {
-                            Toast.makeText(context, "Sonará en " + untilText(it - System.currentTimeMillis()), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Sonará en ") + untilText(it - System.currentTimeMillis()), Toast.LENGTH_SHORT).show()
                         }
                     },
                     onDelete = { a -> MusicAlarm.delete(context, a.id); refresh(); editing = null },
@@ -159,7 +160,7 @@ fun AlarmSheet(
                         refresh()
                         editing = saved
                         MusicAlarm.testIn(context, saved.id, 10)
-                        Toast.makeText(context, "La alarma sonará en 10 segundos", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("La alarma sonará en 10 segundos"), Toast.LENGTH_SHORT).show()
                     }
                 )
             }
@@ -229,7 +230,7 @@ private fun AlarmList(
             Icon(Ico.Alarm, contentDescription = null, tint = if (next == null) SpotifyTextSecondary else SpotifyGreen, modifier = Modifier.size(30.dp))
             Spacer(Modifier.height(6.dp))
             AnimatedContent(
-                targetState = next?.let { "Alarma en " + untilText(it.second - System.currentTimeMillis()) } ?: "Todas las alarmas apagadas",
+                targetState = next?.let { tr("Alarma en ") + untilText(it.second - System.currentTimeMillis()) } ?: tr("Todas las alarmas apagadas"),
                 transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) },
                 label = "hdrText"
             ) { t ->
@@ -237,7 +238,7 @@ private fun AlarmList(
             }
             if (next != null) {
                 Text(
-                    java.text.SimpleDateFormat("EEEE d 'de' MMMM, HH:mm", java.util.Locale("es", "ES")).format(java.util.Date(next.second))
+                    java.text.SimpleDateFormat(tr("EEEE d 'de' MMMM, HH:mm"), com.example.mussicbrave.Lang.locale).format(java.util.Date(next.second))
                         .replaceFirstChar { it.uppercase() } + " · " + next.first.label.ifBlank { next.first.title },
                     color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -254,8 +255,8 @@ private fun AlarmList(
             ) {
                 Icon(Ico.Alarm, contentDescription = null, tint = SpotifyTextSecondary, modifier = Modifier.size(48.dp))
                 Spacer(Modifier.height(12.dp))
-                Text("Aún no tienes alarmas", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("Despierta con tu playlist favorita, con el volumen subiendo poco a poco.", color = SpotifyTextSecondary, fontSize = 13.sp)
+                Text(tr("Aún no tienes alarmas"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(tr("Despierta con tu playlist favorita, con el volumen subiendo poco a poco."), color = SpotifyTextSecondary, fontSize = 13.sp)
             }
         }
 
@@ -282,7 +283,7 @@ private fun AlarmList(
         grouped[""]?.let { loose ->
             if (groupNames.isNotEmpty()) {
                 Text(
-                    "Sin grupo", color = SpotifyTextSecondary, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                    tr("Sin grupo"), color = SpotifyTextSecondary, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp)
                 )
             }
@@ -290,7 +291,7 @@ private fun AlarmList(
         }
         if (alarms.isNotEmpty()) {
             Text(
-                "Desliza una alarma a la izquierda para borrarla",
+                tr("Desliza una alarma a la izquierda para borrarla"),
                 color = SpotifyTextSecondary, fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
             )
@@ -309,7 +310,7 @@ private fun AlarmList(
             ) {
                 Icon(Ico.Add, contentDescription = null, tint = Color.Black)
                 Spacer(Modifier.width(6.dp))
-                Text("Nueva alarma", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(tr("Nueva alarma"), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
             Row(
                 Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(50))
@@ -320,7 +321,7 @@ private fun AlarmList(
             ) {
                 Icon(Ico.CreateNewFolder, contentDescription = null, tint = Color.White.copy(alpha = if (alarms.isEmpty()) 0.4f else 1f))
                 Spacer(Modifier.width(6.dp))
-                Text("Nuevo grupo", color = Color.White.copy(alpha = if (alarms.isEmpty()) 0.4f else 1f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(tr("Nuevo grupo"), color = Color.White.copy(alpha = if (alarms.isEmpty()) 0.4f else 1f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
         }
         // Para quien prefiere el reloj del móvil (Samsung…)
@@ -338,8 +339,8 @@ private fun AlarmList(
             Icon(Ico.Alarm, contentDescription = null, tint = Color(0xFF4A9BE8), modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Usar mi música en el Reloj de Samsung", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("Convierte una playlist en una melodía de alarma del reloj del móvil que cambia cada día", color = SpotifyTextSecondary, fontSize = 12.sp)
+                Text(tr("Usar mi música en el Reloj de Samsung"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(tr("Convierte una playlist en una melodía de alarma del reloj del móvil que cambia cada día"), color = SpotifyTextSecondary, fontSize = 12.sp)
             }
         }
     }
@@ -379,23 +380,23 @@ private fun GroupCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                Ico.ExpandMore, contentDescription = if (expanded) "Plegar grupo" else "Desplegar grupo",
+                Ico.ExpandMore, contentDescription = if (expanded) tr("Plegar grupo") else tr("Desplegar grupo"),
                 tint = SpotifyTextSecondary, modifier = Modifier.graphicsLayer { rotationZ = arrow }
             )
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    (if (items.size == 1) "1 alarma" else "${items.size} alarmas") + " · " +
-                        (if (onCount == 0) "todas apagadas" else if (onCount == items.size) "todas activadas" else "$onCount activadas"),
+                    (if (items.size == 1) tr("1 alarma") else tr("{0} alarmas", items.size)) + " · " +
+                        (if (onCount == 0) tr("todas apagadas") else if (onCount == items.size) tr("todas activadas") else tr("{0} activadas", onCount)),
                     color = SpotifyTextSecondary, fontSize = 12.sp
                 )
             }
-            IconButton(onClick = onEdit) { Icon(Ico.Edit, contentDescription = "Editar grupo $name", tint = SpotifyTextSecondary) }
+            IconButton(onClick = onEdit) { Icon(Ico.Edit, contentDescription = tr("Editar grupo {0}", name), tint = SpotifyTextSecondary) }
             Switch(
                 checked = anyOn, onCheckedChange = onToggleAll,
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = SpotifyGreen),
-                modifier = Modifier.semantics { contentDescription = "Activar o desactivar todo el grupo $name" }
+                modifier = Modifier.semantics { contentDescription = tr("Activar o desactivar todo el grupo {0}", name) }
             )
         }
         if (expanded) {
@@ -422,7 +423,7 @@ private fun GroupVolumeRow(@Suppress("UNUSED_PARAMETER") volume: Int = -1, @Supp
             .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.04f))
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Text("Volumen de alarma del móvil", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr("Volumen de alarma del móvil"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 if (level < 1f) Ico.VolumeOff else Ico.VolumeUp,
@@ -435,11 +436,11 @@ private fun GroupVolumeRow(@Suppress("UNUSED_PARAMETER") volume: Int = -1, @Supp
                     MusicAlarm.setSystemAlarmVolume(context, level.toInt())
                     systemBeep(context)
                 },
-                modifier = Modifier.weight(1f).padding(horizontal = 6.dp).semantics { contentDescription = "Volumen de alarma del móvil" }
+                modifier = Modifier.weight(1f).padding(horizontal = 6.dp).semantics { contentDescription = tr("Volumen de alarma del móvil") }
             )
             Text(level.toInt().toString() + " %", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 44.dp))
         }
-        Text("Es el volumen de alarma del sistema: con él suenan las alarmas de este grupo", color = SpotifyTextSecondary, fontSize = 11.sp)
+        Text(tr("Es el volumen de alarma del sistema: con él suenan las alarmas de este grupo"), color = SpotifyTextSecondary, fontSize = 11.sp)
     }
 }
 
@@ -469,10 +470,10 @@ private fun GroupEditor(
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Ico.ArrowBack, contentDescription = "Volver", tint = Color.White) }
-            Text(if (existingName == null) "Nuevo grupo" else "Editar grupo", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            IconButton(onClick = onBack) { Icon(Ico.ArrowBack, contentDescription = tr("Volver"), tint = Color.White) }
+            Text(if (existingName == null) tr("Nuevo grupo") else tr("Editar grupo"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             if (onUngroup != null) {
-                TextButton(onClick = onUngroup) { Text("Deshacer grupo", color = Color(0xFFE35A5A), fontWeight = FontWeight.SemiBold) }
+                TextButton(onClick = onUngroup) { Text(tr("Deshacer grupo"), color = Color(0xFFE35A5A), fontWeight = FontWeight.SemiBold) }
             }
         }
 
@@ -494,7 +495,7 @@ private fun GroupEditor(
                 decorationBox = { inner ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            if (name.isEmpty()) Text("Nombre del grupo", color = Color.White.copy(alpha = 0.3f), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            if (name.isEmpty()) Text(tr("Nombre del grupo"), color = Color.White.copy(alpha = 0.3f), fontSize = 28.sp, fontWeight = FontWeight.Bold)
                             inner()
                         }
                         Spacer(Modifier.height(6.dp))
@@ -504,7 +505,7 @@ private fun GroupEditor(
             )
         }
         ChipRow {
-            listOf("Trabajo", "Clase", "Finde", "Gimnasio", "Siesta", "Vacaciones").forEach { suggestion ->
+            listOf(tr("Trabajo"), tr("Clase"), tr("Finde"), tr("Gimnasio"), tr("Siesta"), tr("Vacaciones")).forEach { suggestion ->
                 Chip(suggestion, name == suggestion) { name = suggestion }
             }
         }
@@ -513,9 +514,9 @@ private fun GroupEditor(
         Box(Modifier.padding(horizontal = 12.dp)) { GroupVolumeRow(volume) { volume = it } }
 
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Alarmas del grupo", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(tr("Alarmas del grupo"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = { selected = if (selected.size == alarms.size) emptySet() else alarms.map { it.id }.toSet() }) {
-                Text(if (selected.size == alarms.size) "Quitar todas" else "Seleccionar todas", color = SpotifyGreen, fontWeight = FontWeight.SemiBold)
+                Text(if (selected.size == alarms.size) tr("Quitar todas") else tr("Seleccionar todas"), color = SpotifyGreen, fontWeight = FontWeight.SemiBold)
             }
         }
         alarms.forEach { a ->
@@ -539,7 +540,7 @@ private fun GroupEditor(
                     Text("%02d:%02d".format(a.hour, a.minute), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp)
                     Text(
                         listOf(a.label.takeIf { it.isNotBlank() }, MusicAlarm.daysSummary(a.days), a.title,
-                            a.group.takeIf { it.isNotBlank() && it != existingName }?.let { "ahora en «$it»" })
+                            a.group.takeIf { it.isNotBlank() && it != existingName }?.let { tr("ahora en «{0}»", it) })
                             .filterNotNull().joinToString(" · "),
                         color = SpotifyTextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
@@ -571,10 +572,10 @@ private fun GroupEditor(
         ) {
             Text(
                 when {
-                    name.isBlank() -> "Ponle un nombre"
-                    selected.isEmpty() -> "Elige al menos una alarma"
-                    existingName == null -> "Crear grupo (" + selected.size + ")"
-                    else -> "Guardar grupo (" + selected.size + ")"
+                    name.isBlank() -> tr("Ponle un nombre")
+                    selected.isEmpty() -> tr("Elige al menos una alarma")
+                    existingName == null -> tr("Crear grupo (") + selected.size + ")"
+                    else -> tr("Guardar grupo (") + selected.size + ")"
                 },
                 color = if (valid) Color.Black else SpotifyTextSecondary, fontWeight = FontWeight.Bold, fontSize = 16.sp
             )
@@ -642,11 +643,11 @@ private fun AlarmCard(
             val ctx = LocalContext.current
             val vol = remember(a, a.group) { MusicAlarm.effectiveVolume(ctx, a) }
             Text(
-                if (vol < 0) "Volumen de alarma del móvil" else "Volumen propio: $vol %",
+                if (vol < 0) tr("Volumen de alarma del móvil") else tr("Volumen propio: {0} %", vol),
                 color = text.copy(alpha = text.alpha * 0.6f), fontSize = 12.sp
             )
             if (a.enabled && a.skipUntil > System.currentTimeMillis()) {
-                Text("Se salta la próxima vez", color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("Se salta la próxima vez"), color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ico.MusicNote, contentDescription = null, tint = if (a.enabled) SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(14.dp))
@@ -657,7 +658,7 @@ private fun AlarmCard(
         Switch(
             checked = a.enabled, onCheckedChange = onToggle,
             colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = SpotifyGreen),
-            modifier = Modifier.semantics { contentDescription = "Activar alarma de las %02d:%02d".format(a.hour, a.minute) }
+            modifier = Modifier.semantics { contentDescription = tr("Activar alarma de las %02d:%02d").format(a.hour, a.minute) }
         )
     }
     }
@@ -684,13 +685,13 @@ private fun AlarmEditor(
     Column(Modifier.verticalScroll(rememberScrollState())) {
         // Barra superior: volver · título · eliminar
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onCancel) { Icon(Ico.ArrowBack, contentDescription = "Volver sin guardar", tint = Color.White) }
+            IconButton(onClick = onCancel) { Icon(Ico.ArrowBack, contentDescription = tr("Volver sin guardar"), tint = Color.White) }
             Text(
-                if (initial.id == 0) "Nueva alarma" else "Editar alarma",
+                if (initial.id == 0) tr("Nueva alarma") else tr("Editar alarma"),
                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f)
             )
             if (initial.id != 0) {
-                IconButton(onClick = { onDelete(a) }) { Icon(Ico.Delete, contentDescription = "Eliminar alarma", tint = Color(0xFFE35A5A)) }
+                IconButton(onClick = { onDelete(a) }) { Icon(Ico.Delete, contentDescription = tr("Eliminar alarma"), tint = Color(0xFFE35A5A)) }
             }
         }
 
@@ -704,13 +705,13 @@ private fun AlarmEditor(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(onClickLabel = "Cambiar la hora") { showTime = true }
+                .clickable(onClickLabel = tr("Cambiar la hora")) { showTime = true }
                 .padding(horizontal = 4.dp)
         ) { time -> Text(time, color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.Bold) }
-        Text("Toca la hora para cambiarla", color = SpotifyTextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
+        Text(tr("Toca la hora para cambiarla"), color = SpotifyTextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
 
         // Días
-        SectionTitle("Repetir")
+        SectionTitle(tr("Repetir"))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             WEEK.forEach { (day, letter, name) ->
                 val on = day in a.days
@@ -727,76 +728,76 @@ private fun AlarmEditor(
         val weekend = setOf(Calendar.SATURDAY, Calendar.SUNDAY)
         ChipRow {
             Chip(
-                if (a.dateMs > 0 && a.days.isEmpty()) java.text.SimpleDateFormat("EEE d MMM", java.util.Locale("es", "ES")).format(java.util.Date(a.dateMs)) else "Elegir fecha",
+                if (a.dateMs > 0 && a.days.isEmpty()) java.text.SimpleDateFormat("EEE d MMM", com.example.mussicbrave.Lang.locale).format(java.util.Date(a.dateMs)) else tr("Elegir fecha"),
                 a.dateMs > 0 && a.days.isEmpty()
             ) { showDate = true }
-            Chip("Una vez", a.days.isEmpty() && a.dateMs == 0L) { a = a.copy(days = emptySet(), dateMs = 0L) }
-            Chip("Entre semana", a.days == weekdays) { a = a.copy(days = weekdays, dateMs = 0L) }
-            Chip("Fin de semana", a.days == weekend) { a = a.copy(days = weekend, dateMs = 0L) }
-            Chip("Todos los días", a.days.size == 7) { a = a.copy(days = weekdays + weekend, dateMs = 0L) }
+            Chip(tr("Una vez"), a.days.isEmpty() && a.dateMs == 0L) { a = a.copy(days = emptySet(), dateMs = 0L) }
+            Chip(tr("Entre semana"), a.days == weekdays) { a = a.copy(days = weekdays, dateMs = 0L) }
+            Chip(tr("Fin de semana"), a.days == weekend) { a = a.copy(days = weekend, dateMs = 0L) }
+            Chip(tr("Todos los días"), a.days.size == 7) { a = a.copy(days = weekdays + weekend, dateMs = 0L) }
         }
         // Como en el Reloj de Samsung: saltar solo la próxima (un festivo) sin desactivarla
         if (initial.id != 0 && a.days.isNotEmpty()) {
             val skipping = a.skipUntil > System.currentTimeMillis()
             val nextAt = MusicAlarm.nextTrigger(a.copy(skipUntil = 0L))
             SwitchRow(
-                "Saltar la próxima",
-                if (skipping) "No sonará la próxima vez; después, como siempre"
-                else nextAt?.let { "No sonar el " + java.text.SimpleDateFormat("EEEE d", java.util.Locale("es", "ES")).format(java.util.Date(it)) } ?: "",
+                tr("Saltar la próxima"),
+                if (skipping) tr("No sonará la próxima vez; después, como siempre")
+                else nextAt?.let { tr("No sonar el ") + java.text.SimpleDateFormat("EEEE d", com.example.mussicbrave.Lang.locale).format(java.util.Date(it)) } ?: "",
                 skipping
             ) { on -> a = if (on && nextAt != null) a.copy(skipUntil = nextAt + 60_000L) else a.copy(skipUntil = 0L) }
         }
 
         // Etiqueta
-        SectionTitle("Nombre (opcional)")
-        Box(Modifier.padding(horizontal = 20.dp)) { InlineField(a.label, "Ej.: Trabajo, Gimnasio…") { a = a.copy(label = it.take(30)) } }
+        SectionTitle(tr("Nombre (opcional)"))
+        Box(Modifier.padding(horizontal = 20.dp)) { InlineField(a.label, tr("Ej.: Trabajo, Gimnasio…")) { a = a.copy(label = it.take(30)) } }
 
         // Grupo
-        SectionTitle("Grupo")
+        SectionTitle(tr("Grupo"))
         ChipRow {
-            Chip("Sin grupo", a.group.isBlank() && newGroup == null) { a = a.copy(group = ""); newGroup = null }
+            Chip(tr("Sin grupo"), a.group.isBlank() && newGroup == null) { a = a.copy(group = ""); newGroup = null }
             groups.forEach { g -> Chip(g, a.group == g && newGroup == null) { a = a.copy(group = g); newGroup = null } }
-            Chip("+ Nuevo grupo", newGroup != null) { newGroup = "" }
+            Chip(tr("+ Nuevo grupo"), newGroup != null) { newGroup = "" }
         }
         newGroup?.let { text ->
             Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                InlineField(text, "Nombre del grupo nuevo") { newGroup = it.take(24); a = a.copy(group = it.take(24).trim()) }
+                InlineField(text, tr("Nombre del grupo nuevo")) { newGroup = it.take(24); a = a.copy(group = it.take(24).trim()) }
             }
         }
 
         // Qué suena
-        SectionTitle("Qué suena")
+        SectionTitle(tr("Qué suena"))
         if (a.kind == "songs" && a.songs.isNotEmpty()) {
-            SourceRow(a.title, if (a.songs.size == 1) "Canción" else songsLabel(a.songs.size), a.songs.map { it.thumbnailUrl }.distinct().take(4), true) {}
+            SourceRow(a.title, if (a.songs.size == 1) tr("Canción") else songsLabel(a.songs.size), a.songs.map { it.thumbnailUrl }.distinct().take(4), true) {}
         }
-        SourceRow("Tus me gusta", songsLabel(library.liked.size), emptyList(), a.kind == "liked", likedStyle = true) {
-            a = a.copy(kind = "liked", title = "Tus me gusta", songs = emptyList())
+        SourceRow(tr("Tus me gusta"), songsLabel(library.liked.size), emptyList(), a.kind == "liked", likedStyle = true) {
+            a = a.copy(kind = "liked", title = tr("Tus me gusta"), songs = emptyList())
         }
         library.playlists.forEach { p ->
             SourceRow(p.name, songsLabel(p.songsCount), library.covers[p.id].orEmpty(), a.kind == "playlist" && a.playlistId == p.id) {
                 a = a.copy(kind = "playlist", playlistId = p.id, title = p.name, songs = emptyList())
             }
         }
-        SwitchRow("Orden aleatorio", "Cada día empieza con una canción distinta", a.shuffle) { a = a.copy(shuffle = it) }
+        SwitchRow(tr("Orden aleatorio"), tr("Cada día empieza con una canción distinta"), a.shuffle) { a = a.copy(shuffle = it) }
 
         // Posponer y sonido
-        SectionTitle("Posponer")
+        SectionTitle(tr("Posponer"))
         NumberOptions(
-            subtitle = "Cuánto se pospone",
+            subtitle = tr("Cuánto se pospone"),
             options = listOf(5 to "5 min", 10 to "10 min", 15 to "15 min", 20 to "20 min", 30 to "30 min"),
             value = a.snoozeMinutes, unit = "min", range = 1..120, default = MusicAlarm.DEFAULT_SNOOZE_MINUTES
         ) { a = a.copy(snoozeMinutes = it) }
         NumberOptions(
-            subtitle = "Cuántas veces se puede posponer",
-            options = listOf(0 to "Ninguna", 1 to "1", 3 to "3", 5 to "5", -1 to "Sin límite"),
-            value = a.maxSnoozes, unit = "veces", range = 1..20, default = MusicAlarm.DEFAULT_MAX_SNOOZES
+            subtitle = tr("Cuántas veces se puede posponer"),
+            options = listOf(0 to tr("Ninguna"), 1 to "1", 3 to "3", 5 to "5", -1 to tr("Sin límite")),
+            value = a.maxSnoozes, unit = tr("veces"), range = 1..20, default = MusicAlarm.DEFAULT_MAX_SNOOZES
         ) { a = a.copy(maxSnoozes = it) }
 
-        SectionTitle("Sonido")
+        SectionTitle(tr("Sonido"))
         val inGroup = a.group.isNotBlank()
         if (inGroup) {
             Text(
-                "Está en el grupo «" + a.group + "»: suena con el volumen de alarma del móvil (lo ajustas en el grupo).",
+                tr("Está en el grupo «") + a.group + tr("»: suena con el volumen de alarma del móvil (lo ajustas en el grupo)."),
                 color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
             )
             Box(Modifier.padding(horizontal = 12.dp)) { GroupVolumeRow() }
@@ -813,16 +814,16 @@ private fun AlarmEditor(
         }
         PreviewButton(previewSongs, if (inGroup) -1 else a.volume)
         NumberOptions(
-            subtitle = "Subida de volumen (de suave a fuerte)",
-            options = listOf(0 to "No", 15 to "15 s", 30 to "30 s", 40 to "40 s", 60 to "1 min"),
+            subtitle = tr("Subida de volumen (de suave a fuerte)"),
+            options = listOf(0 to tr("No"), 15 to "15 s", 30 to "30 s", 40 to "40 s", 60 to "1 min"),
             value = a.rampSeconds, unit = "s", range = 1..300, default = MusicAlarm.DEFAULT_RAMP_SECONDS
         ) { a = a.copy(rampSeconds = it) }
         NumberOptions(
-            subtitle = "Se apaga sola si no la paras",
+            subtitle = tr("Se apaga sola si no la paras"),
             options = listOf(5 to "5 min", 10 to "10 min", 20 to "20 min", 30 to "30 min", 60 to "1 h"),
             value = a.ringMinutes, unit = "min", range = 1..180, default = MusicAlarm.DEFAULT_RING_MINUTES
         ) { a = a.copy(ringMinutes = it) }
-        SwitchRow("Vibrar", "Además de la música", a.vibrate) { a = a.copy(vibrate = it) }
+        SwitchRow(tr("Vibrar"), tr("Además de la música"), a.vibrate) { a = a.copy(vibrate = it) }
         TextButton(
             onClick = {
                 a = a.copy(
@@ -832,7 +833,7 @@ private fun AlarmEditor(
                 )
             },
             modifier = Modifier.padding(horizontal = 8.dp)
-        ) { Text("Restablecer valores por defecto", color = SpotifyTextSecondary) }
+        ) { Text(tr("Restablecer valores por defecto"), color = SpotifyTextSecondary) }
 
         // Probar · Guardar
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -840,12 +841,12 @@ private fun AlarmEditor(
                 Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.12f)).clickable { onTest(a.copy(enabled = true)) },
                 contentAlignment = Alignment.Center
-            ) { Text("Probar", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+            ) { Text(tr("Probar"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
             Box(
                 Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(50))
                     .background(SpotifyGreen).clickable { onSave(a.copy(enabled = true)) },
                 contentAlignment = Alignment.Center
-            ) { Text("Guardar", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+            ) { Text(tr("Guardar"), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
         }
         if (showTime) {
             SpotifyTimePicker(a.hour, a.minute, onDismiss = { showTime = false }) { h, m -> a = a.copy(hour = h, minute = m); showTime = false }
@@ -854,7 +855,7 @@ private fun AlarmEditor(
             SpotifyDatePicker(a.dateMs, onDismiss = { showDate = false }) { day -> a = a.copy(days = emptySet(), dateMs = day); showDate = false }
         }
         Text(
-            "Suena por el volumen de alarma (aunque el móvil esté en silencio). Sin internet suenan tus descargas o el tono del móvil.",
+            tr("Suena por el volumen de alarma (aunque el móvil esté en silencio). Sin internet suenan tus descargas o el tono del móvil."),
             color = SpotifyTextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)
         )
     }
@@ -870,16 +871,16 @@ private fun ClockDialog(library: LibraryState, onDismiss: () -> Unit, onPick: (c
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF282828),
-        title = { Text("Tu música en el Reloj", color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text(tr("Tu música en el Reloj"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 Text(
-                    "Se crea una melodía de ~30 min con canciones de la lista. En el Reloj, al elegir el sonido de la alarma, busca «AgommMusic · …». Cada noche con Wi-Fi cambia de canciones.",
+                    tr("Se crea una melodía de ~30 min con canciones de la lista. En el Reloj, al elegir el sonido de la alarma, busca «AgommMusic · …». Cada noche con Wi-Fi cambia de canciones."),
                     color = SpotifyTextSecondary, fontSize = 13.sp
                 )
                 Spacer(Modifier.height(8.dp))
-                SourceRow("Tus me gusta", songsLabel(library.liked.size), emptyList(), false, likedStyle = true) {
-                    onPick(com.example.mussicbrave.playback.NativeAlarmMix.Source("liked", "Tus me gusta"))
+                SourceRow(tr("Tus me gusta"), songsLabel(library.liked.size), emptyList(), false, likedStyle = true) {
+                    onPick(com.example.mussicbrave.playback.NativeAlarmMix.Source("liked", tr("Tus me gusta")))
                 }
                 library.playlists.forEach { p ->
                     SourceRow(p.name, songsLabel(p.songsCount), library.covers[p.id].orEmpty(), false) {
@@ -888,20 +889,20 @@ private fun ClockDialog(library: LibraryState, onDismiss: () -> Unit, onPick: (c
                 }
                 if (active.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Se renuevan cada día", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(tr("Se renuevan cada día"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     active.forEach { src ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("AgommMusic · " + src.title, color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                             TextButton(onClick = {
                                 com.example.mussicbrave.playback.NativeAlarmMix.forget(context, src.key)
                                 active = com.example.mussicbrave.playback.NativeAlarmMix.sources(context)
-                            }) { Text("No renovar", color = Color(0xFFE35A5A)) }
+                            }) { Text(tr("No renovar"), color = Color(0xFFE35A5A)) }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar", color = Color.White) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Cerrar"), color = Color.White) } }
     )
 }
 
@@ -976,9 +977,9 @@ private fun PreviewButton(songs: List<com.example.mussicbrave.Song>, volume: Int
         Spacer(Modifier.width(6.dp))
         Text(
             when {
-                songs.isEmpty() -> "Elige una lista con canciones"
-                playing -> "Sonando… toca para parar"
-                else -> "Escuchar cómo suena"
+                songs.isEmpty() -> tr("Elige una lista con canciones")
+                playing -> tr("Sonando… toca para parar")
+                else -> tr("Escuchar cómo suena")
             },
             color = if (playing) Color.Black else Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp
         )
@@ -1057,7 +1058,7 @@ private fun SpotifyTimePicker(hour: Int, minute: Int, onDismiss: () -> Unit, onC
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1E1E1E),
-        title = { Text("Hora de la alarma", color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text(tr("Hora de la alarma"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             androidx.compose.material3.TimePicker(
                 state = state,
@@ -1074,8 +1075,8 @@ private fun SpotifyTimePicker(hour: Int, minute: Int, onDismiss: () -> Unit, onC
                 )
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(state.hour, state.minute) }) { Text("Aceptar", color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Color.White) } }
+        confirmButton = { TextButton(onClick = { onConfirm(state.hour, state.minute) }) { Text(tr("Aceptar"), color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar"), color = Color.White) } }
     )
 }
 
@@ -1114,23 +1115,23 @@ private fun SpotifyDatePicker(currentMs: Long, onDismiss: () -> Unit, onConfirm:
         colors = colors,
         confirmButton = {
             TextButton(onClick = { state.selectedDateMillis?.let { onConfirm(it - offset) } ?: onDismiss() }) {
-                Text("Aceptar", color = SpotifyGreen, fontWeight = FontWeight.Bold)
+                Text(tr("Aceptar"), color = SpotifyGreen, fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Color.White) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancelar"), color = Color.White) } }
     ) {
         androidx.compose.material3.DatePicker(state = state, colors = colors, showModeToggle = false)
     }
 }
 
-private val WEEK = listOf(
-    Triple(Calendar.MONDAY, "L", "Lunes"),
-    Triple(Calendar.TUESDAY, "M", "Martes"),
-    Triple(Calendar.WEDNESDAY, "X", "Miércoles"),
-    Triple(Calendar.THURSDAY, "J", "Jueves"),
-    Triple(Calendar.FRIDAY, "V", "Viernes"),
-    Triple(Calendar.SATURDAY, "S", "Sábado"),
-    Triple(Calendar.SUNDAY, "D", "Domingo")
+private val WEEK: List<Triple<Int, String, String>> get() = listOf(
+    Triple(Calendar.MONDAY, "L", tr("Lunes")),
+    Triple(Calendar.TUESDAY, "M", tr("Martes")),
+    Triple(Calendar.WEDNESDAY, "X", tr("Miércoles")),
+    Triple(Calendar.THURSDAY, "J", tr("Jueves")),
+    Triple(Calendar.FRIDAY, "V", tr("Viernes")),
+    Triple(Calendar.SATURDAY, "S", tr("Sábado")),
+    Triple(Calendar.SUNDAY, "D", tr("Domingo"))
 )
 
 internal fun untilText(ms: Long): String {
@@ -1168,13 +1169,13 @@ private fun AlarmVolume(volume: Int, onChange: (Int) -> Unit) {
                 previewAlarmVolume(context, level.toInt())
             },
             enabled = !usePhone,
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Volumen de la alarma" }
+            modifier = Modifier.weight(1f).semantics { contentDescription = tr("Volumen de la alarma") }
         )
         Spacer(Modifier.width(8.dp))
-        Text(if (usePhone) "Móvil" else level.toInt().toString() + " %", color = Color.White, fontSize = 14.sp,
+        Text(if (usePhone) tr("Móvil") else level.toInt().toString() + " %", color = Color.White, fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 52.dp))
     }
-    SwitchRow("Usar el volumen de alarma del móvil", "El que tengas puesto en los ajustes de sonido", usePhone) { on ->
+    SwitchRow(tr("Usar el volumen de alarma del móvil"), tr("El que tengas puesto en los ajustes de sonido"), usePhone) { on ->
         onChange(if (on) -1 else level.toInt())
     }
 }
@@ -1230,17 +1231,17 @@ private fun NumberOptions(
     var custom by remember { mutableStateOf(!isPreset) }
     var text by remember { mutableStateOf(if (!isPreset) value.toString() else "") }
     Text(
-        subtitle + if (value == default) " · por defecto" else "",
+        subtitle + if (value == default) tr(" · por defecto") else "",
         color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp)
     )
     ChipRow {
         options.forEach { (v, label) -> Chip(label, !custom && value == v) { custom = false; onChange(v) } }
-        Chip(if (custom && text.isNotBlank()) "$text $unit" else "Otro…", custom) { custom = true }
+        Chip(if (custom && text.isNotBlank()) "$text $unit" else tr("Otro…"), custom) { custom = true }
     }
     if (custom) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.widthIn(max = 120.dp)) {
-                InlineField(text, "Número", numeric = true) { t ->
+                InlineField(text, tr("Número"), numeric = true) { t ->
                     text = t.filter(Char::isDigit).take(3)
                     text.toIntOrNull()?.let { onChange(it.coerceIn(range)) }
                 }
@@ -1292,26 +1293,26 @@ private fun PermissionWarnings() {
     val context = LocalContext.current
     val nm = context.getSystemService(NotificationManager::class.java)
     if (!MusicAlarm.canScheduleExact(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        PermissionRow("Permite las alarmas exactas para que suenen a su hora") {
+        PermissionRow(tr("Permite las alarmas exactas para que suenen a su hora")) {
             context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + context.packageName)))
         }
     }
     if (Build.VERSION.SDK_INT >= 34 && nm?.canUseFullScreenIntent() == false) {
-        PermissionRow("Permite mostrar la alarma a pantalla completa") {
+        PermissionRow(tr("Permite mostrar la alarma a pantalla completa")) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + context.packageName)))
         }
     }
     // Samsung y otros "duermen" las apps para ahorrar batería: la alarma podría no sonar
     val pm = context.getSystemService(android.os.PowerManager::class.java)
     if (pm?.isIgnoringBatteryOptimizations(context.packageName) == false) {
-        PermissionRow("Quita el ahorro de batería a AgommMusic para que las alarmas suenen siempre") {
+        PermissionRow(tr("Quita el ahorro de batería a AgommMusic para que las alarmas suenen siempre")) {
             runCatching {
                 context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName)))
             }.onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
     }
     if (nm?.areNotificationsEnabled() == false) {
-        PermissionRow("Activa las notificaciones de AgommMusic para ver la alarma") {
+        PermissionRow(tr("Activa las notificaciones de AgommMusic para ver la alarma")) {
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         }
     }
@@ -1327,7 +1328,7 @@ private fun PermissionRow(text: String, onClick: () -> Unit) {
         Icon(Ico.Warning, contentDescription = null, tint = Color(0xFFFFB74D), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(text, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text("Permitir", color = Color(0xFFFFB74D), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text(tr("Permitir"), color = Color(0xFFFFB74D), fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
 
@@ -1362,6 +1363,6 @@ private fun SourceRow(
             Text(title, color = if (selected) SpotifyGreen else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = SpotifyTextSecondary, fontSize = 12.sp)
         }
-        if (selected) Icon(Ico.CheckCircle, contentDescription = "Elegida", tint = SpotifyGreen, modifier = Modifier.size(24.dp))
+        if (selected) Icon(Ico.CheckCircle, contentDescription = tr("Elegida"), tint = SpotifyGreen, modifier = Modifier.size(24.dp))
     }
 }

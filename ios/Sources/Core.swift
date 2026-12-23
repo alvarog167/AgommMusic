@@ -144,7 +144,7 @@ func artistKey(_ artist: String) -> String {
 
 func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
-func songsLabel(_ n: Int) -> String { n == 1 ? "1 canción" : "\(n) canciones" }
+func songsLabel(_ n: Int) -> String { n == 1 ? tr("1 canción") : tr("{0} canciones", n) }
 
 func timeText(_ seconds: Double) -> String {
     guard seconds.isFinite, seconds > 0 else { return "0:00" }

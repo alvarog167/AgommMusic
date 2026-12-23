@@ -12,8 +12,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("AgommMusic")]
 [assembly: AssemblyCompany("AgommMusic")]
 [assembly: AssemblyDescription("AgommMusic")]
-[assembly: AssemblyVersion("3.9.0.0")]
-[assembly: AssemblyFileVersion("3.9.0.0")]
+[assembly: AssemblyVersion("3.11.0.0")]
+[assembly: AssemblyFileVersion("3.11.0.0")]
 
 // Abre AgommMusic con el Java que va incluido (carpeta runtime), sin ventana de consola.
 // Antes de abrirla pone la versión nueva que haya descargado la app; si la nueva no arranca
@@ -26,8 +26,8 @@ static class Launcher {
         for (int i = 0; i < args.Length; i++) {
             if (args[i] == "--wait" && i + 1 < args.Length) { WaitFor(args[++i]); continue; }
             if (Regex.IsMatch(args[i], "^--[a-z]+$")) pass += " " + args[i];
-            // Enlace de playlist compartida (agomm://p/<id>[?c=clave]) desde el navegador
-            else if (Regex.IsMatch(args[i], "^agomm://p/[0-9A-Za-z]{10}/?(\\?c=[0-9A-Za-z]{16})?/?$")) pass += " \"" + args[i] + "\"";
+            // Enlaces del navegador: playlist (agomm://p/<id>[?c=clave]), Jam (agomm://j/<código>) y canción (agomm://s/<id>)
+            else if (Regex.IsMatch(args[i], "^agomm://(p/[0-9A-Za-z]{10}/?(\\?c=[0-9A-Za-z]{16})?|j/[0-9A-Za-z]{8}|s/[0-9A-Za-z_-]{11})/?$")) pass += " \"" + args[i] + "\"";
         }
         // runtime\bin\AgommMusic.exe es javaw.exe con el nombre e icono de AgommMusic (así sale en el
         // Administrador de tareas); si no está (instalaciones antiguas), el javaw.exe de siempre.

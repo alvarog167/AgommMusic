@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -129,7 +130,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                 Icon(Ico.Computer, null, tint = SpotifyGreen, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (offline) "No llego al PC" else "Sonando en " + (state?.optString("pc") ?: PcLink.linkedName ?: "el PC"),
+                    if (offline) tr("No llego al PC") else tr("Sonando en ") + (state?.optString("pc") ?: PcLink.linkedName ?: tr("el PC")),
                     color = if (offline) Color(0xFFE35A5A) else SpotifyGreen, fontWeight = FontWeight.Bold, fontSize = 14.sp
                 )
             }
@@ -139,7 +140,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                 LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
                 val secs = ((now - updatedAt) / 1000).coerceAtLeast(0)
                 Text(
-                    if (refreshing) "Actualizando…" else (if (secs < 5) "Actualizado ahora" else if (secs < 60) "Actualizado hace $secs s" else "Actualizado hace " + secs / 60 + " min") + " · toca para refrescar",
+                    if (refreshing) tr("Actualizando…") else (if (secs < 5) tr("Actualizado ahora") else if (secs < 60) tr("Actualizado hace {0} s", secs) else tr("Actualizado hace {0} min", secs / 60)) + tr(" · toca para refrescar"),
                     color = SpotifyTextSecondary, fontSize = 12.sp,
                     modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).clickable(enabled = !refreshing) {
                         refreshing = true
@@ -151,7 +152,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                 androidx.compose.material3.TextButton(onClick = {
                     refreshing = true
                     scope.launch { apply(PcLink.remote(context)); refreshing = false }
-                }) { Text("Reintentar", color = SpotifyGreen, fontWeight = FontWeight.Bold) }
+                }) { Text(tr("Reintentar"), color = SpotifyGreen, fontWeight = FontWeight.Bold) }
             }
             Spacer(Modifier.height(16.dp))
             if (state == null && !offline) {
@@ -159,11 +160,11 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                 return@Column
             }
             if (offline) {
-                Text(if (PcLink.relayQuota) "Por hoy se han acabado los mensajes gratis para usar el PC fuera de casa. En casa funciona igual." else "Abre AgommMusic en el PC (funciona en casa y también fuera, por internet).", color = SpotifyTextSecondary, fontSize = 14.sp)
+                Text(if (PcLink.relayQuota) tr("Por hoy se han acabado los mensajes gratis para usar el PC fuera de casa. En casa funciona igual.") else tr("Abre AgommMusic en el PC (funciona en casa y también fuera, por internet)."), color = SpotifyTextSecondary, fontSize = 14.sp)
                 return@Column
             }
             if (song == null) {
-                Text("En el PC no suena nada ahora mismo.", color = SpotifyTextSecondary, fontSize = 14.sp)
+                Text(tr("En el PC no suena nada ahora mismo."), color = SpotifyTextSecondary, fontSize = 14.sp)
                 return@Column
             }
             val coverScale by animateFloatAsState(if (playing) 1f else 0.88f, tween(400, easing = FastOutSlowInEasing))
@@ -192,13 +193,13 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 val shuffle = state?.optBoolean("shuffle") == true
                 val shuffleColor by animateColorAsState(if (shuffle) SpotifyGreen else Color.White, tween(200))
-                IconButton({ send("shuffle") {} }) { Icon(Ico.Shuffle, "Aleatorio", tint = shuffleColor) }
-                IconButton({ send("prev") {} }) { Icon(Ico.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(36.dp)) }
+                IconButton({ send("shuffle") {} }) { Icon(Ico.Shuffle, tr("Aleatorio"), tint = shuffleColor) }
+                IconButton({ send("prev") {} }) { Icon(Ico.SkipPrevious, tr("Anterior"), tint = Color.White, modifier = Modifier.size(36.dp)) }
                 Box(
                     Modifier.size(68.dp).clip(CircleShape).background(Color.White).clickable { send("toggle") {} },
                     contentAlignment = Alignment.Center
-                ) { Icon(if (playing) Ico.Pause else Ico.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(38.dp)) }
-                IconButton({ send("next") {} }) { Icon(Ico.SkipNext, "Siguiente", tint = Color.White, modifier = Modifier.size(36.dp)) }
+                ) { Icon(if (playing) Ico.Pause else Ico.PlayArrow, tr("Reproducir"), tint = Color.Black, modifier = Modifier.size(38.dp)) }
+                IconButton({ send("next") {} }) { Icon(Ico.SkipNext, tr("Siguiente"), tint = Color.White, modifier = Modifier.size(36.dp)) }
                 Spacer(Modifier.size(48.dp))
             }
             Spacer(Modifier.height(8.dp))
@@ -226,7 +227,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
             ) {
                 Icon(Ico.SendToPhone, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Escuchar en este móvil", fontWeight = FontWeight.Bold)
+                Text(tr("Escuchar en este móvil"), fontWeight = FontWeight.Bold)
             }
             // Temporizador para dormir del PC (la música baja poco a poco y se para)
             val sleepMs = state?.optLong("sleepMs") ?: 0L
@@ -237,19 +238,19 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
-                            sleepMs > 0 -> "El PC se para en " + formatTime(sleepMs / 1000f)
-                            sleepMs < 0 -> "El PC se para al acabar la canción"
-                            else -> "Temporizador del PC"
+                            sleepMs > 0 -> tr("El PC se para en ") + formatTime(sleepMs / 1000f)
+                            sleepMs < 0 -> tr("El PC se para al acabar la canción")
+                            else -> tr("Temporizador del PC")
                         },
                         color = if (sleepMs != 0L) SpotifyGreen else Color.White, fontWeight = FontWeight.SemiBold
                     )
                 }
                 androidx.compose.material3.DropdownMenu(sleepMenu, { sleepMenu = false }) {
                     listOf(15, 30, 45, 60, 90).forEach { m ->
-                        androidx.compose.material3.DropdownMenuItem({ Text("$m minutos") }, onClick = { sleepMenu = false; send("sleep") { put("value", m) } })
+                        androidx.compose.material3.DropdownMenuItem({ Text(tr("{0} minutos", m)) }, onClick = { sleepMenu = false; send("sleep") { put("value", m) } })
                     }
-                    androidx.compose.material3.DropdownMenuItem({ Text("Al acabar la canción") }, onClick = { sleepMenu = false; send("sleep") { put("value", -1) } })
-                    if (sleepMs != 0L) androidx.compose.material3.DropdownMenuItem({ Text("Desactivar") }, onClick = { sleepMenu = false; send("sleep") { put("value", 0) } })
+                    androidx.compose.material3.DropdownMenuItem({ Text(tr("Al acabar la canción")) }, onClick = { sleepMenu = false; send("sleep") { put("value", -1) } })
+                    if (sleepMs != 0L) androidx.compose.material3.DropdownMenuItem({ Text(tr("Desactivar")) }, onClick = { sleepMenu = false; send("sleep") { put("value", 0) } })
                 }
             }
             // Poner el PC en pantalla completa (portada grande y letra), útil con el PC conectado a la tele
@@ -257,7 +258,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
             androidx.compose.material3.TextButton(onClick = { send("ui") { put("value", "nowplaying"); put("tab", 0) } }) {
                 Icon(Ico.Computer, null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Ver en grande en el PC (con la letra)", color = SpotifyGreen, fontWeight = FontWeight.SemiBold)
+                Text(tr("Ver en grande en el PC (con la letra)"), color = SpotifyGreen, fontWeight = FontWeight.SemiBold)
             }
             // A continuación en el PC (toca una para saltar a ella)
             val upNext = state?.optJSONArray("upNext")
@@ -267,7 +268,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                         .background(Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.03f)))).padding(vertical = 6.dp)
                 ) {
-                    Text("A continuación en el PC", color = SpotifyTextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    Text(tr("A continuación en el PC"), color = SpotifyTextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     for (i in 0 until upNext.length()) {
                         val n = upNext.optJSONObject(i) ?: continue
                         Row(

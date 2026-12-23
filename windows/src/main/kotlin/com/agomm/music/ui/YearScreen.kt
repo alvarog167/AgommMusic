@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -78,13 +79,13 @@ import java.io.File
 import java.time.format.TextStyle
 import java.util.Locale
 
-private val es = Locale.forLanguageTag("es-ES")
-private val momentNames = listOf("de mañanas", "de tardes", "de noches", "búho nocturno")
-private val momentText = listOf(
-    "Lo tuyo es empezar el día con música: tus horas fuertes son por la mañana.",
-    "Las tardes son tuyas: es cuando más le das al play.",
-    "Cuando cae el sol subes el volumen: escuchas sobre todo por la noche.",
-    "De madrugada, cuando todos duermen, tú sigues escuchando."
+private val es: Locale get() = com.agomm.music.Lang.locale
+private val momentNames: List<String> get() = listOf(tr("de mañanas"), tr("de tardes"), tr("de noches"), tr("búho nocturno"))
+private val momentText: List<String> get() = listOf(
+    tr("Lo tuyo es empezar el día con música: tus horas fuertes son por la mañana."),
+    tr("Las tardes son tuyas: es cuando más le das al play."),
+    tr("Cuando cae el sol subes el volumen: escuchas sobre todo por la noche."),
+    tr("De madrugada, cuando todos duermen, tú sigues escuchando.")
 )
 
 /** Colores de cada pantalla (fondo degradado que se funde al pasar). */
@@ -117,16 +118,16 @@ fun YearScreen() {
     val r = recap
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
-            r == null -> Text("Preparando tu año…", color = TextSub, modifier = Modifier.align(Alignment.Center))
+            r == null -> Text(tr("Preparando tu año…"), color = TextSub, modifier = Modifier.align(Alignment.Center))
             r.isEmpty -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Tu $year", color = TextMain, fontSize = 56.sp, fontWeight = FontWeight.Black)
-                Text("Todavía no hay escuchas este año. Pon música y vuelve en un rato.", color = TextSub, modifier = Modifier.padding(top = 12.dp))
+                Text(tr("Tu {0}", year), color = TextMain, fontSize = 56.sp, fontWeight = FontWeight.Black)
+                Text(tr("Todavía no hay escuchas este año. Pon música y vuelve en un rato."), color = TextSub, modifier = Modifier.padding(top = 12.dp))
             }
             else -> Story(r)
         }
         Box(Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 24.dp).size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))
             .bounceClick { Nav.back() }, contentAlignment = Alignment.Center) {
-            Icon(Ico.Close, "Cerrar", tint = Color.White)
+            Icon(Ico.Close, tr("Cerrar"), tint = Color.White)
         }
     }
 }
@@ -207,7 +208,7 @@ private fun Story(r: YearRecap) {
                 }
             }
         }
-        Text(if (paused) "En pausa · pulsa P para seguir" else "← →  para pasar · P para pausar", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp,
+        Text(if (paused) tr("En pausa · pulsa P para seguir") else tr("← →  para pasar · P para pausar"), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).clickable { paused = !paused })
     }
 }
@@ -230,42 +231,42 @@ private fun Sub(text: String, modifier: Modifier = Modifier) =
 
 @Composable
 private fun PageIntro(r: YearRecap) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Sub("AgommMusic presenta", Modifier.enter(0))
+    Sub(tr("AgommMusic presenta"), Modifier.enter(0))
     val inf = rememberInfiniteTransition()
     val pulse by inf.animateFloat(1f, 1.04f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse))
-    Big("Tu ${r.year}", 140, Modifier.enter(250, 80f).graphicsLayer { scaleX = pulse; scaleY = pulse })
-    Sub("Lo que más ha sonado en tu año, en el PC y en el móvil", Modifier.enter(700))
+    Big(tr("Tu {0}", r.year), 140, Modifier.enter(250, 80f).graphicsLayer { scaleX = pulse; scaleY = pulse })
+    Sub(tr("Lo que más ha sonado en tu año, en el PC y en el móvil"), Modifier.enter(700))
 }
 
 @Composable
 private fun PageMinutes(r: YearRecap) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    Sub("Este año has escuchado", Modifier.enter(0))
+    Sub(tr("Este año has escuchado"), Modifier.enter(0))
     val n = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(300); n.animateTo(r.minutes.toFloat(), tween(2200, easing = FastOutSlowInEasing)) }
     Big("%,d".format(es, n.value.toLong()), 120, Modifier.enter(200, 60f))
-    Big("minutos", 44, Modifier.enter(400))
+    Big(tr("minutos"), 44, Modifier.enter(400))
     val days = r.minutes / 1440.0
     Sub(
-        (if (days >= 1) "Eso son %.1f días seguidos de música. ".format(es, days) else "") +
-            "${r.plays} escuchas de ${r.songsCount} canciones y ${r.artistsCount} artistas.",
+        (if (days >= 1) tr("Eso son %.1f días seguidos de música. ").format(es, days) else "") +
+            tr("{0} escuchas de {1} canciones y {2} artistas.", r.plays, r.songsCount, r.artistsCount),
         Modifier.enter(1400)
     )
 }
 
 @Composable
 private fun PageTopArtist(r: YearRecap) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    val top = r.topArtists.firstOrNull() ?: return@Column Sub("Sin artistas este año")
-    Sub("Tu artista del año", Modifier.enter(0))
+    val top = r.topArtists.firstOrNull() ?: return@Column Sub(tr("Sin artistas este año"))
+    Sub(tr("Tu artista del año"), Modifier.enter(0))
     val inf = rememberInfiniteTransition()
     val rot by inf.animateFloat(-3f, 3f, infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse))
     Thumb(top.third, Modifier.enter(200, 80f).graphicsLayer { rotationZ = rot }.size(260.dp), corner = 130.dp)
     Big(top.first, 64, Modifier.enter(600))
-    Sub("${"%,d".format(es, top.second)} minutos juntos", Modifier.enter(900))
+    Sub(tr("{0} minutos juntos", "%,d".format(es, top.second)), Modifier.enter(900))
 }
 
 @Composable
 private fun PageTopArtists(r: YearRecap) = Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    Big("Tus artistas top", 52, Modifier.enter(0).fillMaxWidth())
+    Big(tr("Tus artistas top"), 52, Modifier.enter(0).fillMaxWidth())
     Spacer(Modifier.height(8.dp))
     r.topArtists.forEachIndexed { i, (name, min, cover) ->
         Row(Modifier.enter(250 + i * 180, 60f), verticalAlignment = Alignment.CenterVertically) {
@@ -279,19 +280,19 @@ private fun PageTopArtists(r: YearRecap) = Column(Modifier.widthIn(max = 720.dp)
 
 @Composable
 private fun PageTopSong(r: YearRecap) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    val (song, n) = r.topSongs.firstOrNull() ?: return@Column Sub("Sin canciones este año")
-    Sub("Tu canción del año", Modifier.enter(0))
+    val (song, n) = r.topSongs.firstOrNull() ?: return@Column Sub(tr("Sin canciones este año"))
+    Sub(tr("Tu canción del año"), Modifier.enter(0))
     val inf = rememberInfiniteTransition()
     val bob by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse))
     Thumb(song.thumbnailUrl, Modifier.enter(200, 80f).graphicsLayer { translationY = bob * -12f }.size(280.dp), corner = 16.dp)
     Big(song.title, 52, Modifier.enter(600))
     Sub(song.artist, Modifier.enter(800))
-    Sub("Sonó $n ${if (n == 1) "vez" else "veces"}", Modifier.enter(1100))
+    Sub(tr("Sonó {0} {1}", n, if (n == 1) tr("vez") else tr("veces")), Modifier.enter(1100))
 }
 
 @Composable
 private fun PageTopSongs(r: YearRecap) = Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    Big("Tus canciones top", 52, Modifier.enter(0).fillMaxWidth())
+    Big(tr("Tus canciones top"), 52, Modifier.enter(0).fillMaxWidth())
     Spacer(Modifier.height(8.dp))
     r.topSongs.forEachIndexed { i, (s, n) ->
         Row(Modifier.enter(250 + i * 180, 60f), verticalAlignment = Alignment.CenterVertically) {
@@ -301,7 +302,7 @@ private fun PageTopSongs(r: YearRecap) = Column(Modifier.widthIn(max = 760.dp), 
                 Text(s.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(s.artist, color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("$n ${if (n == 1) "vez" else "veces"}", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
+            Text("$n ${if (n == 1) tr("vez") else tr("veces")}", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
         }
     }
 }
@@ -310,7 +311,7 @@ private fun PageTopSongs(r: YearRecap) = Column(Modifier.widthIn(max = 760.dp), 
 private fun PageMonths(r: YearRecap) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
     val best = r.months.indices.maxBy { r.months[it] }
     val monthName = java.time.Month.of(best + 1).getDisplayName(TextStyle.FULL, es)
-    Sub("Tu mes más musical fue", Modifier.enter(0))
+    Sub(tr("Tu mes más musical fue"), Modifier.enter(0))
     Big(monthName.replaceFirstChar { it.uppercase() }, 80, Modifier.enter(200, 60f))
     val max = (r.months.maxOrNull() ?: 1L).coerceAtLeast(1L)
     Row(Modifier.enter(500).height(200.dp).widthIn(max = 720.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
@@ -326,13 +327,13 @@ private fun PageMonths(r: YearRecap) = Column(horizontalAlignment = Alignment.Ce
         }
     }
     r.bestDay?.let { d ->
-        Sub("Tu día récord: el ${d.dayOfMonth} de ${d.month.getDisplayName(TextStyle.FULL, es)}, con ${r.bestDayMinutes} minutos", Modifier.enter(1500))
+        Sub(tr("Tu día récord: el {0} de {1}, con {2} minutos", d.dayOfMonth, d.month.getDisplayName(TextStyle.FULL, es), r.bestDayMinutes), Modifier.enter(1500))
     }
 }
 
 @Composable
 private fun PageMoment(r: YearRecap) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Sub("Por cómo escuchas, eres", Modifier.enter(0))
+    Sub(tr("Por cómo escuchas, eres"), Modifier.enter(0))
     Big(momentNames[r.moment].replaceFirstChar { it.uppercase() }, 84, Modifier.enter(250, 70f))
     Sub(momentText[r.moment], Modifier.enter(700))
     val max = (r.hours.maxOrNull() ?: 1L).coerceAtLeast(1L)
@@ -354,23 +355,23 @@ private fun PageSummary(r: YearRecap, again: () -> Unit) = Row(horizontalArrange
     Box(Modifier.enter(0, 60f).size(width = 360.dp, height = 640.dp).clip(RoundedCornerShape(20.dp))) { RecapCard(r) }
     val scope = rememberCoroutineScope()
     Column(Modifier.widthIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Big("Así ha sonado tu ${r.year}", 44, Modifier.enter(200))
-        Sub("Guarda tu tarjeta para compartirla o escucha tus canciones del año.", Modifier.enter(400))
+        Big(tr("Así ha sonado tu {0}", r.year), 44, Modifier.enter(200))
+        Sub(tr("Guarda tu tarjeta para compartirla o escucha tus canciones del año."), Modifier.enter(400))
         Spacer(Modifier.height(6.dp))
-        YearButton("▶  Escuchar Tus canciones de ${r.year}", true, Modifier.enter(600)) {
-            Player.play(r.playlist, source = "Tus canciones de ${r.year}")
+        YearButton(tr("▶  Escuchar Tus canciones de {0}", r.year), true, Modifier.enter(600)) {
+            Player.play(r.playlist, source = tr("Tus canciones de {0}", r.year))
         }
-        YearButton("Guardar imagen", false, Modifier.enter(750)) {
+        YearButton(tr("Guardar imagen"), false, Modifier.enter(750)) {
             scope.launch {
                 val f = runCatching { saveCard(r) }.getOrNull()
-                if (f == null) Nav.toast("No se pudo guardar la imagen")
+                if (f == null) Nav.toast(tr("No se pudo guardar la imagen"))
                 else {
-                    Nav.toast("Guardada en Imágenes: ${f.name}")
+                    Nav.toast(tr("Guardada en Imágenes: {0}", f.name))
                     runCatching { ProcessBuilder("explorer.exe", "/select,", f.absolutePath).start() }
                 }
             }
         }
-        YearButton("Volver a verlo", false, Modifier.enter(900)) { again() }
+        YearButton(tr("Volver a verlo"), false, Modifier.enter(900)) { again() }
     }
 }
 
@@ -382,49 +383,19 @@ private fun YearButton(text: String, primary: Boolean, modifier: Modifier, onCli
     }
 }
 
-/** La tarjeta para compartir (también se pinta en el PNG, por eso sin imágenes de internet). */
+/** La imagen que se guarda, tal cual queda. */
 @Composable
-fun RecapCard(r: YearRecap) {
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1ED760), Color(0xFF1E3264), Color(0xFF0B0B0B))))) {
-        Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Tu ${r.year}", color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Black)
-            Text("en AgommMusic", color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp)
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("Artistas top", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    r.topArtists.forEachIndexed { i, a -> Text("${i + 1}  ${a.first}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
-                }
-            }
-            Column {
-                Text("Canciones top", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                r.topSongs.forEachIndexed { i, (s, _) -> Text("${i + 1}  ${s.title}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
-            }
-            Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                Column {
-                    Text("Minutos", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("%,d".format(es, r.minutes), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
-                }
-                Column {
-                    Text("Eres", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(momentNames[r.moment], color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-            Text("AgommMusic", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-    }
+private fun RecapCard(r: YearRecap) {
+    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, r) { value = ShareImages.year(r) }
+    Box(Modifier.fillMaxSize().background(Color(0xFF17131F))) { image?.let { androidx.compose.foundation.Image(it, tr("Tu resumen de {0}", r.year), Modifier.fillMaxSize()) } }
 }
 
 /** Pinta la tarjeta a 1080×1920 y la guarda en Imágenes. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-private suspend fun saveCard(r: YearRecap): File = withContext(Dispatchers.Main) {
-    val scene = androidx.compose.ui.ImageComposeScene(1080, 1920, density = Density(3f)) { RecapCard(r) }
-    val bytes = try {
-        scene.render().encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
-    } finally { scene.close() }
-    withContext(Dispatchers.IO) {
+private suspend fun saveCard(r: YearRecap): File {
+    val image = ShareImages.year(r) ?: error("sin imagen")
+    return withContext(Dispatchers.IO) {
         val dir = File(System.getProperty("user.home"), "Pictures").takeIf { it.isDirectory } ?: File(System.getProperty("user.home"))
-        File(dir, "AgommMusic-Tu-${r.year}.png").also { it.writeBytes(bytes) }
+        File(dir, "AgommMusic-Mi-${r.year}.png").also { it.writeBytes(ShareImages.png(image)) }
     }
 }

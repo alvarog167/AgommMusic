@@ -195,13 +195,13 @@ object YouTubeRepository {
         findAll(data, "playlistRenderer").mapNotNull { p ->
             val id = p.optString("playlistId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val count = p.optJSONObject("videoCountText")?.let(::text)
-                ?: p.optString("videoCount").takeIf { it.isNotBlank() }?.let { "$it vídeos" }
+                ?: p.optString("videoCount").takeIf { it.isNotBlank() }?.let { tr("{0} vídeos", it) }
             AlbumInfo(
                 playlistId = id,
                 title = p.optJSONObject("title")?.let(::text).orEmpty(),
                 thumbnailUrl = p.optJSONArray("thumbnails")?.optJSONObject(0)
                     ?.let(::lastThumbnail)?.let(::normalizeThumbnail),
-                subtitle = count?.replace("vídeos", "canciones")?.replace("vídeo", "canción") ?: "Álbum"
+                subtitle = count?.replace("vídeos", tr("canciones"))?.replace("vídeo", tr("canción")) ?: tr("Álbum")
             )
         } + findAll(data, "lockupViewModel").mapNotNull { l ->
             // Los canales "Artista - Tema" traen sus discos como ALBUM, no como PLAYLIST
@@ -212,7 +212,7 @@ object YouTubeRepository {
                 title = lockupTitle(l),
                 thumbnailUrl = l.optJSONObject("contentImage")?.let { findAll(it, "image").firstOrNull() }
                     ?.let(::firstImageSource)?.let(::normalizeThumbnail),
-                subtitle = "Álbum"
+                subtitle = tr("Álbum")
             )
         }
 
@@ -391,14 +391,14 @@ object YouTubeRepository {
         onProgress: (Int) -> Unit = {}
     ): PlaylistImportResult = withContext(Dispatchers.IO) {
         val playlistId = extractPlaylistId(link)
-            ?: return@withContext PlaylistImportResult.Failure("Ese enlace no parece de una playlist de YouTube")
+            ?: return@withContext PlaylistImportResult.Failure(tr("Ese enlace no parece de una playlist de YouTube"))
 
         // Los "Mix" automáticos (RD…) no tienen página de playlist: se leen desde la página del vídeo
         if (playlistId.startsWith("RD")) {
             val videoId = extractVideoId(link) ?: playlistId.removePrefix("RDMM").removePrefix("RD").takeIf { it.length == 11 }
-                ?: return@withContext PlaylistImportResult.Failure("No se pueden importar los Mix de YouTube sin la canción de origen")
+                ?: return@withContext PlaylistImportResult.Failure(tr("No se pueden importar los Mix de YouTube sin la canción de origen"))
             val data = fetchInitialData("https://www.youtube.com/watch?v=${encode(videoId)}&list=${encode(playlistId)}")
-                ?: return@withContext PlaylistImportResult.Failure("No se ha podido conectar con YouTube")
+                ?: return@withContext PlaylistImportResult.Failure(tr("No se ha podido conectar con YouTube"))
             val songs = findAll(data, "playlistPanelVideoRenderer").mapNotNull { v ->
                 val id = v.optString("videoId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 cleanSong(
@@ -407,22 +407,22 @@ object YouTubeRepository {
                     (v.optJSONObject("longBylineText") ?: v.optJSONObject("shortBylineText"))?.let(::text).orEmpty()
                 )
             }.distinctBy { it.id }
-            val title = findAll(data, "playlist").firstNotNullOfOrNull { it.optString("title").takeIf { t -> t.isNotBlank() } } ?: "Mix de YouTube"
-            return@withContext if (songs.isEmpty()) PlaylistImportResult.Failure("Ese Mix está vacío o no está disponible")
+            val title = findAll(data, "playlist").firstNotNullOfOrNull { it.optString("title").takeIf { t -> t.isNotBlank() } } ?: tr("Mix de YouTube")
+            return@withContext if (songs.isEmpty()) PlaylistImportResult.Failure(tr("Ese Mix está vacío o no está disponible"))
             else PlaylistImportResult.Success(title, songs)
         }
 
         val html = fetchHtml("https://www.youtube.com/playlist?list=${encode(playlistId)}")
             ?: return@withContext PlaylistImportResult.Failure(
-                "No se ha podido abrir la playlist. Comprueba el enlace, que sea pública y que tengas conexión."
+                tr("No se ha podido abrir la playlist. Comprueba el enlace, que sea pública y que tengas conexión.")
             )
         val data = parseInitialData(html)
-            ?: return@withContext PlaylistImportResult.Failure("No se ha podido leer la playlist")
+            ?: return@withContext PlaylistImportResult.Failure(tr("No se ha podido leer la playlist"))
 
         val title = findAll(data, "playlistMetadataRenderer").firstOrNull()?.optString("title")?.takeIf { it.isNotBlank() }
             ?: findAll(data, "pageHeaderViewModel").firstOrNull()?.optJSONObject("title")
                 ?.optJSONObject("dynamicTextViewModel")?.optJSONObject("text")?.optString("content")?.takeIf { it.isNotBlank() }
-            ?: "Playlist de YouTube"
+            ?: tr("Playlist de YouTube")
 
         val songs = LinkedHashMap<String, Song>()
         fun collect(node: JSONObject) {
@@ -456,7 +456,7 @@ object YouTubeRepository {
         }
 
         if (songs.isEmpty()) {
-            PlaylistImportResult.Failure("La playlist está vacía, es privada o no existe")
+            PlaylistImportResult.Failure(tr("La playlist está vacía, es privada o no existe"))
         } else {
             PlaylistImportResult.Success(title, songs.values.toList())
         }

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -249,7 +250,7 @@ class PlayerController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            onError("No se ha podido reproducir ${currentSong?.title ?: "la canción"}")
+            onError(tr("No se ha podido reproducir {0}", currentSong?.title ?: tr("la canción")))
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
@@ -267,7 +268,7 @@ class PlayerController(
         shuffleState = player.shuffleModeEnabled
         repeatState = player.repeatMode == Player.REPEAT_MODE_ONE
         syncDuration()
-        if (currentSong != null) source = store.loadSource().ifBlank { "Tu música" }
+        if (currentSong != null) source = store.loadSource().ifBlank { tr("Tu música") }
     }
 
     fun release() {

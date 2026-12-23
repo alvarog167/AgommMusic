@@ -65,7 +65,7 @@ object Importer {
                     val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=" + s.id)
                     ex.fetchPage()
                     s.copy(title = ex.name, artist = cleanArtist(ex.uploaderName))
-                }.getOrDefault(s.copy(title = "Canción", artist = ""))
+                }.getOrDefault(s.copy(title = tr("Canción"), artist = ""))
             }
             return@withContext PlaylistImportResult.Success(shared.name, named)
         }
@@ -73,7 +73,7 @@ object Importer {
             return@withContext SpotifyImporter.import(text) { done, total, _ -> onProgress(done, total) }
         }
         val id = extractYouTubePlaylistId(text)
-            ?: return@withContext PlaylistImportResult.Failure("Pega un enlace de una playlist de Spotify o YouTube")
+            ?: return@withContext PlaylistImportResult.Failure(tr("Pega un enlace de una playlist de Spotify o YouTube"))
         runCatching {
             val ex = ServiceList.YouTube.getPlaylistExtractor("https://www.youtube.com/playlist?list=$id")
             ex.fetchPage()
@@ -86,8 +86,8 @@ object Importer {
                 all += page.items.mapNotNull { it.toSong() }
                 onProgress(all.size, ex.streamCount.toInt().coerceAtLeast(all.size))
             }
-            if (all.isEmpty()) PlaylistImportResult.Failure("La playlist está vacía o es privada")
-            else PlaylistImportResult.Success(ex.name.ifBlank { "Playlist de YouTube" }, all.distinctBy { it.id })
-        }.getOrElse { PlaylistImportResult.Failure("No se ha podido leer la playlist (¿es privada?)") }
+            if (all.isEmpty()) PlaylistImportResult.Failure(tr("La playlist está vacía o es privada"))
+            else PlaylistImportResult.Success(ex.name.ifBlank { tr("Playlist de YouTube") }, all.distinctBy { it.id })
+        }.getOrElse { PlaylistImportResult.Failure(tr("No se ha podido leer la playlist (¿es privada?)")) }
     }
 }

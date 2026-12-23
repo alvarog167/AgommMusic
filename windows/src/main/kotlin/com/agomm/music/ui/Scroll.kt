@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -90,8 +91,8 @@ fun ShelfRow(contentPadding: PaddingValues = PaddingValues(0.dp), state: LazyLis
     val seen = remember { HashSet<Any>() }
     Box(Modifier.hoverable(src).smoothWheel(state, vertical = false)) {
         LazyRow(state = state, contentPadding = contentPadding) { RevealScope(this, true, seen).content() }
-        ShelfArrow(hovered && state.canScrollBackward, Ico.KeyboardArrowLeft, "Anteriores", Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) { page(-1) }
-        ShelfArrow(hovered && state.canScrollForward, Ico.KeyboardArrowRight, "Siguientes", Modifier.align(Alignment.CenterEnd).padding(end = 14.dp)) { page(1) }
+        ShelfArrow(hovered && state.canScrollBackward, Ico.KeyboardArrowLeft, tr("Anteriores"), Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) { page(-1) }
+        ShelfArrow(hovered && state.canScrollForward, Ico.KeyboardArrowRight, tr("Siguientes"), Modifier.align(Alignment.CenterEnd).padding(end = 14.dp)) { page(1) }
     }
 }
 

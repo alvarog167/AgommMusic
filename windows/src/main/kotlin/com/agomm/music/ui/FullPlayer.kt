@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -109,9 +110,9 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                         ShuffleButton(Player.shuffle, 22.dp, Color.White.copy(alpha = 0.8f), Player.smartShuffle) { Player.cycleShuffle() }
-                        ControlIcon(Ico.SkipPrevious, "Anterior", 30.dp) { Player.previous() }
+                        ControlIcon(Ico.SkipPrevious, tr("Anterior"), 30.dp) { Player.previous() }
                         PlayCircleButton(Player.isPlaying, 60.dp, Player.isLoading && Player.isPlaying) { Player.toggle() }
-                        ControlIcon(Ico.SkipNext, "Siguiente", 30.dp) { Player.next() }
+                        ControlIcon(Ico.SkipNext, tr("Siguiente"), 30.dp) { Player.next() }
                         SleepTimerButton(Color.White.copy(alpha = 0.8f))
                     }
                 }
@@ -129,9 +130,12 @@ fun NowPlayingScreen(onClose: () -> Unit) {
         }
         // Arriba: cerrar, canción o vídeo, y qué se ve a la derecha
         Box(Modifier.fillMaxWidth().padding(12.dp).alpha(controls)) {
-            HoverIcon(Ico.KeyboardArrowDown, "Cerrar", tint = Color.White, size = 26.dp, modifier = Modifier.align(Alignment.CenterStart)) { onClose() }
-            Choice(listOf("Canción", "Vídeo"), if (video) 1 else 0, Modifier.align(Alignment.Center)) { Nav.videoMode = it == 1; if (it == 0) Player.useSong() }
-            Choice(listOf("Letra", "A continuación", "Artista"), Nav.nowPlayingTab, Modifier.align(Alignment.CenterEnd)) { Nav.nowPlayingTab = it }
+            HoverIcon(Ico.KeyboardArrowDown, tr("Cerrar"), tint = Color.White, size = 26.dp, modifier = Modifier.align(Alignment.CenterStart)) { onClose() }
+            Choice(listOf(tr("Canción"), tr("Vídeo")), if (video) 1 else 0, Modifier.align(Alignment.Center)) { Nav.videoMode = it == 1; if (it == 0) Player.useSong() }
+            Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (Nav.nowPlayingTab == 0 && com.agomm.music.LyricsTranslator.offered) HoverIcon(Ico.Translate, if (com.agomm.music.LyricsTranslator.on) tr("Quitar la traducción") else tr("Traducir la letra"), tint = if (com.agomm.music.LyricsTranslator.on) Color.White else Color.White.copy(alpha = 0.55f), size = 20.dp) { com.agomm.music.LyricsTranslator.turn(!com.agomm.music.LyricsTranslator.on) }
+                Choice(listOf(tr("Letra"), tr("A continuación"), tr("Artista")), Nav.nowPlayingTab) { Nav.nowPlayingTab = it }
+            }
         }
     }
 }
@@ -179,7 +183,7 @@ private fun BigLyrics(song: Song, scale: Float) {
         }
         val l = lyrics
         when {
-            l == null -> Text("Buscando la letra…", color = Color.White.copy(alpha = 0.45f), style = look.style.copy(fontSize = (size * 0.7f).sp), modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
+            l == null -> Text(tr("Buscando la letra…"), color = Color.White.copy(alpha = 0.45f), style = look.style.copy(fontSize = (size * 0.7f).sp), modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
             !l.isSynced -> Column(Modifier.fillMaxSize().smoothVerticalScroll().padding(start = 24.dp, top = 90.dp, end = 48.dp, bottom = 90.dp)) { Text(l.plain, style = look.plainStyle()) }
             else -> LyricsView(l, remember { LyricsClock() }, look, Modifier.fillMaxSize()) { Player.seek(it) }
         }

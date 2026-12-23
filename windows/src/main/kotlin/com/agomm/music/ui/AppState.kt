@@ -24,6 +24,7 @@ sealed class Screen {
     data object History : Screen()
     data object Stats : Screen()
     data object Year : Screen()
+    data object Jam : Screen()
     data class ArtistView(val channelId: String, val name: String) : Screen()
     data class AlbumView(val browseId: String, val title: String, val cover: String?, val artist: String) : Screen()
     data class ArtistSongs(val channelId: String, val name: String) : Screen()
@@ -33,6 +34,10 @@ enum class SidePanel { None, Lyrics, Queue }
 
 /** Navegación (con atrás/adelante como en Spotify) y avisos breves. */
 object Nav {
+    /** Lo que se está compartiendo (ShareDialog). */
+    var share by mutableStateOf<ToShare?>(null)
+    /** Código de un Jam abierto desde un enlace. */
+    var jamCode by mutableStateOf<String?>(null)
     /** Pantalla completa: videoclip en lugar de la portada (modo vídeo). */
     var videoMode by mutableStateOf(false)
     private val back = ArrayDeque<Screen>()
@@ -61,6 +66,7 @@ object Nav {
     var showShortcuts by mutableStateOf(false)
     var showImport by mutableStateOf(false)
     var showSpotifyAccount by mutableStateOf(false)
+    var showYtAccount by mutableStateOf(false)
     var showEqualizer by mutableStateOf(false)
     var libraryFilter by mutableStateOf(0) // 0 playlists, 1 artistas
 

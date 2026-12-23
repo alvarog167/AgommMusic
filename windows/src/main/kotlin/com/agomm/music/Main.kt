@@ -44,17 +44,21 @@ fun main(args: Array<String>) {
         out.println("---- " + java.time.LocalDateTime.now() + " ----")
         System.setErr(out)
         System.setOut(out)
-        Thread.setDefaultUncaughtExceptionHandler { t, e -> out.println("Error en " + t.name); e.printStackTrace(out) }
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> out.println("Error en " + t.name); e.printStackTrace(out); runCatching { CrashReport.report(e, t.name) } }
     }
     // Solo una ventana: si ya está abierta, la mostramos y salimos
     // Enlace agomm://p/… (botón «Abrir en AgommMusic» de una playlist compartida)
-    val openLink = args.firstOrNull { PlaylistShare.parse(it) != null }
+    val openLink = args.firstOrNull { AppLinks.ours(it) }
     if (System.getenv("AGOMM_TEST") == null && LinkServer.focusExisting(openLink)) return
     YouTubeMusic.init(AppDirs.base)
+    Lang.init(AppDirs.data)
+    LyricsTranslator.init(AppDirs.data)
     Player.init()
+    JamPc.init()
     LinkServer.start()
     openLink?.let { LinkServer.openRequest = it }
     Recommender.start()
+    Discord.start()
     MediaKeys.start()
     Followed.migrate()
     Downloads.migrate()
@@ -71,6 +75,7 @@ fun main(args: Array<String>) {
                     // Sigue sonando; se vuelve a abrir desde el icono junto al reloj
                     windowVisible = false
                 } else {
+                    if (Jam.active) { Jam.leave(); Thread.sleep(450) } // que se enteren los demás
                     LinkServer.stop()
                     exitApplication()
                     Runtime.getRuntime().halt(0)
@@ -123,7 +128,7 @@ fun main(args: Array<String>) {
                 onDispose { tray?.let { t -> runCatching { java.awt.SystemTray.getSystemTray().remove(t) } } }
             }
             androidx.compose.runtime.LaunchedEffect(LinkServer.openRequest) {
-                LinkServer.openRequest?.let { PlaylistShare.open(it); LinkServer.openRequest = null }
+                LinkServer.openRequest?.let { AppLinks.open(it); LinkServer.openRequest = null }
             }
             androidx.compose.runtime.LaunchedEffect(LinkServer.focusRequests) {
                 if (LinkServer.focusRequests > 0) {
@@ -212,14 +217,14 @@ private fun setupTray(onOpen: () -> Unit): java.awt.TrayIcon? {
         mi.addActionListener { javax.swing.SwingUtilities.invokeLater(action) }
         menu.add(mi)
     }
-    item("Abrir AgommMusic") { onOpen() }
+    item(tr("Abrir AgommMusic")) { onOpen() }
     menu.addSeparator()
-    item("Reproducir / Pausa") { Player.toggle() }
-    item("Siguiente") { Player.next() }
-    item("Anterior") { Player.previous() }
-    item("Continuar en el móvil") { if (LinkServer.isLinked) LinkServer.handOffToPhone() }
+    item(tr("Reproducir / Pausa")) { Player.toggle() }
+    item(tr("Siguiente")) { Player.next() }
+    item(tr("Anterior")) { Player.previous() }
+    item(tr("Continuar en el móvil")) { if (LinkServer.isLinked) LinkServer.handOffToPhone() }
     menu.addSeparator()
-    item("Salir") { LinkServer.stop(); Runtime.getRuntime().halt(0) }
+    item(tr("Salir")) { if (Jam.active) { Jam.leave(); Thread.sleep(450) }; LinkServer.stop(); Runtime.getRuntime().halt(0) }
     val icon = java.awt.TrayIcon(img, "AgommMusic", menu)
     icon.isImageAutoSize = true
     icon.addActionListener { javax.swing.SwingUtilities.invokeLater { onOpen() } }

@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedContent
@@ -86,7 +87,7 @@ fun PlayCircleButton(playing: Boolean, size: Dp, loading: Boolean = false, conta
                 playing,
                 transitionSpec = { (scaleIn(initialScale = 0.5f) + fadeIn(tween(150))) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut(tween(100))) }
             ) { p ->
-                Icon(if (p) Ico.Pause else Ico.PlayArrow, if (p) "Pausar" else "Reproducir", tint = content, modifier = Modifier.size(size * 0.55f))
+                Icon(if (p) Ico.Pause else Ico.PlayArrow, if (p) tr("Pausar") else tr("Reproducir"), tint = content, modifier = Modifier.size(size * 0.55f))
             }
         }
     }
@@ -118,7 +119,7 @@ fun ShuffleButton(active: Boolean, size: Dp, inactive: Color = TextSub, smart: B
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {
         Box {
-            Icon(Ico.Shuffle, if (smart) "Aleatorio inteligente" else "Aleatorio", tint = tint, modifier = Modifier.size(size))
+            Icon(Ico.Shuffle, if (smart) tr("Aleatorio inteligente") else tr("Aleatorio"), tint = tint, modifier = Modifier.size(size))
             if (sparkle > 0.01f) {
                 Icon(
                     Ico.AutoAwesome, null, tint = Green,
@@ -180,7 +181,7 @@ fun LikeButton(liked: Boolean, size: Dp, inactive: Color = TextSub, onToggle: ()
     ) {
         Icon(
             if (liked) Ico.Favorite else Ico.FavoriteBorder,
-            if (liked) "Quitar de Me gusta" else "Me gusta", tint = tint,
+            if (liked) tr("Quitar de Me gusta") else tr("Me gusta"), tint = tint,
             modifier = Modifier.size(size).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
         )
     }

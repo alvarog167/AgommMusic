@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -156,7 +157,7 @@ fun GreenPlayButton(size: Dp = 48.dp, modifier: Modifier = Modifier, onClick: ()
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Icon(Ico.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(size * 0.55f)) }
+    ) { Icon(Ico.PlayArrow, tr("Reproducir"), tint = Color.Black, modifier = Modifier.size(size * 0.55f)) }
 }
 
 /** Icono que se ilumina al pasar el ratón. */

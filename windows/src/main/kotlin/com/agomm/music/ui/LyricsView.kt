@@ -48,6 +48,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
@@ -328,7 +329,8 @@ private class Sheet(private val line: LyricLine, private val look: LyricsLook, m
             return p.from + (p.to - p.from) * ((now - p.word.timeMs).toFloat() / (p.until - p.word.timeMs)).coerceIn(0f, 1f)
         }
     }
-    private class Block(val whole: TextLayoutResult, val rows: List<Row>, val y: Float)
+    /** [ink]: la traducción se ve algo menos que lo que se canta. */
+    private class Block(val whole: TextLayoutResult, val rows: List<Row>, val y: Float, val ink: Float = 1f)
 
     private val blocks: List<Block>
     val height: Int
@@ -358,6 +360,12 @@ private class Sheet(private val line: LyricLine, private val look: LyricsLook, m
             out += Block(whole, pieces.groupBy({ it.first }, { it.second }).values.map { Row(it) }, y)
             y += whole.size.height
         }
+        if (line.alt.isNotEmpty() && out.isNotEmpty()) {
+            val small = measurer.measure(line.alt, base.copy(fontSize = base.fontSize * 0.6f, lineHeight = base.lineHeight * 0.66f, fontWeight = FontWeight.SemiBold), constraints = limits)
+            y += small.size.height / small.lineCount * 0.22f
+            out += Block(small, emptyList(), y, 0.72f)
+            y += small.size.height
+        }
         blocks = out
         height = if (out.isEmpty()) (measurer.measure("♪", base).size.height * 0.8f).toInt() else y.toInt()
     }
@@ -368,7 +376,7 @@ private class Sheet(private val line: LyricLine, private val look: LyricsLook, m
         val now = if (on > 0.01f) motion.ms + SCREEN_MS else 0L
         for (b in blocks) {
             if (on <= 0.01f || b.rows.isEmpty()) {
-                drawText(b.whole, look.ink.copy(alpha = look.dim + (1 - look.dim) * on), Offset(0f, b.y))
+                drawText(b.whole, look.ink.copy(alpha = (look.dim + (1 - look.dim) * on) * b.ink), Offset(0f, b.y))
                 continue
             }
             for (r in b.rows) r.pieces.forEachIndexed { i, p -> piece(p, b.y, now, r.edge(i, now), r.soft, on, dim) }

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -82,7 +83,7 @@ object WidgetUpdater {
     private fun build(context: Context, song: Song?, playing: Boolean): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_player).apply {
             setTextViewText(R.id.widget_title, song?.title ?: "AgommMusic")
-            setTextViewText(R.id.widget_artist, song?.artist ?: "Toca ▶ para escuchar")
+            setTextViewText(R.id.widget_artist, song?.artist ?: tr("Toca ▶ para escuchar"))
             setImageViewResource(R.id.widget_play, if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
             val art = cover
             if (art != null && song?.thumbnailUrl == coverUrl) {

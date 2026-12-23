@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -96,6 +97,8 @@ private fun entryKey(entry: SpotifyAccount.Entry) = entry.id ?: "liked"
  */
 @Composable
 fun SpotifyAccountSheet(
+    /** La cuenta de YouTube Music en vez de la de Spotify. */
+    yt: Boolean = false,
     importedNames: Set<String>,
     onDismiss: () -> Unit,
     onImported: (title: String, songs: List<Song>) -> Unit,
@@ -104,7 +107,7 @@ fun SpotifyAccountSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var signedIn by remember { mutableStateOf(SpotifyAccount.isSignedIn(context)) }
+    var signedIn by remember { mutableStateOf(if (yt) com.example.mussicbrave.YtMusicAccount.isSignedIn else SpotifyAccount.isSignedIn(context)) }
     var account by remember { mutableStateOf<SpotifyAccount.Account?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
@@ -118,26 +121,32 @@ fun SpotifyAccountSheet(
     var finished by remember { mutableStateOf(false) }
     val importing = steps != null && !finished
 
+    // La sesión de YouTube Music es la de Google: al cerrar la pantalla se olvida
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (yt) com.example.mussicbrave.YtMusicAccount.forget() } }
+
     LaunchedEffect(signedIn, reloadKey) {
         if (!signedIn) return@LaunchedEffect
         account = null
         error = null
-        runCatching { SpotifyAccount.account(context) }
+        runCatching { if (yt) com.example.mussicbrave.YtMusicAccount.account() else SpotifyAccount.account(context) }
             .onSuccess { acc ->
                 account = acc
                 acc.library.forEach { e -> e.count?.let { counts[entryKey(e)] = it } }
             }
             .onFailure { e ->
-                if (e is SpotifyAccount.SignedOut) {
+                if (e is com.example.mussicbrave.YtMusicAccount.SignedOut) {
+                    com.example.mussicbrave.YtMusicAccount.forget()
+                    signedIn = false
+                } else if (e is SpotifyAccount.SignedOut) {
                     SpotifyAccount.signOut(context)
                     signedIn = false
-                } else error = e.message ?: "No se ha podido leer tu cuenta de Spotify"
+                } else error = e.message ?: if (yt) tr("No se ha podido leer tu cuenta de YouTube Music") else tr("No se ha podido leer tu cuenta de Spotify")
             }
     }
 
     // Cuántas canciones tiene cada lista: Spotify no lo da en la biblioteca, se pregunta poco a poco
     LaunchedEffect(account) {
-        val acc = account ?: return@LaunchedEffect
+        val acc = account?.takeIf { !yt } ?: return@LaunchedEffect
         val limiter = Semaphore(4)
         acc.library.filter { it.id != null && entryKey(it) !in counts }.forEach { entry ->
             launch {
@@ -158,6 +167,13 @@ fun SpotifyAccountSheet(
             for (entry in lists) {
                 updateStep(entry, ImportStep.Reading(0, counts[entryKey(entry)] ?: 0))
                 val result = runCatching {
+                    // Las de YouTube Music ya son las mismas canciones: no hay que buscarlas
+                    if (yt) {
+                        val total = counts[entryKey(entry)] ?: 0
+                        val (songs, gone) = com.example.mussicbrave.YtMusicAccount.songs(entry.id) { n -> scope.launch { updateStep(entry, ImportStep.Reading(n, maxOf(n, total).takeIf { total > 0 } ?: 0)) } }
+                        return@runCatching if (songs.isEmpty()) PlaylistImportResult.Failure(tr("La playlist está vacía"))
+                        else PlaylistImportResult.Success(entry.name, songs, if (gone > 0) tr("{0} no disponibles", gone) else null)
+                    }
                     val tracks = SpotifyAccount.tracks(context, entry) { done, total ->
                         scope.launch { updateStep(entry, ImportStep.Reading(done, total)) }
                     }
@@ -170,8 +186,8 @@ fun SpotifyAccountSheet(
                         val added = onLiked(result.songs)
                         val already = result.songs.size - added
                         val note = listOfNotNull(
-                            "a tus Me gusta",
-                            already.takeIf { it > 0 }?.let { "$it ya estaban" },
+                            tr("a tus Me gusta"),
+                            already.takeIf { it > 0 }?.let { tr("{0} ya estaban", it) },
                             result.note
                         ).joinToString(" · ")
                         updateStep(entry, ImportStep.Done(added, note))
@@ -208,14 +224,15 @@ fun SpotifyAccountSheet(
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 val name = account?.name.orEmpty()
                 val subtitle = when {
-                        steps != null && finished -> "Importación terminada"
-                        steps != null -> "Importando tus listas…"
-                        !signedIn -> "Conecta tu cuenta"
-                        else -> "Elige qué traer de Spotify"
+                        steps != null && finished -> tr("Importación terminada")
+                        steps != null -> tr("Importando tus listas…")
+                        !signedIn -> tr("Conecta tu cuenta")
+                        yt -> tr("Elige qué traer de YouTube Music")
+                        else -> tr("Elige qué traer de Spotify")
                     }
-                val greeting: @Composable () -> Unit = { Greeting(name, subtitle) }
+                val greeting: @Composable () -> Unit = { Greeting(name, subtitle, if (yt) tr("Tu cuenta de YouTube Music") else tr("Tu cuenta de Spotify")) }
                 TopBar(
-                    showSignOut = signedIn && steps == null,
+                    showSignOut = signedIn && steps == null && !yt,
                     onClose = { close() },
                     onSignOut = {
                         SpotifyAccount.signOut(context)
@@ -227,13 +244,13 @@ fun SpotifyAccountSheet(
                 )
                 val acc = account
                 when {
-                    !signedIn -> { greeting(); SpotifyLoginWebView(Modifier.weight(1f)) { signedIn = true } }
-                    error != null -> Message(Modifier.weight(1f), error.orEmpty(), "Reintentar") { reloadKey++ }
+                    !signedIn -> { greeting(); if (yt) YtLogin(Modifier.weight(1f)) { signedIn = true } else SpotifyLoginWebView(Modifier.weight(1f)) { signedIn = true } }
+                    error != null -> Message(Modifier.weight(1f), error.orEmpty(), tr("Reintentar")) { reloadKey++ }
                     acc == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = SpotifyGreen)
                             Spacer(Modifier.height(12.dp))
-                            Text("Leyendo tu biblioteca…", color = SpotifyTextSecondary)
+                            Text(tr("Leyendo tu biblioteca…"), color = SpotifyTextSecondary)
                         }
                     }
                     steps != null -> ProgressList(Modifier.weight(1f), steps.orEmpty(), greeting)
@@ -269,11 +286,11 @@ fun SpotifyAccountSheet(
 @Composable
 private fun TopBar(showSignOut: Boolean, onClose: () -> Unit, onSignOut: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Ico.Close, "Cerrar", tint = Color.White) }
+        IconButton(onClick = onClose) { Icon(Ico.Close, tr("Cerrar"), tint = Color.White) }
         Spacer(Modifier.weight(1f))
         if (showSignOut) {
             Text(
-                "Cerrar sesión", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                tr("Cerrar sesión"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50))
                     .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
                     .clickable(onClick = onSignOut).padding(horizontal = 14.dp, vertical = 7.dp)
@@ -284,7 +301,7 @@ private fun TopBar(showSignOut: Boolean, onClose: () -> Unit, onSignOut: () -> U
 
 /** Saludo con la inicial del usuario; va dentro de la lista para que se desplace con ella. */
 @Composable
-private fun Greeting(name: String, subtitle: String) {
+private fun Greeting(name: String, subtitle: String, unnamed: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -296,7 +313,7 @@ private fun Greeting(name: String, subtitle: String) {
             Spacer(Modifier.width(14.dp))
             Column {
                 Text(
-                    if (name.isNotBlank()) "Hola, $name" else "Tu cuenta de Spotify",
+                    if (name.isNotBlank()) tr("Hola, {0}", name) else unnamed,
                     color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
@@ -350,9 +367,9 @@ private fun Picker(
             SearchField(query, onQuery)
         }
         if (liked != null && matches(liked)) item(key = "liked") {
-            LikedCard(liked, counts[entryKey(liked)], liked in selected, "Me gusta" in importedNames, likedToApp, onLikedToApp) { toggle(liked) }
+            LikedCard(liked, counts[entryKey(liked)], liked in selected, tr("Me gusta") in importedNames, likedToApp, onLikedToApp) { toggle(liked) }
         }
-        listOf("Tus listas" to mine, "Listas que sigues" to followed).forEach { (title, list) ->
+        listOf(tr("Tus listas") to mine, tr("Listas que sigues") to followed).forEach { (title, list) ->
             if (list.isNotEmpty()) {
                 item(key = "h_$title") {
                     SectionHeader(title, list.size, allSelected = list.all { it in selected }) {
@@ -365,7 +382,7 @@ private fun Picker(
             }
         }
         if (q.isNotEmpty() && mine.isEmpty() && followed.isEmpty() && (liked == null || !matches(liked))) item(key = "empty") {
-            Text("Ninguna lista coincide con «$query»", color = SpotifyTextSecondary, modifier = Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center)
+            Text(tr("Ninguna lista coincide con «{0}»", query), color = SpotifyTextSecondary, modifier = Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center)
         }
     }
 }
@@ -381,7 +398,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
         Icon(Ico.Search, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Buscar en tus listas", color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
+            if (query.isEmpty()) Text(tr("Buscar en tus listas"), color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
             BasicTextField(
                 value = query, onValueChange = onQuery, singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
@@ -390,7 +407,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             )
         }
         if (query.isNotEmpty()) {
-            Icon(Ico.Close, "Borrar", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp).clickable { onQuery("") })
+            Icon(Ico.Close, tr("Borrar"), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp).clickable { onQuery("") })
         }
     }
 }
@@ -420,7 +437,7 @@ private fun LikedCard(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(entry.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-            Text(count?.let { "$it canciones" } ?: "Tus canciones guardadas", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+            Text(count?.let { tr("{0} canciones", it) } ?: tr("Tus canciones guardadas"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
             if (imported && !toApp) ImportedBadge(onDark = true)
         }
         SelectCircle(checked, onLight = false)
@@ -428,10 +445,10 @@ private fun LikedCard(
         // Al marcarla: dónde van esas canciones
         AnimatedVisibility(checked) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                Text("¿Dónde las guardo?", color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+                Text(tr("¿Dónde las guardo?"), color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DestinationChip(Modifier.weight(1f), Ico.Favorite, "En mis Me gusta", "Sin repetir las que ya tienes", toApp) { onToApp(true) }
-                    DestinationChip(Modifier.weight(1f), Ico.QueueMusic, "Playlist nueva", "Una lista «Me gusta» aparte", !toApp) { onToApp(false) }
+                    DestinationChip(Modifier.weight(1f), Ico.Favorite, tr("En mis Me gusta"), tr("Sin repetir las que ya tienes"), toApp) { onToApp(true) }
+                    DestinationChip(Modifier.weight(1f), Ico.QueueMusic, tr("Playlist nueva"), tr("Una lista «Me gusta» aparte"), !toApp) { onToApp(false) }
                 }
                 Spacer(Modifier.height(6.dp))
             }
@@ -471,7 +488,7 @@ private fun SectionHeader(title: String, size: Int, allSelected: Boolean, onTogg
         Text("  $size", color = SpotifyTextSecondary, fontSize = 14.sp)
         Spacer(Modifier.weight(1f))
         Text(
-            if (allSelected) "Quitar todas" else "Marcar todas",
+            if (allSelected) tr("Quitar todas") else tr("Marcar todas"),
             color = SpotifyGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggleAll).padding(8.dp)
         )
@@ -493,7 +510,7 @@ private fun PlaylistRow(entry: SpotifyAccount.Entry, count: Int?, checked: Boole
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(entry.name, color = if (checked) SpotifyGreen else Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(entry.owner.takeIf { it.isNotBlank() }, count?.let { "$it canciones" } ?: "…").joinToString(" · ")
+            val sub = listOfNotNull(entry.owner.takeIf { it.isNotBlank() }, count?.let { tr("{0} canciones", it) } ?: "…").joinToString(" · ")
             Text(sub, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (imported) ImportedBadge(onDark = false)
         }
@@ -542,10 +559,10 @@ private fun ProgressList(modifier: Modifier, steps: List<Pair<SpotifyAccount.Ent
                 Column(Modifier.weight(1f)) {
                     Text(entry.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val (label, fraction) = when (step) {
-                        ImportStep.Waiting -> "En espera" to null
-                        is ImportStep.Reading -> (if (step.total > 0) "Leyendo de Spotify ${step.done}/${step.total}" else "Leyendo de Spotify…") to null
-                        is ImportStep.Searching -> "Buscando ${step.done}/${step.total}" to (if (step.total > 0) step.done.toFloat() / step.total else 0f)
-                        is ImportStep.Done -> ("${step.songs} canciones" + (step.note?.let { " · $it" } ?: "")) to null
+                        ImportStep.Waiting -> tr("En espera") to null
+                        is ImportStep.Reading -> (if (step.total > 0) tr("Leyendo {0}/{1}", step.done, step.total) else if (step.done > 0) tr("Leyendo… {0}", step.done) else tr("Leyendo…")) to null
+                        is ImportStep.Searching -> tr("Buscando {0}/{1}", step.done, step.total) to (if (step.total > 0) step.done.toFloat() / step.total else 0f)
+                        is ImportStep.Done -> (tr("{0} canciones", step.songs) + (step.note?.let { " · $it" } ?: "")) to null
                         is ImportStep.Failed -> step.message to null
                     }
                     Text(
@@ -599,25 +616,25 @@ private fun BottomBar(
                 val songs = steps.sumOf { (it.second as? ImportStep.Done)?.songs ?: 0 }
                 val failed = steps.count { it.second is ImportStep.Failed }
                 Text(
-                    if (finished) "Listo: ${steps.size - failed} de ${steps.size} listas · $songs canciones" else "Lista ${minOf(done + 1, steps.size)} de ${steps.size}",
+                    if (finished) tr("Listo: {0} de {1} listas · {2} canciones", steps.size - failed, steps.size, songs) else tr("Lista {0} de {1}", minOf(done + 1, steps.size), steps.size),
                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp
                 )
                 if (!finished) {
-                    Text("Puedes dejar la app abierta; no cierres esta pantalla", color = SpotifyTextSecondary, fontSize = 12.sp)
+                    Text(tr("Puedes dejar la app abierta; no cierres esta pantalla"), color = SpotifyTextSecondary, fontSize = 12.sp)
                 } else {
                     Spacer(Modifier.height(10.dp))
-                    PillButton("Ver en mi biblioteca", enabled = true, onClick = onDone)
+                    PillButton(tr("Ver en mi biblioteca"), enabled = true, onClick = onDone)
                 }
             }
             else -> {
                 Text(
-                    if (selectedCount == 0) "Marca las listas que quieras traer"
-                    else "$selectedCount ${if (selectedCount == 1) "lista" else "listas"}" +
-                        (if (selectedSongs > 0) " · ${if (countsKnown) "" else "más de "}$selectedSongs canciones" else ""),
+                    if (selectedCount == 0) tr("Marca las listas que quieras traer")
+                    else "$selectedCount ${if (selectedCount == 1) tr("lista") else tr("listas")}" +
+                        (if (selectedSongs > 0) tr(" · {0}{1} canciones", if (countsKnown) "" else tr("más de "), selectedSongs) else ""),
                     color = if (selectedCount == 0) SpotifyTextSecondary else Color.White, fontSize = 13.sp
                 )
                 Spacer(Modifier.height(10.dp))
-                PillButton(if (selectedCount == 0) "Importar" else "Importar $selectedCount", enabled = selectedCount > 0, onClick = onImport)
+                PillButton(if (selectedCount == 0) tr("Importar") else tr("Importar {0}", selectedCount), enabled = selectedCount > 0, onClick = onImport)
             }
         }
     }
@@ -648,7 +665,23 @@ private fun SpotifyLoginWebView(modifier: Modifier, onSignedIn: () -> Unit) {
     LaunchedEffect(Unit) { open() }
     Message(
         modifier,
-        "Inicia sesión en Spotify con tu correo para ver tus listas. Solo se leen para importarlas; la contraseña la escribes en la web de Spotify, no pasa por AgommMusic.",
-        "Iniciar sesión en Spotify"
+        tr("Inicia sesión en Spotify con tu correo para ver tus listas. Solo se leen para importarlas; la contraseña la escribes en la web de Spotify, no pasa por AgommMusic."),
+        tr("Iniciar sesión en Spotify")
+    ) { open() }
+}
+
+/** Lo mismo con YouTube Music: la entrada de Google. */
+@Composable
+private fun YtLogin(modifier: Modifier, onSignedIn: () -> Unit) {
+    val context = LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { if (com.example.mussicbrave.YtMusicAccount.isSignedIn) onSignedIn() }
+    val open = { launcher.launch(android.content.Intent(context, SpotifyLoginActivity::class.java).putExtra(SpotifyLoginActivity.YOUTUBE, true)) }
+    LaunchedEffect(Unit) { open() }
+    Message(
+        modifier,
+        tr("Entra en YouTube Music con tu cuenta de Google para ver tus playlists. Solo se leen para importarlas: la contraseña la escribes en la web de Google y AgommMusic no guarda la sesión."),
+        tr("Entrar en YouTube Music")
     ) { open() }
 }

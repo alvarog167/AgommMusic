@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import android.app.KeyguardManager
 import android.os.Build
@@ -94,7 +95,7 @@ class AlarmActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
         val alarm = MusicAlarm.get(this, MusicAlarm.ringingId)
-        val title = alarm?.let { it.label.ifBlank { it.title } } ?: "Despertador"
+        val title = alarm?.let { it.label.ifBlank { it.title } } ?: tr("Despertador")
         setContent {
             SpotifyTheme {
                 AlarmScreen(
@@ -209,10 +210,10 @@ private fun AlarmScreen(sourceTitle: String, snoozeMinutes: Int?, onSnooze: () -
             Text(
                 SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)),
                 color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.semantics { contentDescription = "Hora actual" }
+                modifier = Modifier.semantics { contentDescription = tr("Hora actual") }
             )
             Text(
-                SimpleDateFormat("EEEE, d 'de' MMMM", Locale("es", "ES")).format(Date(now)).replaceFirstChar { it.uppercase() },
+                SimpleDateFormat(tr("EEEE, d 'de' MMMM"), com.example.mussicbrave.Lang.locale).format(Date(now)).replaceFirstChar { it.uppercase() },
                 color = Color.White.copy(alpha = 0.8f), fontSize = 17.sp
             )
 
@@ -245,7 +246,7 @@ private fun AlarmScreen(sourceTitle: String, snoozeMinutes: Int?, onSnooze: () -
                 ) {
                     com.example.mussicbrave.ui.components.Artwork(
                         song?.thumbnailUrl,
-                        Modifier.fillMaxSize().semantics { contentDescription = song?.let { "Portada de " + it.title } ?: "Portada" },
+                        Modifier.fillMaxSize().semantics { contentDescription = song?.let { tr("Portada de ") + it.title } ?: tr("Portada") },
                         CircleShape
                     )
                     // Agujero del vinilo
@@ -261,7 +262,7 @@ private fun AlarmScreen(sourceTitle: String, snoozeMinutes: Int?, onSnooze: () -
             ) { s ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        s?.title ?: "Buenos días",
+                        s?.title ?: tr("Buenos días"),
                         color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                     )
@@ -284,7 +285,7 @@ private fun AlarmScreen(sourceTitle: String, snoozeMinutes: Int?, onSnooze: () -
                 ) {
                     Icon(Ico.Snooze, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("Posponer $snoozeMinutes min", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Posponer {0} min", snoozeMinutes), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
                 // Detener: el botón grande, con un brillo que lo recorre para que se vea a la primera
                 val shine by infinite.animateFloat(-1f, 2f, infiniteRepeatable(tween(2_600)), label = "shine")
@@ -307,9 +308,9 @@ private fun AlarmScreen(sourceTitle: String, snoozeMinutes: Int?, onSnooze: () -
                                 )
                             )
                         }
-                ) { Text("Detener", fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(tr("Detener"), fontSize = 19.sp, fontWeight = FontWeight.Bold) }
                 TextButton(onClick = onKeepListening, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("Seguir escuchando", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Seguir escuchando"), color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

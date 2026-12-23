@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -222,7 +223,7 @@ fun ArtistScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                             .graphicsLayer { alpha = 1f - collapse }
                     ) {
-                        Text("Artista", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Artista"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             name,
                             color = Color.White,
@@ -250,7 +251,7 @@ fun ArtistScreen(
                             com.example.mussicbrave.ui.components.ShuffleGlyph(controller.shuffle, controller.smartShuffle, SpotifyTextSecondary, 28.dp)
                         }
                         IconButton(onClick = { popular.firstOrNull()?.let { actions.openCollection(MusicCollection.Radio(it)) } }) {
-                            Icon(Ico.Radio, "Radio del artista", tint = SpotifyTextSecondary, modifier = Modifier.size(26.dp))
+                            Icon(Ico.Radio, tr("Radio del artista"), tint = SpotifyTextSecondary, modifier = Modifier.size(26.dp))
                         }
                         Spacer(Modifier.width(8.dp))
                         loaded?.page?.let { page ->
@@ -270,7 +271,7 @@ fun ArtistScreen(
                             ) {
                                 AnimatedContent(following, label = "followText") { isFollowing ->
                                     Text(
-                                        if (isFollowing) "Siguiendo" else "Seguir",
+                                        if (isFollowing) tr("Siguiendo") else tr("Seguir"),
                                         color = if (isFollowing) SpotifyGreen else Color.White,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold
@@ -294,7 +295,7 @@ fun ArtistScreen(
                     ) {
                         Icon(Ico.CloudOff, null, tint = SpotifyTextSecondary, modifier = Modifier.size(48.dp))
                         Text(
-                            "No se ha podido cargar el perfil de $name",
+                            tr("No se ha podido cargar el perfil de {0}", name),
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
@@ -306,14 +307,14 @@ fun ArtistScreen(
                                 .background(Color.White)
                                 .padding(horizontal = 22.dp, vertical = 10.dp)
                         ) {
-                            Text("Reintentar", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text(tr("Reintentar"), color = Color.Black, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
                 is ArtistLoad.Loaded -> {
                     val page = state.page
                     if (popular.isNotEmpty()) {
-                        item(key = "popular-title") { SectionTitle("Populares") }
+                        item(key = "popular-title") { SectionTitle(tr("Populares")) }
                         val shown = if (showAllPopular) popular.take(10) else popular.take(5)
                         itemsIndexed(shown, key = { _, s -> "pop-${s.id}" }) { index, song ->
                             SongRow(
@@ -330,7 +331,7 @@ fun ArtistScreen(
                         if (popular.size > 5) {
                             item(key = "popular-more") {
                                 Text(
-                                    if (showAllPopular) "Ver menos" else "Ver más",
+                                    if (showAllPopular) tr("Ver menos") else tr("Ver más"),
                                     color = SpotifyTextSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
@@ -352,7 +353,7 @@ fun ArtistScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Todas las canciones",
+                                tr("Todas las canciones"),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 21.sp,
@@ -375,7 +376,7 @@ fun ArtistScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    if (total > 0) "Cargando discografía… $done de $total lanzamientos" else "Buscando toda su música…",
+                                    if (total > 0) tr("Cargando discografía… {0} de {1} lanzamientos", done, total) else tr("Buscando toda su música…"),
                                     color = SpotifyTextSecondary,
                                     fontSize = 13.sp
                                 )
@@ -389,7 +390,7 @@ fun ArtistScreen(
                             isCurrent = controller.currentSong?.id == song.id,
                             isPlaying = controller.isPlaying,
                             isLiked = library.isLiked(song.id),
-                            onClick = { actions.play(allSongs, index, "Todo de ${page.name}") },
+                            onClick = { actions.play(allSongs, index, tr("Todo de {0}", page.name)) },
                             onMore = { actions.showSongOptions(song, null) },
                             modifier = Modifier.animateItem().staggeredEnter(index),
                             number = index + 1
@@ -415,7 +416,7 @@ fun ArtistScreen(
                                         .padding(horizontal = 22.dp, vertical = 10.dp)
                                 ) {
                                     Text(
-                                        if (allDone) "Ver las ${allSongs.size} canciones" else "Ver todas las canciones",
+                                        if (allDone) tr("Ver las {0} canciones", allSongs.size) else tr("Ver todas las canciones"),
                                         color = Color.White,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
@@ -427,7 +428,7 @@ fun ArtistScreen(
 
                     val discography = releases.ifEmpty { page.albums }
                     if (discography.isNotEmpty()) {
-                        item(key = "albums-title") { SectionTitle("Discografía · ${discography.size}") }
+                        item(key = "albums-title") { SectionTitle(tr("Discografía · {0}", discography.size)) }
                         item(key = "albums") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -451,7 +452,7 @@ fun ArtistScreen(
                     }
 
                     if (page.latest.isNotEmpty()) {
-                        item(key = "latest-title") { SectionTitle("Lo más reciente") }
+                        item(key = "latest-title") { SectionTitle(tr("Lo más reciente")) }
                         item(key = "latest") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -461,7 +462,7 @@ fun ArtistScreen(
                                     AlbumCard(
                                         title = song.title,
                                         subtitle = song.artist,
-                                        onClick = { actions.play(page.latest, index, "Lo más reciente de ${page.name}") }
+                                        onClick = { actions.play(page.latest, index, tr("Lo más reciente de {0}", page.name)) }
                                     ) {
                                         Artwork(song.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(6.dp))
                                     }
@@ -471,7 +472,7 @@ fun ArtistScreen(
                     }
 
                     if (page.playlists.isNotEmpty()) {
-                        item(key = "pl-title") { SectionTitle("Playlists de ${page.name}") }
+                        item(key = "pl-title") { SectionTitle(tr("Playlists de {0}", page.name)) }
                         item(key = "pls") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -495,7 +496,7 @@ fun ArtistScreen(
                     }
 
                     if (similar.isNotEmpty()) {
-                        item(key = "similar-title") { SectionTitle("A los fans también les gusta") }
+                        item(key = "similar-title") { SectionTitle(tr("A los fans también les gusta")) }
                         item(key = "similar") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -534,7 +535,7 @@ fun ArtistScreen(
                         .background(Color.Black.copy(alpha = 0.35f * (1f - collapse))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Ico.ArrowBack, "Volver", tint = Color.White)
+                    Icon(Ico.ArrowBack, tr("Volver"), tint = Color.White)
                 }
             }
             Text(

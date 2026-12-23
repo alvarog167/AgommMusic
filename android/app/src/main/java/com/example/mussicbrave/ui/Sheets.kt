@@ -2,6 +2,7 @@
 
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
@@ -178,31 +179,32 @@ fun SongOptionsSheet(
         SheetSongHeader(song)
         SheetAction(
             if (isLiked) Ico.Favorite else Ico.FavoriteBorder,
-            if (isLiked) "Quitar de Tus me gusta" else "Añadir a Tus me gusta",
+            if (isLiked) tr("Quitar de Tus me gusta") else tr("Añadir a Tus me gusta"),
             if (isLiked) SpotifyGreen else SpotifyTextSecondary
         ) { dismiss(onToggleLike) }
-        SheetAction(Ico.PlaylistAdd, "Añadir a playlist") { dismiss(onAddToPlaylist) }
-        SheetAction(Ico.PlaylistPlay, "Reproducir a continuación") { dismiss(onPlayNext) }
-        SheetAction(Ico.QueueMusic, "Añadir a la cola") { dismiss(onAddToQueue) }
-        SheetAction(Ico.Radio, "Ir a la radio de la canción") { dismiss(onStartRadio) }
-        onPlayOnPc?.let { SheetAction(Ico.SendToPc, "Escuchar en el PC", SpotifyGreen) { dismiss(it) } }
+        SheetAction(Ico.PlaylistAdd, tr("Añadir a playlist")) { dismiss(onAddToPlaylist) }
+        SheetAction(Ico.PlaylistPlay, tr("Reproducir a continuación")) { dismiss(onPlayNext) }
+        SheetAction(Ico.QueueMusic, tr("Añadir a la cola")) { dismiss(onAddToQueue) }
+        if (com.example.mussicbrave.Jam.room != null) SheetAction(Ico.Group, tr("Añadir al Jam"), SpotifyGreen) { dismiss { com.example.mussicbrave.Jam.add(song) } }
+        SheetAction(Ico.Radio, tr("Ir a la radio de la canción")) { dismiss(onStartRadio) }
+        onPlayOnPc?.let { SheetAction(Ico.SendToPc, tr("Escuchar en el PC"), SpotifyGreen) { dismiss(it) } }
         // Un «Ir a …» por cada artista de la canción
         val artists = com.example.mussicbrave.splitArtists(song.artist)
-        if (artists.size <= 1) SheetAction(Ico.Person, "Ir al artista") { dismiss { onGoToArtist(com.example.mussicbrave.primaryArtist(song.artist)) } }
-        else artists.forEach { name -> SheetAction(Ico.Person, "Ir a $name") { dismiss { onGoToArtist(name) } } }
+        if (artists.size <= 1) SheetAction(Ico.Person, tr("Ir al artista")) { dismiss { onGoToArtist(com.example.mussicbrave.primaryArtist(song.artist)) } }
+        else artists.forEach { name -> SheetAction(Ico.Person, tr("Ir a {0}", name)) { dismiss { onGoToArtist(name) } } }
         SheetAction(
             if (isDownloaded) com.example.mussicbrave.ui.components.AppIcons.Downloaded else com.example.mussicbrave.ui.components.AppIcons.Download,
-            if (isDownloaded) "Quitar descarga" else "Descargar",
+            if (isDownloaded) tr("Quitar descarga") else tr("Descargar"),
             if (isDownloaded) SpotifyGreen else SpotifyTextSecondary
         ) { dismiss(onToggleDownload) }
-        SheetAction(Ico.Share, "Compartir") { dismiss(onShare) }
-        SheetAction(Ico.Alarm, "Despertarme con esta canción") { dismiss(onUseAsAlarm) }
+        SheetAction(Ico.Share, tr("Compartir")) { dismiss(onShare) }
+        SheetAction(Ico.Alarm, tr("Despertarme con esta canción")) { dismiss(onUseAsAlarm) }
         if (from is MusicCollection.UserPlaylist && onRemoveFromPlaylist != null) {
-            SheetAction(Ico.RemoveCircleOutline, "Quitar de esta playlist") { dismiss(onRemoveFromPlaylist) }
+            SheetAction(Ico.RemoveCircleOutline, tr("Quitar de esta playlist")) { dismiss(onRemoveFromPlaylist) }
         }
         // Como en Spotify: deja de recomendarte esto en mixes, radios y autoplay
-        SheetAction(Ico.Block, "No me interesa esta canción") { dismiss(onNotInterested) }
-        SheetAction(Ico.PersonOff, "No me interesa ${com.example.mussicbrave.primaryArtist(song.artist)}") { dismiss(onHideArtist) }
+        SheetAction(Ico.Block, tr("No me interesa esta canción")) { dismiss(onNotInterested) }
+        SheetAction(Ico.PersonOff, tr("No me interesa {0}", com.example.mussicbrave.primaryArtist(song.artist))) { dismiss(onHideArtist) }
     }
 }
 
@@ -217,7 +219,7 @@ fun AddToPlaylistSheet(
 ) {
     SpotifySheet(onDismiss) { dismiss ->
         Text(
-            "Añadir a playlist",
+            tr("Añadir a playlist"),
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
@@ -232,7 +234,7 @@ fun AddToPlaylistSheet(
                     .background(Color.White)
                     .padding(horizontal = 22.dp, vertical = 10.dp)
             ) {
-                Text("Nueva playlist", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(tr("Nueva playlist"), color = Color.Black, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -256,7 +258,7 @@ fun AddToPlaylistSheet(
         }
         if (playlists.isEmpty()) {
             Text(
-                "Aún no tienes playlists. Crea una para añadir \"${song.title}\".",
+                tr("Aún no tienes playlists. Crea una para añadir \"{0}\".", song.title),
                 color = SpotifyTextSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(24.dp)
@@ -291,16 +293,16 @@ fun PlaylistOptionsSheet(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color.White.copy(alpha = 0.1f))
-        SheetAction(Ico.PlayArrow, "Reproducir") { dismiss(onPlay) }
-        SheetAction(Ico.Shuffle, "Reproducir en aleatorio") { dismiss(onShuffle) }
-        onPlayOnPc?.let { SheetAction(Ico.SendToPc, "Escuchar en el PC", SpotifyGreen) { dismiss(it) } }
-        SheetAction(Ico.Share, "Compartir playlist") { dismiss(onShare) }
-        onAddFromOther?.let { SheetAction(Ico.Add, "Añadir canciones de otra playlist") { dismiss(it) } }
-        onAddToOther?.let { SheetAction(Ico.Add, "Añadir a otra playlist") { dismiss(it) } }
-        SheetAction(Ico.Alarm, "Despertarme con esta playlist") { dismiss(onUseAsAlarm) }
-        SheetAction(Ico.Alarm, "Usar en el Reloj del móvil (cambia cada día)") { dismiss(onUseInClock) }
-        SheetAction(Ico.Edit, "Cambiar nombre") { dismiss(onRename) }
-        SheetAction(Ico.Delete, "Eliminar playlist", Color(0xFFE35A5A)) { dismiss(onDelete) }
+        SheetAction(Ico.PlayArrow, tr("Reproducir")) { dismiss(onPlay) }
+        SheetAction(Ico.Shuffle, tr("Reproducir en aleatorio")) { dismiss(onShuffle) }
+        onPlayOnPc?.let { SheetAction(Ico.SendToPc, tr("Escuchar en el PC"), SpotifyGreen) { dismiss(it) } }
+        SheetAction(Ico.Share, tr("Compartir playlist")) { dismiss(onShare) }
+        onAddFromOther?.let { SheetAction(Ico.Add, tr("Añadir canciones de otra playlist")) { dismiss(it) } }
+        onAddToOther?.let { SheetAction(Ico.Add, tr("Añadir a otra playlist")) { dismiss(it) } }
+        SheetAction(Ico.Alarm, tr("Despertarme con esta playlist")) { dismiss(onUseAsAlarm) }
+        SheetAction(Ico.Alarm, tr("Usar en el Reloj del móvil (cambia cada día)")) { dismiss(onUseInClock) }
+        SheetAction(Ico.Edit, tr("Cambiar nombre")) { dismiss(onRename) }
+        SheetAction(Ico.Delete, tr("Eliminar playlist"), Color(0xFFE35A5A)) { dismiss(onDelete) }
     }
 }
 
@@ -308,7 +310,7 @@ fun PlaylistOptionsSheet(
 fun QueueSheet(controller: PlayerController, onDismiss: () -> Unit) {
     SpotifySheet(onDismiss) { dismiss ->
         Text(
-            "Cola",
+            tr("Cola"),
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
@@ -334,13 +336,13 @@ fun QueueSheet(controller: PlayerController, onDismiss: () -> Unit) {
         LazyColumn(Modifier.heightIn(max = 520.dp), state = listState) {
             controller.currentSong?.let { song ->
                 item(key = "now") {
-                    QueueHeader("Sonando ahora")
+                    QueueHeader(tr("Sonando ahora"))
                     QueueRow(song, isCurrent = true, isPlaying = controller.isPlaying, onClick = {}, onRemove = null)
                 }
             }
             if (upcoming.isNotEmpty()) {
                 item(key = "next-title") {
-                    QueueHeader("A continuación de: ${controller.source.ifBlank { "tu música" }}")
+                    QueueHeader(tr("A continuación de: {0}", controller.source.ifBlank { tr("tu música") }))
                 }
             }
             itemsIndexed(upcomingKeyed, key = { _, entry -> entry.first }) { offset, entry ->
@@ -357,7 +359,7 @@ fun QueueSheet(controller: PlayerController, onDismiss: () -> Unit) {
                         modifier = Modifier.background(if (dragging) Color(0xFF3A3A3A) else Color.Transparent),
                         handle = {
                             Icon(
-                                Ico.DragHandle, "Mover",
+                                Ico.DragHandle, tr("Mover"),
                                 tint = if (dragging) SpotifyGreen else SpotifyTextSecondary,
                                 modifier = Modifier
                                     .size(44.dp)
@@ -371,7 +373,7 @@ fun QueueSheet(controller: PlayerController, onDismiss: () -> Unit) {
             if (upcoming.isEmpty()) {
                 item(key = "autoplay") {
                     Text(
-                        if (controller.autoplay) "Cuando acabe, seguirán sonando canciones parecidas" else "No hay más canciones en la cola",
+                        if (controller.autoplay) tr("Cuando acabe, seguirán sonando canciones parecidas") else tr("No hay más canciones en la cola"),
                         color = SpotifyTextSecondary,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(20.dp)
@@ -424,7 +426,7 @@ private fun QueueRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Añadida por el aleatorio inteligente
                 if (recommended) {
-                    Icon(Ico.AutoAwesome, "Recomendada", tint = SpotifyGreen, modifier = Modifier.size(13.dp))
+                    Icon(Ico.AutoAwesome, tr("Recomendada"), tint = SpotifyGreen, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(song.artist, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1)
@@ -435,7 +437,7 @@ private fun QueueRow(
         }
         onRemove?.let {
             IconButton(onClick = it) {
-                Icon(Ico.RemoveCircleOutline, "Quitar de la cola", tint = SpotifyTextSecondary)
+                Icon(Ico.RemoveCircleOutline, tr("Quitar de la cola"), tint = SpotifyTextSecondary)
             }
         }
         handle?.invoke()
@@ -447,7 +449,7 @@ private fun QueueRow(
 fun SleepTimerSheet(state: SleepTimer.State, onDismiss: () -> Unit) {
     SpotifySheet(onDismiss) { dismiss ->
         Text(
-            "Temporizador",
+            tr("Temporizador"),
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
@@ -457,10 +459,10 @@ fun SleepTimerSheet(state: SleepTimer.State, onDismiss: () -> Unit) {
             when (state) {
                 is SleepTimer.State.At -> {
                     val minutes = ((state.endsAtMs - System.currentTimeMillis()) / 60_000L + 1).coerceAtLeast(1)
-                    "La música se parará en $minutes min"
+                    tr("La música se parará en {0} min", minutes)
                 }
-                SleepTimer.State.EndOfSong -> "La música se parará al acabar la canción"
-                SleepTimer.State.Off -> "La música se parará sola pasado el tiempo que elijas"
+                SleepTimer.State.EndOfSong -> tr("La música se parará al acabar la canción")
+                SleepTimer.State.Off -> tr("La música se parará sola pasado el tiempo que elijas")
             },
             color = SpotifyTextSecondary,
             fontSize = 13.sp,
@@ -468,13 +470,13 @@ fun SleepTimerSheet(state: SleepTimer.State, onDismiss: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         listOf(5, 10, 15, 30, 45, 60, 90).forEach { minutes ->
-            SheetAction(Ico.Bedtime, if (minutes < 60) "$minutes minutos" else "${minutes / 60} h${if (minutes % 60 > 0) " ${minutes % 60} min" else ""}") {
+            SheetAction(Ico.Bedtime, if (minutes < 60) tr("{0} minutos", minutes) else "${minutes / 60} h${if (minutes % 60 > 0) " ${minutes % 60} min" else ""}") {
                 dismiss { SleepTimer.setMinutes(minutes) }
             }
         }
-        SheetAction(Ico.MusicNote, "Al acabar la canción") { dismiss { SleepTimer.setEndOfSong() } }
+        SheetAction(Ico.MusicNote, tr("Al acabar la canción")) { dismiss { SleepTimer.setEndOfSong() } }
         if (state !is SleepTimer.State.Off) {
-            SheetAction(Ico.Close, "Desactivar temporizador", Color(0xFFE35A5A)) { dismiss { SleepTimer.cancel() } }
+            SheetAction(Ico.Close, tr("Desactivar temporizador"), Color(0xFFE35A5A)) { dismiss { SleepTimer.cancel() } }
         }
     }
 }
@@ -497,7 +499,8 @@ fun SettingsSheet(
     onLinkPc: () -> Unit = {},
     onSyncPc: () -> Unit = {},
     onPcRemote: () -> Unit = {},
-    onSpotifyAccount: () -> Unit = {}
+    onSpotifyAccount: () -> Unit = {},
+    onYtAccount: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Confirmación antes de borrar (título, explicación, acción)
@@ -513,10 +516,10 @@ fun SettingsSheet(
               text = { Text(text, color = SpotifyTextSecondary) },
               confirmButton = {
                   androidx.compose.material3.TextButton(onClick = { confirm = null; dismiss(action) }) {
-                      Text(if (title.startsWith("¿Desvincular")) "Desvincular" else "Borrar", color = Color(0xFFE35A5A), fontWeight = FontWeight.Bold)
+                      Text(if (title.startsWith(tr("¿Desvincular"))) tr("Desvincular") else tr("Borrar"), color = Color(0xFFE35A5A), fontWeight = FontWeight.Bold)
                   }
               },
-              dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = null }) { Text("Cancelar", color = Color.White) } }
+              dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = null }) { Text(tr("Cancelar"), color = Color.White) } }
           )
       }
       if (showWidgets) {
@@ -527,54 +530,54 @@ fun SettingsSheet(
               if (android.os.Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported) {
                   manager.requestPinAppWidget(provider, null, null)
               } else {
-                  android.widget.Toast.makeText(context, "Mantén pulsada la pantalla de inicio → Widgets → AgommMusic", android.widget.Toast.LENGTH_LONG).show()
+                  android.widget.Toast.makeText(context, tr("Mantén pulsada la pantalla de inicio → Widgets → AgommMusic"), android.widget.Toast.LENGTH_LONG).show()
               }
           }
           androidx.compose.material3.AlertDialog(
               onDismissRequest = { showWidgets = false },
               containerColor = Color(0xFF282828),
-              title = { Text("Añadir widget", color = Color.White, fontWeight = FontWeight.Bold) },
+              title = { Text(tr("Añadir widget"), color = Color.White, fontWeight = FontWeight.Bold) },
               text = {
                   Column {
-                      SettingAction(Ico.MusicNote, SpotifyGreen, "Reproductor", "Lo que suena, con portada y controles") {
+                      SettingAction(Ico.MusicNote, SpotifyGreen, tr("Reproductor"), tr("Lo que suena, con portada y controles")) {
                           pin(com.example.mussicbrave.playback.PlayerWidget::class.java)
                       }
-                      SettingAction(Ico.Alarm, Color(0xFFE8833A), "Próxima alarma", "La hora y qué sonará") {
+                      SettingAction(Ico.Alarm, Color(0xFFE8833A), tr("Próxima alarma"), tr("La hora y qué sonará")) {
                           pin(com.example.mussicbrave.playback.AlarmWidget::class.java)
                       }
-                      SettingAction(Ico.Favorite, Color(0xFF8E6CF0), "Accesos rápidos", "Me gusta, Descargas y Recientes a un toque") {
+                      SettingAction(Ico.Favorite, Color(0xFF8E6CF0), tr("Accesos rápidos"), tr("Me gusta, Descargas y Recientes a un toque")) {
                           pin(com.example.mussicbrave.playback.QuickPlayWidget::class.java)
                       }
                   }
               },
-              confirmButton = { androidx.compose.material3.TextButton(onClick = { showWidgets = false }) { Text("Cerrar", color = Color.White) } }
+              confirmButton = { androidx.compose.material3.TextButton(onClick = { showWidgets = false }) { Text(tr("Cerrar"), color = Color.White) } }
           )
       }
       Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text(
-            "Ajustes",
+            tr("Ajustes"),
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
         )
 
-        SettingsSection("Para ti") {
-            SettingAction(Ico.Insights, Color(0xFF8E6CF0), "Tu resumen", "Tus minutos, artistas y canciones más escuchados") { dismiss(onOpenStats) }
-            SettingAction(Ico.Alarm, SpotifyGreen, "Alarmas", "Despierta con tu playlist favorita") { dismiss(onOpenAlarm) }
-            SettingAction(Ico.Widgets, Color(0xFF4A9BE8), "Añadir widget", "Reproductor, próxima alarma o accesos rápidos") {
+        SettingsSection(tr("Para ti")) {
+            SettingAction(Ico.Insights, Color(0xFF8E6CF0), tr("Tu resumen"), tr("Tus minutos, artistas y canciones más escuchados")) { dismiss(onOpenStats) }
+            SettingAction(Ico.Alarm, SpotifyGreen, tr("Alarmas"), tr("Despierta con tu playlist favorita")) { dismiss(onOpenAlarm) }
+            SettingAction(Ico.Widgets, Color(0xFF4A9BE8), tr("Añadir widget"), tr("Reproductor, próxima alarma o accesos rápidos")) {
                 showWidgets = true
             }
         }
 
-        SettingsSection("Apariencia") {
+        SettingsSection(tr("Apariencia")) {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SettingIcon(Ico.Palette, SpotifyGreen)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Color de la app", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Text(com.example.mussicbrave.ui.theme.Accent.name, color = SpotifyTextSecondary, fontSize = 13.sp)
+                    Text(tr("Color de la app"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(tr(com.example.mussicbrave.ui.theme.Accent.name), color = SpotifyTextSecondary, fontSize = 13.sp)
                 }
             }
             Row(
@@ -590,17 +593,33 @@ fun SettingsSheet(
                             .clickable { com.example.mussicbrave.ui.theme.Accent.choose(ctx, n) },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (sel) Icon(Ico.Check, n, tint = Color.Black, modifier = Modifier.size(20.dp))
+                        if (sel) Icon(Ico.Check, tr(n), tint = Color.Black, modifier = Modifier.size(20.dp))
                     }
                 }
             }
         }
 
-        SettingsSection("Reproducción") {
-            SettingSwitch(Ico.VisibilityOff, Color(0xFF9E9E9E), "Sesión privada", "No se guarda en el historial ni cambia tus recomendaciones", controller.privateSession) {
+        SettingsSection(tr("Idioma")) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                SettingIcon(Ico.Translate, Color(0xFF4A9BE8))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Idioma de la app"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(tr("En automático, el del móvil"), color = SpotifyTextSecondary, fontSize = 13.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("" to tr("Automático"), "es" to "Español", "en" to "English").forEach { (k, n) ->
+                    com.example.mussicbrave.ui.components.SpotifyChip(n, com.example.mussicbrave.Lang.chosen == k, { com.example.mussicbrave.Lang.choose(k) })
+                }
+            }
+        }
+
+        SettingsSection(tr("Reproducción")) {
+            SettingSwitch(Ico.VisibilityOff, Color(0xFF9E9E9E), tr("Sesión privada"), tr("No se guarda en el historial ni cambia tus recomendaciones"), controller.privateSession) {
                 controller.updatePrivateSession(it)
             }
-            SettingSwitch(Ico.Autorenew, Color(0xFFE8833A), "Reproducción automática", "Al acabar la cola, sigue con canciones parecidas", controller.autoplay) {
+            SettingSwitch(Ico.Autorenew, Color(0xFFE8833A), tr("Reproducción automática"), tr("Al acabar la cola, sigue con canciones parecidas"), controller.autoplay) {
                 controller.autoplay = it
             }
             // Fundido entre canciones (el "Crossfade" de Spotify)
@@ -609,11 +628,11 @@ fun SettingsSheet(
                     SettingIcon(Ico.Tune, Color(0xFF1ABC9C))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Fundido entre canciones", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Mezcla el final de una con el principio de la siguiente", color = SpotifyTextSecondary, fontSize = 12.sp)
+                        Text(tr("Fundido entre canciones"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Mezcla el final de una con el principio de la siguiente"), color = SpotifyTextSecondary, fontSize = 12.sp)
                     }
                     Text(
-                        if (controller.crossfadeSeconds == 0) "No" else "${controller.crossfadeSeconds} s",
+                        if (controller.crossfadeSeconds == 0) tr("No") else "${controller.crossfadeSeconds} s",
                         color = if (controller.crossfadeSeconds == 0) SpotifyTextSecondary else SpotifyGreen,
                         fontWeight = FontWeight.Bold, fontSize = 14.sp
                     )
@@ -627,8 +646,8 @@ fun SettingsSheet(
             }
         }
 
-        SettingsSection("Sonido") {
-            SettingSwitch(Ico.GraphicEq, Color(0xFFE84A8A), "Igualar volumen", "Todas las canciones suenan a un volumen parecido", controller.levelVolume) {
+        SettingsSection(tr("Sonido")) {
+            SettingSwitch(Ico.GraphicEq, Color(0xFFE84A8A), tr("Igualar volumen"), tr("Todas las canciones suenan a un volumen parecido"), controller.levelVolume) {
                 controller.updateLevelVolume(it)
             }
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -636,12 +655,12 @@ fun SettingsSheet(
                     SettingIcon(Ico.HighQuality, Color(0xFFF1C40F))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Calidad de audio", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Calidad de audio"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             when (controller.audioQuality) {
-                                0 -> "Baja · ahorra datos (unos 15 MB por hora)"
-                                1 -> "Normal · unos 60 MB por hora"
-                                else -> "Alta · el mejor sonido (unos 75 MB por hora)"
+                                0 -> tr("Baja · ahorra datos (unos 15 MB por hora)")
+                                1 -> tr("Normal · unos 60 MB por hora")
+                                else -> tr("Alta · el mejor sonido (unos 75 MB por hora)")
                             },
                             color = SpotifyTextSecondary, fontSize = 12.sp
                         )
@@ -649,30 +668,31 @@ fun SettingsSheet(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.padding(start = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.example.mussicbrave.ui.components.SpotifyChip("Baja", controller.audioQuality == 0, { controller.updateAudioQuality(0) })
+                    com.example.mussicbrave.ui.components.SpotifyChip(tr("Baja"), controller.audioQuality == 0, { controller.updateAudioQuality(0) })
                     com.example.mussicbrave.ui.components.SpotifyChip("Normal", controller.audioQuality == 1, { controller.updateAudioQuality(1) })
-                    com.example.mussicbrave.ui.components.SpotifyChip("Alta", controller.audioQuality == 2, { controller.updateAudioQuality(2) })
+                    com.example.mussicbrave.ui.components.SpotifyChip(tr("Alta"), controller.audioQuality == 2, { controller.updateAudioQuality(2) })
                 }
             }
-            SettingAction(Ico.Equalizer, Color(0xFF4A9BE8), "Ecualizador", "Graves, agudos y el sonido a tu gusto") { dismiss(onOpenEqualizer) }
+            SettingAction(Ico.Equalizer, Color(0xFF4A9BE8), tr("Ecualizador"), tr("Graves, agudos y el sonido a tu gusto")) { dismiss(onOpenEqualizer) }
         }
 
         // Spotify: vincular la cuenta e importar cuando quieras (la pantalla del principio sale solo una vez)
-        SettingsSection("Spotify") {
+        SettingsSection(tr("Trae tu música")) {
+            SettingAction(Ico.LibraryMusic, Color(0xFFFF4E45), tr("Importar desde YouTube Music"), tr("Tus playlists y tus Me gusta, con tu cuenta de Google")) { dismiss(onYtAccount) }
             val spotifyLinked = remember { com.example.mussicbrave.SpotifyAccount.isSignedIn(context) }
             SettingAction(
                 Ico.MusicNote, SpotifyGreen,
-                if (spotifyLinked) "Importar desde Spotify" else "Vincular tu cuenta de Spotify",
-                if (spotifyLinked) "Elige qué listas y Me gusta traer de tu cuenta" else "Entra con tu cuenta e importa tus listas y tus Me gusta"
+                if (spotifyLinked) tr("Importar desde Spotify") else tr("Vincular tu cuenta de Spotify"),
+                if (spotifyLinked) tr("Elige qué listas y Me gusta traer de tu cuenta") else tr("Entra con tu cuenta e importa tus listas y tus Me gusta")
             ) { dismiss(onSpotifyAccount) }
-            if (spotifyLinked) SettingAction(Ico.LinkOff, Color(0xFFE35A5A), "Desvincular Spotify", "AgommMusic olvida tu cuenta de Spotify; lo ya importado se queda") {
-                confirm = Triple("¿Desvincular Spotify?", "Lo que ya has importado se queda en tu biblioteca.", {
+            if (spotifyLinked) SettingAction(Ico.LinkOff, Color(0xFFE35A5A), tr("Desvincular Spotify"), tr("AgommMusic olvida tu cuenta de Spotify; lo ya importado se queda")) {
+                confirm = Triple(tr("¿Desvincular Spotify?"), tr("Lo que ya has importado se queda en tu biblioteca."), {
                     com.example.mussicbrave.SpotifyAccount.signOut(context)
                 })
             }
         }
 
-        SettingsSection("Ordenador") {
+        SettingsSection(tr("Ordenador")) {
             val pcName = com.example.mussicbrave.PcLink.linkedName
             val linkScope = rememberCoroutineScope()
             var searching by remember { mutableStateOf(false) }
@@ -680,8 +700,8 @@ fun SettingsSheet(
             if (pcName == null) {
                 if (com.example.mussicbrave.CloudAccount.email != null) {
                     SettingAction(
-                        Ico.Computer, Color(0xFF4A9BE8), "Vincular con el PC",
-                        if (searching) "Buscando tu PC…" else if (notFound) "No encuentro tu PC: ábrelo con la misma cuenta y vuelve a tocar aquí" else "Se vincula solo: abre AgommMusic en el PC con tu misma cuenta · toca para buscarlo ya"
+                        Ico.Computer, Color(0xFF4A9BE8), tr("Vincular con el PC"),
+                        if (searching) tr("Buscando tu PC…") else if (notFound) tr("No encuentro tu PC: ábrelo con la misma cuenta y vuelve a tocar aquí") else tr("Se vincula solo: abre AgommMusic en el PC con tu misma cuenta · toca para buscarlo ya")
                     ) {
                         if (!searching) linkScope.launch {
                             searching = true
@@ -691,23 +711,23 @@ fun SettingsSheet(
                         }
                     }
                 } else SettingAction(
-                    Ico.Computer, Color(0xFF4A9BE8), "Vincular con el PC",
-                    "Entra con tu cuenta y se vincula solo con tu PC"
+                    Ico.Computer, Color(0xFF4A9BE8), tr("Vincular con el PC"),
+                    tr("Entra con tu cuenta y se vincula solo con tu PC")
                 ) { }
             } else {
                 val last = com.example.mussicbrave.PcLink.lastSync
                 SettingAction(
-                    Ico.Computer, SpotifyGreen, "Vinculado con " + pcName,
+                    Ico.Computer, SpotifyGreen, tr("Vinculado con ") + pcName,
                     (if (com.example.mussicbrave.PcLink.online) (when {
-                        com.example.mussicbrave.PcLink.viaRelay -> "Conectado por internet (buzón cifrado) · "
-                        else -> "Conectado en casa · "
+                        com.example.mussicbrave.PcLink.viaRelay -> tr("Conectado por internet (buzón cifrado) · ")
+                        else -> tr("Conectado en casa · ")
                     }) else "") +
-                    (if (last == 0L) "Aún sin sincronizar" else "Última vez: " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale("es", "ES")).format(java.util.Date(last))) +
-                        " · toca para sincronizar ya"
+                    (if (last == 0L) tr("Aún sin sincronizar") else tr("Última vez: ") + java.text.SimpleDateFormat("d MMM HH:mm", com.example.mussicbrave.Lang.locale).format(java.util.Date(last))) +
+                        tr(" · toca para sincronizar ya")
                 ) { onSyncPc() }
-                SettingAction(Ico.SettingsRemote, SpotifyGreen, "Mando del PC", "Mira qué suena en el PC y contrólalo desde aquí") { dismiss(onPcRemote) }
-                SettingAction(Ico.LinkOff, Color(0xFFE35A5A), "Desvincular el PC", "El PC deja de recibir tus cambios") {
-                    confirm = Triple("¿Desvincular " + pcName + "?", "Tu biblioteca no se toca. No se volverá a vincular solo hasta que pulses «Vincular con el PC».", {
+                SettingAction(Ico.SettingsRemote, SpotifyGreen, tr("Mando del PC"), tr("Mira qué suena en el PC y contrólalo desde aquí")) { dismiss(onPcRemote) }
+                SettingAction(Ico.LinkOff, Color(0xFFE35A5A), tr("Desvincular el PC"), tr("El PC deja de recibir tus cambios")) {
+                    confirm = Triple(tr("¿Desvincular ") + pcName + "?", tr("Tu biblioteca no se toca. No se volverá a vincular solo hasta que pulses «Vincular con el PC»."), {
                         com.example.mussicbrave.PcLink.unlink(context, manual = true)
                     })
                 }
@@ -715,30 +735,35 @@ fun SettingsSheet(
         }
 
         val lastBackup = remember { com.example.mussicbrave.Backup.lastAutoBackup(context) }
-        if (com.example.mussicbrave.CloudAccount.available) SettingsSection("Cuenta") {
+        if (com.example.mussicbrave.CloudAccount.available) SettingsSection(tr("Cuenta")) {
             SettingAction(
-                Ico.AccountCircle, SpotifyGreen, "Tu cuenta",
-                (com.example.mussicbrave.CloudAccount.email ?: "") + " · sincronizar ahora, copia y sesión"
+                Ico.AccountCircle, SpotifyGreen, tr("Tu cuenta"),
+                (com.example.mussicbrave.CloudAccount.email ?: "") + tr(" · sincronizar ahora, copia y sesión")
             ) { dismiss { com.example.mussicbrave.CloudAccount.showSheet = true } }
         }
-        SettingsSection("Copia de seguridad") {
+        SettingsSection(tr("Copia de seguridad")) {
             SettingAction(
-                Ico.Backup, SpotifyGreen, "Copia automática semanal",
-                (if (lastBackup == 0L) "Aún no hay copia · toca para hacerla ya"
-                else "Última: " + java.text.SimpleDateFormat("d MMM", java.util.Locale("es", "ES")).format(java.util.Date(lastBackup)) + " · en Descargas/AgommMusic · toca para actualizarla")
+                Ico.Backup, SpotifyGreen, tr("Copia automática semanal"),
+                (if (lastBackup == 0L) tr("Aún no hay copia · toca para hacerla ya")
+                else tr("Última: ") + java.text.SimpleDateFormat("d MMM", com.example.mussicbrave.Lang.locale).format(java.util.Date(lastBackup)) + tr(" · en Descargas/AgommMusic · toca para actualizarla"))
             ) { dismiss(onExportBackup) }
-            SettingAction(Ico.Restore, Color(0xFF4A9BE8), "Restaurar copia", "Recupera tu biblioteca desde un archivo de copia") { dismiss(onRestoreBackup) }
+            SettingAction(Ico.Restore, Color(0xFF4A9BE8), tr("Restaurar copia"), tr("Recupera tu biblioteca desde un archivo de copia")) { dismiss(onRestoreBackup) }
         }
 
-        SettingsSection("Almacenamiento") {
+        SettingsSection(tr("Almacenamiento")) {
             var wifiOnly by remember { mutableStateOf(com.example.mussicbrave.playback.OfflineDownloads.wifiOnly) }
-            SettingSwitch(Ico.Wifi, Color(0xFF4A9BE8), "Descargar solo con Wi-Fi", "Con datos móviles, las descargas esperan a que haya Wi-Fi", wifiOnly) {
+            SettingSwitch(Ico.Wifi, Color(0xFF4A9BE8), tr("Descargar solo con Wi-Fi"), tr("Con datos móviles, las descargas esperan a que haya Wi-Fi"), wifiOnly) {
                 wifiOnly = it
                 com.example.mussicbrave.playback.OfflineDownloads.wifiOnly = it
             }
-            SettingAction(Ico.FolderOpen, Color(0xFFE8A93A), "Abrir la carpeta de descargas", "Cada descarga es un archivo en Música/AgommMusic con su nombre") {
+            var offlineMixes by remember { mutableStateOf(com.example.mussicbrave.playback.OfflineMixes.enabled(context)) }
+            SettingSwitch(Ico.DownloadForOffline, SpotifyGreen, tr("Mixes sin conexión"), tr("Cada día se bajan solos con Wi-Fi los 5 primeros (unos 400 MB) y se borran los de ayer"), offlineMixes) {
+                offlineMixes = it
+                com.example.mussicbrave.playback.OfflineMixes.change(context, it)
+            }
+            SettingAction(Ico.FolderOpen, Color(0xFFE8A93A), tr("Abrir la carpeta de descargas"), tr("Cada descarga es un archivo en Música/AgommMusic con su nombre")) {
                 if (!com.example.mussicbrave.playback.DownloadFiles.openFolder(context))
-                    android.widget.Toast.makeText(context, "Están en Música/AgommMusic", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(context, tr("Están en Música/AgommMusic"), android.widget.Toast.LENGTH_LONG).show()
             }
             // Tamaño máximo de la caché de lo escuchado
             var cacheMax by remember { mutableStateOf(com.example.mussicbrave.playback.AudioCache.maxBytes(context)) }
@@ -747,8 +772,8 @@ fun SettingsSheet(
                     SettingIcon(Ico.Storage, Color(0xFF8E6CF0))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Tamaño máximo de la caché", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Al llegar al tope se borra lo que hace más que no escuchas", color = SpotifyTextSecondary, fontSize = 12.sp)
+                        Text(tr("Tamaño máximo de la caché"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Al llegar al tope se borra lo que hace más que no escuchas"), color = SpotifyTextSecondary, fontSize = 12.sp)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -762,43 +787,43 @@ fun SettingsSheet(
                     }
                 }
             }
-            SettingAction(Ico.DeleteSweep, Color(0xFF9E9E9E), "Borrar música en caché", "Ocupa ${formatBytes(cacheBytes)} · lo escuchado vuelve a sonar sin datos") { dismiss(onClearCache) }
-            SettingAction(Ico.DownloadForOffline, Color(0xFF9E9E9E), "Borrar descargas", "Ocupan ${formatBytes(downloadBytes)} · canciones sin conexión") {
-                confirm = Triple("¿Borrar todas las descargas?", "Las canciones descargadas dejarán de estar disponibles sin conexión. Tus playlists no se tocan.", onClearDownloads)
+            SettingAction(Ico.DeleteSweep, Color(0xFF9E9E9E), tr("Borrar música en caché"), tr("Ocupa {0} · lo escuchado vuelve a sonar sin datos", formatBytes(cacheBytes))) { dismiss(onClearCache) }
+            SettingAction(Ico.DownloadForOffline, Color(0xFF9E9E9E), tr("Borrar descargas"), tr("Ocupan {0} · canciones sin conexión", formatBytes(downloadBytes))) {
+                confirm = Triple(tr("¿Borrar todas las descargas?"), tr("Las canciones descargadas dejarán de estar disponibles sin conexión. Tus playlists no se tocan."), onClearDownloads)
             }
-            SettingAction(Ico.History, Color(0xFFE35A5A), "Borrar historial de escucha", "Se usa para «Recientes» y para tus recomendaciones") {
-                confirm = Triple("¿Borrar el historial?", "Se vaciará «Escuchado recientemente». Tus playlists y me gusta no se tocan.", onClearHistory)
+            SettingAction(Ico.History, Color(0xFFE35A5A), tr("Borrar historial de escucha"), tr("Se usa para «Recientes» y para tus recomendaciones")) {
+                confirm = Triple(tr("¿Borrar el historial?"), tr("Se vaciará «Escuchado recientemente». Tus playlists y me gusta no se tocan."), onClearHistory)
             }
         }
 
-        SettingsSection("Acerca de") {
+        SettingsSection(tr("Acerca de")) {
             val up = com.example.mussicbrave.Updater
             SettingAction(
                 Ico.SystemUpdate, SpotifyGreen,
-                up.ready?.let { "Actualizar a la versión $it" } ?: "Buscar actualizaciones",
-                if (up.ready != null) "Toca para instalarla" else up.status.ifBlank { "Versión " + com.example.mussicbrave.BuildConfig.VERSION_NAME + " · se descargan solas" }
+                up.ready?.let { tr("Actualizar a la versión {0}", it) } ?: tr("Buscar actualizaciones"),
+                if (up.ready != null) tr("Toca para instalarla") else up.status.ifBlank { tr("Versión ") + com.example.mussicbrave.BuildConfig.VERSION_NAME + tr(" · se descargan solas") }
             ) {
                 if (up.ready == null) up.check(context)
                 else if (up.needsPermission(context)) up.askPermission(context)
                 else up.install(context, quiet = false)
             }
-            SettingAction(Ico.AutoAwesome, SpotifyGreen, "Novedades", "Lo nuevo de esta versión") {
+            SettingAction(Ico.AutoAwesome, SpotifyGreen, tr("Novedades"), tr("Lo nuevo de esta versión")) {
                 com.example.mussicbrave.ui.WhatsNew.reopen = true
                 onDismiss()
             }
-            SettingAction(Ico.Lyrics, SpotifyGreen, "Pantalla para los de atrás", "Portada, letra y cola a lo grande en este móvil o tablet. No es para quien conduce") {
+            SettingAction(Ico.Lyrics, SpotifyGreen, tr("Pantalla para los de atrás"), tr("Portada, letra y cola a lo grande en este móvil o tablet. No es para quien conduce")) {
                 onDismiss()
                 CarActivity.open(context)
             }
-            SettingAction(Ico.MusicNote, SpotifyGreen, "AgommMusic en el coche", "Cómo activarla en Android Auto") { CarGuide.open(context) }
-            SettingAction(Ico.Policy, Color(0xFF9E9E9E), "Privacidad", "Qué datos se guardan y tus derechos") { Legal.open(context, Legal.PRIVACY) }
-            SettingAction(Ico.Gavel, Color(0xFF9E9E9E), "Condiciones de uso y aviso legal", "Las normas de la app") { Legal.open(context, Legal.TERMS) }
-            SettingAction(Ico.Code, Color(0xFF9E9E9E), "Licencias", "Código abierto (GPLv3) y librerías que usa") { showLicenses = true }
+            SettingAction(Ico.MusicNote, SpotifyGreen, tr("AgommMusic en el coche"), tr("Cómo activarla en Android Auto")) { CarGuide.open(context) }
+            SettingAction(Ico.Policy, Color(0xFF9E9E9E), tr("Privacidad"), tr("Qué datos se guardan y tus derechos")) { Legal.open(context, Legal.PRIVACY) }
+            SettingAction(Ico.Gavel, Color(0xFF9E9E9E), tr("Condiciones de uso y aviso legal"), tr("Las normas de la app")) { Legal.open(context, Legal.TERMS) }
+            SettingAction(Ico.Code, Color(0xFF9E9E9E), tr("Licencias"), tr("Código abierto (GPLv3) y librerías que usa")) { showLicenses = true }
         }
         if (showLicenses) LicensesDialog { showLicenses = false }
 
         Text(
-            "AgommMusic · software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify",
+            tr("AgommMusic · software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify"),
             color = SpotifyTextSecondary,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
@@ -914,9 +939,9 @@ private fun formatBytes(bytes: Long): String = when {
 fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
-    title: String = "Ponle nombre a tu playlist",
-    initialName: String = "Mi playlist",
-    confirmLabel: String = "Crear"
+    title: String = tr("Ponle nombre a tu playlist"),
+    initialName: String = tr("Mi playlist"),
+    confirmLabel: String = tr("Crear")
 ) {
     var name by remember { mutableStateOf(initialName) }
     val focus = remember { FocusRequester() }
@@ -980,7 +1005,7 @@ fun CreatePlaylistDialog(
                             .background(Color.White.copy(alpha = 0.12f))
                             .padding(horizontal = 26.dp, vertical = 12.dp)
                     ) {
-                        Text("Cancelar", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(tr("Cancelar"), color = Color.White, fontWeight = FontWeight.Bold)
                     }
                     Box(
                         Modifier
@@ -1003,13 +1028,13 @@ fun CreateMenuSheet(onDismiss: () -> Unit, onCreatePlaylist: () -> Unit, onImpor
         CreateMenuItem(
             icon = Ico.PlaylistAdd,
             title = "Playlist",
-            subtitle = "Crea una playlist con canciones",
+            subtitle = tr("Crea una playlist con canciones"),
             onClick = { dismiss(onCreatePlaylist) }
         )
         CreateMenuItem(
             icon = Ico.Link,
-            title = "Importar playlist",
-            subtitle = "Desde un enlace de YouTube o Spotify",
+            title = tr("Importar playlist"),
+            subtitle = tr("Desde un enlace de YouTube o Spotify"),
             onClick = { dismiss(onImport) }
         )
     }
@@ -1043,20 +1068,20 @@ private fun CreateMenuItem(icon: ImageVector, title: String, subtitle: String, o
 
 /** Pantalla para pegar el enlace de una playlist de YouTube e importarla. */
 @Composable
-fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: () -> Unit, onSpotifyAccount: () -> Unit = {}) {
+fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: () -> Unit, onSpotifyAccount: () -> Unit = {}, onYtAccount: () -> Unit = {}) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     // Archivo CSV de Exportify: se lee y se importa directamente
     val pickCsv = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
-        if (text.isNullOrBlank()) { state.error = "No se ha podido leer el archivo"; return@rememberLauncherForActivityResult }
+        if (text.isNullOrBlank()) { state.error = tr("No se ha podido leer el archivo"); return@rememberLauncherForActivityResult }
         val name = runCatching {
             context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         }.getOrNull().orEmpty()
         state.csv = text
         state.csvName = name
-        state.link = name.ifBlank { "Archivo de Exportify" }
+        state.link = name.ifBlank { tr("Archivo de Exportify") }
         state.error = null
         onImport()
     }
@@ -1110,15 +1135,15 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                     SourceBadge(SpotifyGreen, Ico.GraphicEq, highlighted = isSpotify, dimmed = isYouTube)
                 }
                 Text(
-                    "Importar playlist",
+                    tr("Importar playlist"),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 24.sp,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    "Pega el enlace de una playlist pública de YouTube o de Spotify (Compartir → Copiar enlace). " +
-                        "También puedes compartirla directamente con AgommMusic.",
+                    tr("Pega el enlace de una playlist pública de YouTube o de Spotify (Compartir → Copiar enlace). ") +
+                        tr("También puedes compartirla directamente con AgommMusic."),
                     color = SpotifyTextSecondary,
                     textAlign = TextAlign.Center,
                     fontSize = 14.sp
@@ -1154,14 +1179,14 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                         decorationBox = { inner ->
                             Box {
                                 if (state.link.isEmpty()) {
-                                    Text("Enlace de YouTube o Spotify", color = Color(0xFF777777), fontSize = 15.sp)
+                                    Text(tr("Enlace de YouTube o Spotify"), color = Color(0xFF777777), fontSize = 15.sp)
                                 }
                                 inner()
                             }
                         }
                     )
                     Text(
-                        "Pegar",
+                        tr("Pegar"),
                         color = Color.Black,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
@@ -1191,14 +1216,25 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                     ) {
                         Icon(Ico.GraphicEq, null, tint = Color.Black, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Importar desde mi cuenta de Spotify", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(tr("Importar desde mi cuenta de Spotify"), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                }
+                AnimatedVisibility(!state.isLoading) {
+                    Row(
+                        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))
+                            .clickable(onClick = onYtAccount).padding(vertical = 13.dp),
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Ico.LibraryMusic, null, tint = Color(0xFFFF6B62), modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Importar desde YouTube Music"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                 }
 
                 // Archivo de Exportify: sin límite y sin depender del enlace
                 AnimatedVisibility(!state.isLoading) {
                     Text(
-                        "¿Tienes el archivo de Exportify (.csv)? Impórtalo aquí",
+                        tr("¿Tienes el archivo de Exportify (.csv)? Impórtalo aquí"),
                         color = SpotifyGreen,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
@@ -1252,7 +1288,7 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                                 )
                             }
                             Text(
-                                if (state.total > 0) "Importando tu playlist… ${(animated * 100).toInt()} %" else "Leyendo la playlist…",
+                                if (state.total > 0) tr("Importando tu playlist… {0} %", (animated * 100).toInt()) else tr("Leyendo la playlist…"),
                                 color = Color.White.copy(alpha = 0.8f),
                                 fontSize = 13.sp
                             )
@@ -1270,7 +1306,7 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                             .background(Color.White.copy(alpha = 0.12f))
                             .padding(horizontal = 26.dp, vertical = 12.dp)
                     ) {
-                        Text("Cancelar", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(tr("Cancelar"), color = Color.White, fontWeight = FontWeight.Bold)
                     }
                     Box(
                         Modifier
@@ -1279,7 +1315,7 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                             .background(if (state.isLoading) SpotifyGreen.copy(alpha = 0.5f) else SpotifyGreen)
                             .padding(horizontal = 32.dp, vertical = 12.dp)
                     ) {
-                        Text("Importar", color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text(tr("Importar"), color = Color.Black, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1328,10 +1364,10 @@ fun SaveSongsSheet(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color.White.copy(alpha = 0.1f))
-        SheetAction(Ico.Add, "Crear playlist con estas canciones", SpotifyGreen) { dismiss(onCreateNew) }
+        SheetAction(Ico.Add, tr("Crear playlist con estas canciones"), SpotifyGreen) { dismiss(onCreateNew) }
         if (playlists.isNotEmpty()) {
             Text(
-                "Añadir a una playlist",
+                tr("Añadir a una playlist"),
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp)
@@ -1371,7 +1407,7 @@ fun PickPlaylistSheet(
     SpotifySheet(onDismiss) { dismiss ->
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        if (playlists.isEmpty()) Text("No tienes otras playlists", color = SpotifyTextSecondary, modifier = Modifier.padding(20.dp))
+        if (playlists.isEmpty()) Text(tr("No tienes otras playlists"), color = SpotifyTextSecondary, modifier = Modifier.padding(20.dp))
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
             items(playlists, key = { it.id }) { playlist ->
                 Row(

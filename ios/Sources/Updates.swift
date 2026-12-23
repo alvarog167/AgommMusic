@@ -34,20 +34,20 @@ final class Updates: ObservableObject {
     /// [open]: la app se acaba de abrir o volver a primer plano.
     func check(ask: Bool, open: Bool = false) async {
         guard !ReleaseConfig.url.isEmpty, let u = URL(string: "\(ReleaseConfig.url)/\(ReleaseConfig.path)/version.json") else {
-            status = "Las actualizaciones aún no están activadas"
+            status = tr("Las actualizaciones aún no están activadas")
             return
         }
         guard let (c, d) = try? await HTTP.request(u), c == 200, let m = Updates.verify(d, pub: ReleaseConfig.pub) else {
-            status = "No se ha podido comprobar"
+            status = tr("No se ha podido comprobar")
             return
         }
         let i = m["ios"]
         guard let code = i["code"].int, code > Updates.code, let n = i["name"].str, let f = i["parts"][0].str, f.range(of: "^[a-z0-9.]+$", options: .regularExpression) != nil else {
-            status = "Tienes la última versión (\(Updates.name))"
+            status = tr("Tienes la última versión ({0})", Updates.name)
             return
         }
-        available = Version(code: code, name: n, notes: m["notes"].str ?? "", file: f)
-        status = "Hay una versión nueva: \(n)"
+        available = Version(code: code, name: n, notes: (Lang.en ? m["notes_en"].str : nil) ?? m["notes"].str ?? "", file: f)
+        status = tr("Hay una versión nueva: {0}", n)
         // Cada vez que se abre la app, mientras haya versión nueva, vuelve a salir el aviso
         if ask || open { asking = true }
     }

@@ -42,22 +42,22 @@ enum Blend {
     }
 
     static func shareText(_ code: String, _ url: String) -> String {
-        "🎧 Hagamos un Blend en AgommMusic: una playlist con los gustos de los dos que cambia cada día.\n\nToca el enlace con la app instalada, o en AgommMusic ve a Inicio → Blend → «Tengo un código» y escribe \(code)\n\n\(url)"
+        tr("🎧 Hagamos un Blend en AgommMusic: una playlist con los gustos de los dos que cambia cada día.\n\nToca el enlace con la app instalada, o en AgommMusic ve a Inicio → Blend → «Tengo un código» y escribe {0}\n\n{1}", code, url)
     }
 
     private static func call(_ path: String, _ body: [String: Any] = [:]) async throws -> J {
-        guard Account.shared.email != nil else { throw Account.Problem("Inicia sesión para usar Blend") }
+        guard Account.shared.email != nil else { throw Account.Problem(tr("Inicia sesión para usar Blend")) }
         let r: (Int, J)
-        do { r = try await Account.shared.post(path, body, auth: true) } catch { throw Account.Problem("No se ha podido conectar con el servidor") }
+        do { r = try await Account.shared.post(path, body, auth: true) } catch { throw Account.Problem(tr("No se ha podido conectar con el servidor")) }
         if r.0 == 200 { return r.1 }
         switch r.1["error"].str {
-        case "none": throw Account.Problem("Ese código no existe o ya se ha usado")
-        case "self": throw Account.Problem("Ese código es tuyo: mándaselo a tu amigo")
-        case "full": throw Account.Problem("Ya tenéis el máximo de Blends")
-        case "slow": throw Account.Problem("Demasiados intentos. Espera un poco")
-        case "bad": throw Account.Problem("El código tiene que tener 8 letras o números")
-        case "auth": throw Account.Problem("La sesión ha caducado: vuelve a iniciar sesión")
-        default: throw Account.Problem("No se ha podido conectar con el servidor (\(r.0))")
+        case "none": throw Account.Problem(tr("Ese código no existe o ya se ha usado"))
+        case "self": throw Account.Problem(tr("Ese código es tuyo: mándaselo a tu amigo"))
+        case "full": throw Account.Problem(tr("Ya tenéis el máximo de Blends"))
+        case "slow": throw Account.Problem(tr("Demasiados intentos. Espera un poco"))
+        case "bad": throw Account.Problem(tr("El código tiene que tener 8 letras o números"))
+        case "auth": throw Account.Problem(tr("La sesión ha caducado: vuelve a iniciar sesión"))
+        default: throw Account.Problem(tr("No se ha podido conectar con el servidor ({0})", r.0))
         }
     }
 
@@ -73,12 +73,12 @@ enum Blend {
             Taste(top: t["top"].arr.compactMap { j in Song(json: j).map { ($0, j["n"].int ?? 1) } }, likes: t["likes"].arr.compactMap { Song(json: $0) })
         }
         let f = o["friend"].str ?? ""
-        return Info(id: id, me: o["me"].str ?? "", friend: f.isEmpty ? "Tu amigo" : f, mine: taste(o["mine"]), theirs: taste(o["theirs"]))
+        return Info(id: id, me: o["me"].str ?? "", friend: f.isEmpty ? tr("Tu amigo") : f, mine: taste(o["mine"]), theirs: taste(o["theirs"]))
     }
 
     static func invite() async throws -> (code: String, url: String) {
         let r = try await call("/acc/blend/invite", ["name": myName])
-        guard let c = r["code"].str, let u = r["url"].str else { throw Account.Problem("No se ha podido crear la invitación") }
+        guard let c = r["code"].str, let u = r["url"].str else { throw Account.Problem(tr("No se ha podido crear la invitación")) }
         return (c, u)
     }
     static func join(_ code: String) async throws { _ = try await call("/acc/blend/join", ["code": normalize(code), "name": myName]) }
@@ -156,35 +156,108 @@ enum Blend {
 
 // MARK: - Pantalla
 
-private let blendPink = Color(hex: 0xFF4FA3), blendOrange = Color(hex: 0xFF9F43), blendBlue = Color(hex: 0x4F7BFF)
+private let dim = Color.white.opacity(0.62), warn = Color(hex: 0xFFB4A9)
 
-struct BlendCover: View {
-    let me: String
-    let friend: String
-    let size: CGFloat
+/// Los colores de la primera portada, quietos, y perdiéndose hacia el negro.
+private struct BlendGlow: View {
+    let url: String?
     var body: some View {
         ZStack {
-            LinearGradient(colors: [blendPink, blendOrange, blendBlue], startPoint: .topLeading, endPoint: .bottomTrailing)
-            circle(me.isEmpty ? "T" : me, .white, Color.black.opacity(0.55)).offset(x: -size * 0.13)
-            circle(friend, .black, Color.white.opacity(0.85)).offset(x: size * 0.13)
+            Color.black
+            if let url { GeometryReader { g in Cover(url: url, corner: 0).frame(width: g.size.width * 1.6, height: g.size.width * 1.6).blur(radius: 70).saturation(1.3).position(x: g.size.width / 2, y: g.size.width * 0.45) } }
+            LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.62), .black.opacity(0.94)], startPoint: .top, endPoint: .bottom)
         }
-        .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-    private func circle(_ n: String, _ fg: Color, _ bg: Color) -> some View {
-        Text(n.prefix(1).uppercased()).font(.fig(size * 0.18, .black)).foregroundColor(fg).frame(width: size * 0.42, height: size * 0.42).background(Circle().fill(bg))
+        .ignoresSafeArea()
     }
 }
 
-private struct Pill: View {
+/// Portada de la mezcla: cuatro discos vuestros.
+private struct BlendMixCover: View {
+    let songs: [Song]
+    let side: CGFloat
+    let corner: CGFloat
+    var body: some View {
+        var seen = Set<String>()
+        let u = Array(songs.map(\.thumb).filter { seen.insert($0).inserted }.prefix(4))
+        return ZStack {
+            Color.white.opacity(0.12)
+            if u.isEmpty { Image(systemName: "person.2").font(.system(size: side * 0.3)).foregroundColor(dim) } else if u.count < 4 { Cover(url: u[0], corner: 0) } else {
+                VStack(spacing: 0) { ForEach([0, 2], id: \.self) { r in HStack(spacing: 0) { ForEach([r, r + 1], id: \.self) { k in Cover(url: u[k], corner: 0).frame(width: side / 2, height: side / 2) } } } }
+            }
+        }
+        .frame(width: side, height: side).clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+    }
+}
+
+/// Las iniciales de los dos, una montada sobre la otra.
+private struct Faces: View {
+    let b: Blend.Info
+    let side: CGFloat
+    var body: some View {
+        HStack(spacing: -side * 0.28) { face(b.me.isEmpty ? tr("Tú") : b.me, .accentGreen); face(b.friend, .white) }
+    }
+    private func face(_ n: String, _ c: Color) -> some View {
+        Text(n.prefix(1).uppercased()).font(.fig(side * 0.42, .bold)).foregroundColor(.black).frame(width: side, height: side)
+            .background(Circle().fill(c)).overlay(Circle().stroke(Color(hex: 0x101010), lineWidth: 2))
+    }
+}
+
+private struct BigButton: View {
     let text: String
     var filled = true
     let action: () -> Void
+    @Environment(\.isEnabled) private var on
     var body: some View {
         Button(action: action) {
-            Text(text).font(.fig(14, .bold)).foregroundColor(filled ? .black : .white).padding(.horizontal, 18).padding(.vertical, 10)
-                .background(Capsule().fill(filled ? Color.white : .clear)).overlay(Capsule().stroke(Color.white.opacity(filled ? 0 : 0.5)))
+            Text(text).font(.fig(16, .bold)).foregroundColor(filled ? .black : .white).lineLimit(1).padding(.horizontal, 28).padding(.vertical, 14)
+                .background(Capsule().fill(filled ? Color.accentGreen : Color.white.opacity(0.12))).opacity(on ? 1 : 0.4)
         }
         .buttonStyle(Bounce())
+    }
+}
+
+/// El QR del enlace, con el icono de la app en el centro.
+struct LinkQr: View {
+    let url: String
+    let side: CGFloat
+    private var image: UIImage? {
+        guard let f = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        f.setValue(Data(url.utf8), forKey: "inputMessage")
+        f.setValue("H", forKey: "inputCorrectionLevel")
+        guard let o = f.outputImage?.transformed(by: .init(scaleX: 12, y: 12)), let c = CIContext().createCGImage(o, from: o.extent) else { return nil }
+        return UIImage(cgImage: c)
+    }
+    var body: some View {
+        ZStack {
+            if let image { Image(uiImage: image).interpolation(.none).resizable().padding(side * 0.03) }
+            if let i = UIImage(named: "AppIcon60x60") ?? UIImage(named: "AppIcon") {
+                Image(uiImage: i).resizable().frame(width: side * 0.2, height: side * 0.2).clipShape(RoundedRectangle(cornerRadius: side * 0.045, style: .continuous))
+                    .padding(side * 0.02).background(RoundedRectangle(cornerRadius: side * 0.06, style: .continuous).fill(.white))
+            }
+        }
+        .frame(width: side, height: side).background(.white).clipShape(RoundedRectangle(cornerRadius: side * 0.09, style: .continuous)).accessibilityLabel(tr("Código QR"))
+    }
+}
+
+/// El código en ocho casillas. Admite pegar el enlace entero.
+private struct CodeBoxes: View {
+    @Binding var code: String
+    @FocusState private var typing: Bool
+    var body: some View {
+        ZStack {
+            TextField("", text: Binding(get: { code }, set: { code = String((Blend.code(in: $0) ?? Blend.normalize($0)).prefix(8)) }))
+                .focused($typing).textInputAutocapitalization(.characters).autocorrectionDisabled().opacity(0.02).accessibilityLabel(tr("Código"))
+            HStack(spacing: 6) {
+                ForEach(0..<8, id: \.self) { i in
+                    let c = Array(code)
+                    Text(i < c.count ? String(c[i]) : "").font(.fig(22, .bold)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 54)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(i < c.count ? 0.16 : 0.08)))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(typing && i == c.count ? Color.accentGreen : .clear, lineWidth: 1.5))
+                        .padding(.leading, i == 4 ? 6 : 0)
+                }
+            }
+            .contentShape(Rectangle()).onTapGesture { typing = true }
+        }
     }
 }
 
@@ -194,78 +267,76 @@ struct BlendView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var code = ""
-    @State private var asking = false
     @State private var naming = false
     @State private var name = ""
     @State private var then: (() -> Void)?
-    @State private var invitation: (code: String, url: String)?
+    @State private var invitation: Link?
     @State private var path: [String] = []
+    private struct Link: Identifiable { let code: String, url: String; var id: String { code } }
 
     var body: some View {
+        let mixes = (blends ?? []).map { ($0, Blend.mix($0)) }
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Una playlist con tus gustos y los de un amigo. Cambia cada día.").font(.fig(15)).foregroundColor(.sub)
-                    HStack(spacing: 10) {
-                        Pill(text: "Invitar a un amigo") { withName(invite) }
-                        Pill(text: "Tengo un código", filled: false) { code = ""; asking = true }
-                    }
-                    .disabled(busy).opacity(busy ? 0.6 : 1)
-                    if let i = invitation {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Manda este código a tu amigo. Vale una semana.").font(.fig(14)).foregroundColor(.sub)
-                            Text(i.code).font(.fig(30, .black)).foregroundColor(.white).textSelection(.enabled)
-                            ShareLink(item: Blend.shareText(i.code, i.url)) { Label("Enviar invitación", systemImage: "square.and.arrow.up").font(.fig(15, .bold)).foregroundColor(.accentGreen) }
-                        }
-                        .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.elevated))
-                    }
-                    if let error { Text(error).font(.fig(14)).foregroundColor(Color(hex: 0xFF6B6B)) }
-                    if let l = blends {
-                        if l.isEmpty { Text("Aún no tienes ningún Blend. Invita a un amigo: cuando acepte, os aparecerá a los dos.").font(.fig(14)).foregroundColor(.sub).padding(.top, 10) }
-                        ForEach(l) { b in card(b) }
-                    } else { ProgressView().tint(.white).frame(maxWidth: .infinity).padding(40) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tr("Tu música\ny la suya")).font(.fig(42, .bold)).foregroundColor(.white)
+                    Text(tr("Una playlist con tus gustos y los de un amigo. Cambia cada día.")).font(.fig(16)).foregroundColor(.white.opacity(0.8)).padding(.top, 12).padding(.bottom, 24)
+                    if blends == nil { ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.vertical, 30) }
+                    ForEach(mixes, id: \.0.id) { b, m in card(b, m).padding(.vertical, 5) }
+                    BigButton(text: tr("Invitar a un amigo")) { withName(invite) }.disabled(busy).padding(.top, mixes.isEmpty ? 4 : 20)
+                    Text(tr("¿Te han invitado?")).font(.fig(20, .bold)).foregroundColor(.white).padding(.top, 44).padding(.bottom, 14)
+                    CodeBoxes(code: $code)
+                    if let error { Text(error).font(.fig(14)).foregroundColor(warn).padding(.top, 14) }
+                    BigButton(text: tr("Unirme"), filled: false) { withName { join(code) } }.disabled(busy || code.count != 8).padding(.top, 18)
                 }
-                .padding(20)
+                .padding(.horizontal, 24).padding(.vertical, 12)
             }
-            .background(Color.panel.ignoresSafeArea())
-            .navigationTitle("Blend").navigationBarTitleDisplayMode(.inline)
+            .background(BlendGlow(url: mixes.first { !$0.1.songs.isEmpty }?.1.songs.first?.thumb))
+            .navigationBarTitleDisplayMode(.inline).toolbarBackground(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
                 if let b = blends?.first(where: { $0.id == id }) { BlendDetail(b: b) { path = []; await load() } }
             }
             .refreshable { await load() }
         }
+        .tint(.white)
         .task {
             if Demo.screen == "blend" { blends = Demo.blends(); path = blends?.first.map { [$0.id] } ?? []; return }
             await load()
         }
-        .onAppear { if let c = nav.blendCode { code = c; nav.blendCode = nil; asking = true } }
-        .alert("Unirme a un Blend", isPresented: $asking) {
-            TextField("ABCD1234", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
-            Button("Cancelar", role: .cancel) {}
-            Button("Unirme") { let c = Blend.normalize(code); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { withName { join(c) } } }
-        } message: { Text("Escribe el código que te ha mandado tu amigo.") }
-        .alert("¿Cómo te llamas?", isPresented: $naming) {
-            TextField("Tu nombre", text: $name)
-            Button("Cancelar", role: .cancel) {}
-            Button("Seguir") { Blend.myName = name; if !Blend.myName.isEmpty { then?() } }
-        } message: { Text("Es el nombre que verá tu amigo en el Blend (no se comparte tu correo).") }
+        .onAppear { if let c = nav.blendCode { code = c; nav.blendCode = nil } }
+        .onChange(of: code) { _ in error = nil }
+        .sheet(item: $invitation) { i in
+            VStack(spacing: 0) {
+                Text(tr("Invita a un amigo")).font(.fig(32, .bold)).foregroundColor(.white)
+                Text(tr("La invitación es para una persona y vale una semana.")).font(.fig(15)).foregroundColor(dim).multilineTextAlignment(.center).padding(.top, 6).padding(.bottom, 24)
+                LinkQr(url: i.url, side: 250)
+                HStack(spacing: 18) { Text(i.code.prefix(4)); Text(i.code.suffix(4)) }.font(.fig(30, .bold)).tracking(5).foregroundColor(.white).padding(.top, 20).textSelection(.enabled)
+                Text(tr("Apunta con la cámara del móvil o escribe el código")).font(.fig(14)).foregroundColor(dim).multilineTextAlignment(.center).padding(.top, 4).padding(.bottom, 20)
+                ShareLink(item: Blend.shareText(i.code, i.url)) { Text(tr("Compartir el enlace")).font(.fig(16, .bold)).foregroundColor(.black).padding(.horizontal, 28).padding(.vertical, 14).background(Capsule().fill(Color.accentGreen)) }
+            }
+            .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).background(BlendGlow(url: nil))
+        }
+        .alert(tr("¿Cómo te llamas?"), isPresented: $naming) {
+            TextField(tr("Tu nombre"), text: $name)
+            Button(tr("Cancelar"), role: .cancel) {}
+            Button(tr("Seguir")) { Blend.myName = name; if !Blend.myName.isEmpty { then?() } }
+        } message: { Text(tr("Es el nombre que verá tu amigo en el Blend (no se comparte tu correo).")) }
     }
 
-    private func card(_ b: Blend.Info) -> some View {
-        let m = Blend.mix(b)
-        return HStack(spacing: 14) {
-            BlendCover(me: b.me, friend: b.friend, size: 64)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Tú y " + b.friend).font(.fig(16, .bold)).foregroundColor(.white).lineLimit(1)
-                Text(m.match.map { "\($0) % de coincidencia · " + songsLabel(m.songs.count) } ?? "Aún faltan escuchas para mezclar").font(.fig(13)).foregroundColor(.sub)
+    private func card(_ b: Blend.Info, _ m: Blend.Mix) -> some View {
+        HStack(spacing: 16) {
+            BlendMixCover(songs: m.songs, side: 84, corner: 12)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(tr("Tú y ") + b.friend).font(.fig(18, .bold)).foregroundColor(.white).lineLimit(1)
+                Text(m.match.map { tr("{0} % en común", $0) } ?? tr("Aún faltan escuchas para mezclar")).font(.fig(14)).foregroundColor(dim)
             }
-            Spacer()
+            Spacer(minLength: 0)
             if !m.songs.isEmpty {
-                Button { Player.shared.play(m.songs, source: "Blend · " + b.friend) } label: { Image(systemName: "play.fill").foregroundColor(.black).frame(width: 40, height: 40).background(Circle().fill(Color.accentGreen)) }
-                    .buttonStyle(Bounce()).accessibilityLabel("Reproducir")
+                Button { Player.shared.play(m.songs, source: "Blend · " + b.friend) } label: { Image(systemName: "play.fill").font(.system(size: 18)).foregroundColor(.black).frame(width: 46, height: 46).background(Circle().fill(Color.accentGreen)) }
+                    .buttonStyle(Bounce()).accessibilityLabel(tr("Reproducir"))
             }
         }
-        .padding(.vertical, 6).contentShape(Rectangle()).onTapGesture { path = [b.id] }
+        .padding(12).background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white.opacity(0.1))).contentShape(Rectangle()).onTapGesture { path = [b.id] }
     }
 
     private func load() async {
@@ -283,8 +354,8 @@ struct BlendView: View {
             busy = false
         }
     }
-    private func invite() { run { invitation = try await Blend.invite() } }
-    private func join(_ c: String) { run { try await Blend.join(c); await load() } }
+    private func invite() { run { let r = try await Blend.invite(); invitation = Link(code: r.code, url: r.url) } }
+    private func join(_ c: String) { run { try await Blend.join(c); code = ""; await load() } }
 }
 
 struct BlendDetail: View {
@@ -297,52 +368,58 @@ struct BlendDetail: View {
     var body: some View {
         let m = Blend.mix(b, extra: extra), news = Set(extra.map(\.id))
         List {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 16) {
-                    BlendCover(me: b.me, friend: b.friend, size: 112)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Tú y " + b.friend).font(.fig(23, .black)).foregroundColor(.white)
-                        if let n = m.match {
-                            Text("\(n) %").font(.fig(30, .black)).foregroundColor(blendPink)
-                            Text("de coincidencia en gustos").font(.fig(13)).foregroundColor(.sub)
-                        }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 20) {
+                    BlendMixCover(songs: m.songs, side: 132, corner: 18)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Faces(b: b, side: 40)
+                        Text(tr("Tú y ") + b.friend).font(.fig(27, .bold)).foregroundColor(.white).lineLimit(2)
                     }
                 }
-                if !m.shared.isEmpty { Text("Os une: " + m.shared.joined(separator: ", ")).font(.fig(13)).foregroundColor(.white.opacity(0.75)) }
-                if b.mine.isEmpty { Text("Escucha algo de música para que tu parte aparezca en la mezcla.").font(.fig(13)).foregroundColor(.sub) } else if b.theirs.isEmpty { Text(b.friend + " aún no tiene escuchas: su parte aparecerá cuando escuche música.").font(.fig(13)).foregroundColor(.sub) }
+                if let n = m.match {
+                    HStack(alignment: .lastTextBaseline, spacing: 12) {
+                        Text("\(n) %").font(.fig(44, .bold)).foregroundColor(.white)
+                        Text(tr("de coincidencia en gustos")).font(.fig(15)).foregroundColor(.white.opacity(0.8))
+                    }
+                    .padding(.top, 24)
+                    GeometryReader { g in Capsule().fill(Color.white.opacity(0.16)).overlay(alignment: .leading) { Capsule().fill(Color.accentGreen).frame(width: g.size.width * CGFloat(n) / 100) } }.frame(height: 6).padding(.top, 8)
+                }
+                if !m.shared.isEmpty { Text(tr("Os une: ") + m.shared.joined(separator: ", ")).font(.fig(15)).foregroundColor(.white.opacity(0.8)).padding(.top, 16) }
+                if b.mine.isEmpty { Text(tr("Escucha algo de música para que tu parte aparezca en la mezcla.")).font(.fig(14)).foregroundColor(dim).padding(.top, 14) } else if b.theirs.isEmpty { Text(b.friend + tr(" aún no tiene escuchas: su parte aparecerá cuando escuche música.")).font(.fig(14)).foregroundColor(dim).padding(.top, 14) }
                 if !m.songs.isEmpty {
                     HStack(spacing: 10) {
-                        Pill(text: "Reproducir") { Player.shared.play(m.songs, source: "Blend · " + b.friend) }
-                        Pill(text: "Guardar como playlist", filled: false) { Library.shared.create("Blend · Tú y " + b.friend, songs: m.songs); Toast.shared.show("Guardada en tu biblioteca") }
+                        BigButton(text: tr("Reproducir")) { Player.shared.play(m.songs, source: "Blend · " + b.friend) }
+                        BigButton(text: tr("Guardar"), filled: false) { Library.shared.create(tr("Blend · Tú y ") + b.friend, songs: m.songs); Toast.shared.show(tr("Guardada en tu biblioteca")) }
                     }
+                    .padding(.top, 22).padding(.bottom, 10)
                 }
             }
             .plainRow()
             ForEach(Array(m.songs.enumerated()), id: \.element.id) { i, s in
-                HStack(spacing: 12) {
-                    Cover(url: s.thumb, corner: 5).frame(width: 46, height: 46)
-                    VStack(alignment: .leading, spacing: 2) { Text(s.title).font(.fig(15)).foregroundColor(.white).lineLimit(1); Text(s.artist).font(.fig(13)).foregroundColor(.sub).lineLimit(1) }
+                HStack(spacing: 13) {
+                    Cover(url: s.thumb, corner: 10).frame(width: 52, height: 52)
+                    VStack(alignment: .leading, spacing: 2) { Text(s.title).font(.fig(16, .semibold)).foregroundColor(.white).lineLimit(1); Text(s.artist).font(.fig(13)).foregroundColor(dim).lineLimit(1) }
                     Spacer()
                     tag(m.from[s.id], news.contains(s.id))
                 }
                 .contentShape(Rectangle()).onTapGesture { Player.shared.play(m.songs, at: i, source: "Blend · " + b.friend) }
                 .plainRow()
             }
-            Button("Salir de este Blend") { confirm = true }.font(.fig(15, .bold)).foregroundColor(Color(hex: 0xFF6B6B)).plainRow()
-            if let error { Text(error).font(.fig(13)).foregroundColor(Color(hex: 0xFF6B6B)).plainRow() }
+            Button(tr("Salir de este Blend")) { confirm = true }.font(.fig(15)).foregroundColor(dim).frame(maxWidth: .infinity).padding(.vertical, 10).plainRow()
+            if let error { Text(error).font(.fig(14)).foregroundColor(warn).frame(maxWidth: .infinity).plainRow() }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).background(Color.panel.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
+        .listStyle(.plain).scrollContentBackground(.hidden).background(BlendGlow(url: m.songs.first?.thumb))
+        .navigationBarTitleDisplayMode(.inline).toolbarBackground(.hidden, for: .navigationBar)
         .task { extra = Demo.screen == "blend" ? [] : await Blend.discovery(b) }
-        .alert("¿Salir del Blend?", isPresented: $confirm) {
-            Button("Cancelar", role: .cancel) {}
-            Button("Salir", role: .destructive) { Task { do { try await Blend.leave(b.id); await left() } catch { self.error = error.localizedDescription } } }
-        } message: { Text("Desaparecerá para ti y para \(b.friend). Podéis crear otro cuando queráis.") }
+        .alert(tr("¿Salir del Blend?"), isPresented: $confirm) {
+            Button(tr("Cancelar"), role: .cancel) {}
+            Button(tr("Salir"), role: .destructive) { Task { do { try await Blend.leave(b.id); await left() } catch { self.error = error.localizedDescription } } }
+        } message: { Text(tr("Desaparecerá para ti y para {0}. Podéis crear otro cuando queráis.", b.friend)) }
     }
 
     private func tag(_ f: Blend.From?, _ new: Bool) -> some View {
-        let (t, c): (String, Color) = f == .me ? ("Tú", blendOrange) : f == .friend ? (b.friend.components(separatedBy: " ")[0], blendBlue) : (new ? "Nuevo" : "Los dos", blendPink)
-        return Text(t).font(.fig(12, .bold)).foregroundColor(c).lineLimit(1).padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(c.opacity(0.15)))
+        let t = new ? tr("Nuevo") : f == .me ? tr("Tú") : f == .friend ? b.friend.components(separatedBy: " ")[0] : tr("Los dos")
+        return Text(t).font(.fig(13, .semibold)).foregroundColor(f == .both && !new ? .accentGreen : dim).lineLimit(1)
     }
 }
 

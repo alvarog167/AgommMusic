@@ -328,7 +328,7 @@ object LibraryStore {
             "unlike" -> b.liked.removeAll { it.id == op.optString("songId") }
             "played" -> songs.forEach { s -> b.hist.removeAll { it.id == s.id }; b.hist.add(0, s) }
             "clearhistory" -> b.hist.clear()
-            "follow" -> { b.fol.removeAll { it.channelId == op.optString("artistId") }; b.fol.add(0, RelatedArtist(op.optString("artistId"), op.optString("name"), op.optString("avatar").ifBlank { null }, "Artista")) }
+            "follow" -> { b.fol.removeAll { it.channelId == op.optString("artistId") }; b.fol.add(0, RelatedArtist(op.optString("artistId"), op.optString("name"), op.optString("avatar").ifBlank { null }, tr("Artista"))) }
             "unfollow" -> b.fol.removeAll { it.channelId == op.optString("artistId") }
         }
         while (b.hist.size > 100) b.hist.removeAt(b.hist.size - 1)
@@ -360,7 +360,7 @@ object LibraryStore {
     private fun parseFollowed(a: JSONArray?): List<RelatedArtist> =
         if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
             val id = o.optString("id").ifBlank { return@mapNotNull null }
-            RelatedArtist(id, o.optString("name"), o.optString("avatar").ifBlank { null }, "Artista")
+            RelatedArtist(id, o.optString("name"), o.optString("avatar").ifBlank { null }, tr("Artista"))
         }
 
     private fun followedJson(list: List<RelatedArtist>) = JSONArray().also { a -> list.forEach { a.put(JSONObject().put("id", it.channelId).put("name", it.name).put("avatar", it.thumbnailUrl ?: "")) } }

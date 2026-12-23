@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -56,7 +57,7 @@ fun MiniPlayer(onExpand: () -> Unit) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(song?.title ?: "Nada sonando", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song?.title ?: tr("Nada sonando"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(song?.artist.orEmpty(), color = TextMain.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val dur = Player.durationMs
                 WaveSeekBar(
@@ -64,11 +65,11 @@ fun MiniPlayer(onExpand: () -> Unit) {
                     loading = Player.isLoading && Player.isPlaying, height = 16.dp
                 ) { if (dur > 0) Player.seek((it * dur).toLong()) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ControlIcon(Ico.SkipPrevious, "Anterior", 22.dp) { Player.previous() }
+                    ControlIcon(Ico.SkipPrevious, tr("Anterior"), 22.dp) { Player.previous() }
                     PlayCircleButton(Player.isPlaying, 34.dp) { Player.toggle() }
-                    ControlIcon(Ico.SkipNext, "Siguiente", 22.dp) { Player.next() }
+                    ControlIcon(Ico.SkipNext, tr("Siguiente"), 22.dp) { Player.next() }
                     Spacer(Modifier.weight(1f))
-                    HoverIcon(Ico.OpenInNew, "Volver a la ventana grande", tint = TextMain, size = 18.dp) { onExpand() }
+                    HoverIcon(Ico.OpenInNew, tr("Volver a la ventana grande"), tint = TextMain, size = 18.dp) { onExpand() }
                 }
             }
         }
@@ -108,8 +109,8 @@ object SearchHelp {
 @Composable
 fun MiniWindowButtons(onMinimize: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        MiniWindowButton(Ico.Remove, "Minimizar", Color.White.copy(alpha = 0.14f), onMinimize)
-        MiniWindowButton(Ico.Close, "Cerrar", Color(0xFFE5484D), onClose)
+        MiniWindowButton(Ico.Remove, tr("Minimizar"), Color.White.copy(alpha = 0.14f), onMinimize)
+        MiniWindowButton(Ico.Close, tr("Cerrar"), Color(0xFFE5484D), onClose)
     }
 }
 

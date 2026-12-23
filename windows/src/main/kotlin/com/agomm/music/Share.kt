@@ -42,7 +42,7 @@ object PlaylistShare {
         c.setRequestProperty("User-Agent", "AgommMusic-PC")
         if (c.responseCode != 200) return null
         val o = JSONObject(c.inputStream.use { it.readBytes().decodeToString() })
-        o.optString("name").ifBlank { "Playlist compartida" } to o.optJSONArray("songs").songs()
+        o.optString("name").ifBlank { tr("Playlist compartida") } to o.optJSONArray("songs").songs()
     }.getOrNull()
 
     /** Enlaces de una playlist tuya (la primera vez pasa a ser compartida). Tarda: llamar fuera de la pantalla. */
@@ -57,24 +57,38 @@ object PlaylistShare {
         return Links(r.optString("url"), r.optString("curl").takeIf { it.startsWith("http") })
     }
 
+    /** Enlace de una lista que no es una playlist tuya (un mix, un álbum…): queda como una foto fija. */
+    fun list(name: String, songs: List<Song>): Links? {
+        if (Account.email == null || songs.isEmpty()) return null
+        val list = org.json.JSONArray().apply { songs.distinctBy { it.id }.take(500).forEach { put(it.toJson()) } }
+        val (code, r) = runCatching { Account.post("/acc/share/list", JSONObject().put("name", name).put("songs", list), auth = true) }.getOrNull() ?: return null
+        return if (code == 200 && r != null) Links(r.optString("url"), null) else null
+    }
+
+    /** La imagen que enseña WhatsApp al mandar el enlace. */
+    fun preview(url: String, jpeg: ByteArray) {
+        val id = parse(url)?.id ?: return
+        runCatching { Account.post("/acc/share/img", JSONObject().put("id", id).put("jpg", java.util.Base64.getEncoder().encodeToString(jpeg)), auth = true) }
+    }
+
     /** Unirse para colaborar. Devuelve el id de la playlist en tu biblioteca, o lanza el problema. */
     fun join(id: String, key: String): Long {
-        if (Account.email == null) throw Account.Problem("Inicia sesión para colaborar")
+        if (Account.email == null) throw Account.Problem(tr("Inicia sesión para colaborar"))
         val (code, r) = runCatching { Account.post("/acc/share/join", JSONObject().put("id", id).put("c", key), auth = true) }
-            .getOrElse { throw Account.Problem("No se ha podido conectar con el servidor") }
+            .getOrElse { throw Account.Problem(tr("No se ha podido conectar con el servidor")) }
         when (code) {
             200 -> {}
-            403 -> throw Account.Problem("Ese enlace para colaborar ya no vale: pide uno nuevo")
-            404 -> throw Account.Problem("Esta playlist ya no está compartida")
-            409 -> throw Account.Problem("Esta playlist ya tiene el máximo de personas")
-            401 -> throw Account.Problem("La sesión ha caducado: vuelve a iniciar sesión")
-            else -> throw Account.Problem("No se ha podido unir ($code)")
+            403 -> throw Account.Problem(tr("Ese enlace para colaborar ya no vale: pide uno nuevo"))
+            404 -> throw Account.Problem(tr("Esta playlist ya no está compartida"))
+            409 -> throw Account.Problem(tr("Esta playlist ya tiene el máximo de personas"))
+            401 -> throw Account.Problem(tr("La sesión ha caducado: vuelve a iniciar sesión"))
+            else -> throw Account.Problem(tr("No se ha podido unir ({0})", code))
         }
         val pl = r?.optString("pl").orEmpty()
         AccountSync.syncNow(full = true)
-        return LibraryStore.localIdOf(pl) ?: throw Account.Problem("No se ha podido unir")
+        return LibraryStore.localIdOf(pl) ?: throw Account.Problem(tr("No se ha podido unir"))
     }
 
-    fun listenText(name: String, count: Int, url: String) = "🎵 Escucha mi playlist «$name» en AgommMusic (${songsLabel(count)}):\n$url"
-    fun collabText(name: String, url: String) = "🤝 Te invito a mi playlist «$name» en AgommMusic: añade las canciones que quieras.\n$url"
+    fun listenText(name: String, count: Int, url: String) = tr("🎵 Escucha mi playlist «{0}» en AgommMusic ({1}):\n{2}", name, songsLabel(count), url)
+    fun collabText(name: String, url: String) = tr("🤝 Te invito a mi playlist «{0}» en AgommMusic: añade las canciones que quieras.\n{1}", name, url)
 }

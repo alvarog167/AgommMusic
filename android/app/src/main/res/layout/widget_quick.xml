@@ -19,7 +19,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="@drawable/widget_circle_liked"
-            android:contentDescription="Me gusta"
+            android:contentDescription="@string/w_liked"
             android:padding="12dp"
             android:src="@drawable/ic_widget_heart" />
         <TextView
@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:fontFamily="@font/figtree_700"
-            android:text="Me gusta"
+            android:text="@string/w_liked"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp" />
     </LinearLayout>
@@ -43,7 +43,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="@drawable/widget_circle_downloads"
-            android:contentDescription="Descargas"
+            android:contentDescription="@string/w_downloads"
             android:padding="12dp"
             android:src="@drawable/ic_widget_download" />
         <TextView
@@ -51,7 +51,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:fontFamily="@font/figtree_700"
-            android:text="Descargas"
+            android:text="@string/w_downloads"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp" />
     </LinearLayout>
@@ -67,7 +67,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="@drawable/widget_circle_recent"
-            android:contentDescription="Recientes"
+            android:contentDescription="@string/w_recent"
             android:padding="12dp"
             android:src="@drawable/ic_widget_history" />
         <TextView
@@ -75,7 +75,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:fontFamily="@font/figtree_700"
-            android:text="Recientes"
+            android:text="@string/w_recent"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp" />
     </LinearLayout>

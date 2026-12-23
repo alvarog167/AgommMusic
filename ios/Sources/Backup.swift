@@ -61,7 +61,7 @@ enum Backup {
         case "agommmusic-backup":
             return android(j["tables"])
         default:
-            throw Account.Problem("Ese archivo no es una copia de AgommMusic")
+            throw Account.Problem(tr("Ese archivo no es una copia de AgommMusic"))
         }
     }
 
@@ -107,25 +107,25 @@ struct BackupView: View {
     var body: some View {
         List {
             Section {
-                button("externaldrive.badge.checkmark", "Hacer la copia ahora", last.map { "Última: " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "Aún no hay copia") {
-                    message = Backup.save() ? "Copia hecha" : "Tu biblioteca está vacía: no hay nada que copiar"
+                button("externaldrive.badge.checkmark", tr("Hacer la copia ahora"), last.map { tr("Última: ") + $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("Aún no hay copia")) {
+                    message = Backup.save() ? tr("Copia hecha") : tr("Tu biblioteca está vacía: no hay nada que copiar")
                     last = Backup.last
                 }
                 if last != nil, FileManager.default.fileExists(atPath: Backup.file.path) {
-                    ShareLink(item: Backup.file) { label("square.and.arrow.up", "Guardar o enviar la copia", "A iCloud Drive, a otro móvil…") }.listRowBackground(Color.elevated)
+                    ShareLink(item: Backup.file) { label("square.and.arrow.up", tr("Guardar o enviar la copia"), tr("A iCloud Drive, a otro móvil…")) }.listRowBackground(Color.elevated)
                 }
-                button("arrow.counterclockwise", "Restaurar copia", "Añade lo que falte; no borra nada de lo que tienes. Vale también una de Android") { picking = true }
+                button("arrow.counterclockwise", tr("Restaurar copia"), tr("Añade lo que falte; no borra nada de lo que tienes. Vale también una de Android")) { picking = true }
             } footer: {
-                Text("Se hace sola una vez por semana, en Archivos → AgommMusic → Copia. Si borras la app se borra con ella: guárdala también fuera. Lleva tus playlists, me gusta, artistas, escuchas y lo que no te interesa; no el audio descargado.").font(.fig(13)).foregroundColor(.sub)
+                Text(tr("Se hace sola una vez por semana, en Archivos → AgommMusic → Copia. Si borras la app se borra con ella: guárdala también fuera. Lleva tus playlists, me gusta, artistas, escuchas y lo que no te interesa; no el audio descargado.")).font(.fig(13)).foregroundColor(.sub)
             }
             if let message { Text(message).font(.fig(14)).foregroundColor(.white).listRowBackground(Color.clear) }
         }
         .scrollContentBackground(.hidden).background(Color.panel.ignoresSafeArea())
-        .navigationTitle("Copia de seguridad").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("Copia de seguridad")).navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { r in
             do {
                 let s = try Backup.restore(readPicked(try r.get()))
-                message = "Restaurado: \(s.playlists) playlists, \(s.liked) me gusta y \(s.plays) escuchas nuevas"
+                message = tr("Restaurado: {0} playlists, {1} me gusta y {2} escuchas nuevas", s.playlists, s.liked, s.plays)
             } catch { message = error.localizedDescription }
         }
     }
@@ -176,11 +176,11 @@ enum CSV {
     /// Canciones de un archivo de Exportify (exportify.app): «Track Name», «Artist Name(s)» y «Duration (ms)».
     static func exportify(_ text: String) throws -> [SpotifyImporter.Item] {
         let rows = parse(text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text)
-        guard rows.count > 1 else { throw SpotifyImporter.Failure("El archivo está vacío o no es de Exportify") }
+        guard rows.count > 1 else { throw SpotifyImporter.Failure(tr("El archivo está vacío o no es de Exportify")) }
         let head = rows[0].map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
         func col(_ n: String...) -> Int? { head.firstIndex { n.contains($0) } }
-        guard let title = col("track name", "name", "title", "nombre de la canción") else { throw SpotifyImporter.Failure("No parece un archivo de Exportify: falta la columna «Track Name»") }
-        let artist = col("artist name(s)", "artist name", "artists", "artist", "artista"), ms = col("duration (ms)", "duration_ms")
+        guard let title = col("track name", "name", "title", "nombre de la canción") else { throw SpotifyImporter.Failure(tr("No parece un archivo de Exportify: falta la columna «Track Name»")) }
+        let artist = col("artist name(s)", "artist name", "artists", "artist", tr("artista")), ms = col("duration (ms)", "duration_ms")
         func at(_ r: [String], _ i: Int?) -> String { i.flatMap { r.indices.contains($0) ? r[$0].trimmingCharacters(in: .whitespaces) : nil } ?? "" }
         let items = rows.dropFirst().compactMap { r -> SpotifyImporter.Item? in
             let t = at(r, title)
@@ -188,7 +188,7 @@ enum CSV {
             let who = at(r, artist).split(whereSeparator: { $0 == ";" || $0 == "," }).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
             return .init(title: t, artist: who, seconds: (Int(at(r, ms)) ?? 0) / 1000)
         }
-        guard !items.isEmpty else { throw SpotifyImporter.Failure("El archivo está vacío o no es de Exportify") }
+        guard !items.isEmpty else { throw SpotifyImporter.Failure(tr("El archivo está vacío o no es de Exportify")) }
         return items
     }
 }

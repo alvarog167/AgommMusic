@@ -84,7 +84,7 @@ object AudioFetcher {
             }
         }
         out.delete()
-        if (!tmp.renameTo(out)) throw IOException("No se pudo guardar el archivo")
+        if (!tmp.renameTo(out)) throw IOException(tr("No se pudo guardar el archivo"))
     }
 
     fun download(url: String, out: File, onProgress: (Float) -> Unit) {
@@ -110,6 +110,6 @@ object AudioFetcher {
             }
         }
         out.delete()
-        if (!tmp.renameTo(out)) throw IOException("No se pudo guardar el audio")
+        if (!tmp.renameTo(out)) throw IOException(tr("No se pudo guardar el audio"))
     }
 }

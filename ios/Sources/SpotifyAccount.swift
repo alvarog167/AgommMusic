@@ -18,7 +18,7 @@ actor SpotifyAccount {
         let art: String?
         var id: String { uri ?? "liked" }
     }
-    struct SignedOut: LocalizedError { var errorDescription: String? { "La sesión de Spotify ha caducado: vuelve a entrar" } }
+    struct SignedOut: LocalizedError { var errorDescription: String? { tr("La sesión de Spotify ha caducado: vuelve a entrar") } }
 
     private struct Session {
         let token: String
@@ -75,7 +75,7 @@ actor SpotifyAccount {
         }
         if !out.contains(where: { $0.uri == nil }) {
             let n = try? await query("fetchLibraryTracks", ["offset": 0, "limit": 1])["data"]["me"]["library"]["tracks"]["totalCount"].int
-            out.insert(Entry(uri: nil, name: "Me gusta", owner: "", count: n ?? nil, art: nil), at: 0)
+            out.insert(Entry(uri: nil, name: tr("Me gusta"), owner: "", count: n ?? nil, art: nil), at: 0)
         }
         return out
     }
@@ -84,7 +84,7 @@ actor SpotifyAccount {
         let d = item["data"].exists ? item["data"] : item
         let uri = d["uri"].str ?? "", name = (d["name"].str ?? "").trimmingCharacters(in: .whitespaces)
         switch d["__typename"].str {
-        case "PseudoPlaylist": return uri.hasSuffix(":collection") || name == "Liked Songs" ? Entry(uri: nil, name: "Me gusta", owner: "", count: d["count"].int, art: nil) : nil
+        case "PseudoPlaylist": return uri.hasSuffix(":collection") || name == "Liked Songs" ? Entry(uri: nil, name: tr("Me gusta"), owner: "", count: d["count"].int, art: nil) : nil
         case "Playlist":
             guard uri.hasPrefix("spotify:playlist:"), !name.isEmpty else { return nil }
             let art = d["images"]["items"][0]["sources"].arr
@@ -101,7 +101,7 @@ actor SpotifyAccount {
             let page: J
             if let uri = e.uri {
                 let p = try await query("fetchPlaylist", ["uri": uri, "offset": offset, "limit": size, "enableWatchFeedEntrypoint": false])["data"]["playlistV2"]
-                guard p.exists, p["__typename"].str != "NotFound" else { throw Account.Problem("Esa lista ya no existe o no es tuya") }
+                guard p.exists, p["__typename"].str != "NotFound" else { throw Account.Problem(tr("Esa lista ya no existe o no es tuya")) }
                 page = p["content"]
             } else {
                 page = try await query("fetchLibraryTracks", ["offset": offset, "limit": size])["data"]["me"]["library"]["tracks"]
@@ -130,7 +130,7 @@ actor SpotifyAccount {
     // MARK: Conexión como la web
 
     private func fetch(_ url: String, _ headers: [String: String] = [:], body: Data? = nil) async throws -> (code: Int, data: Data, resp: HTTPURLResponse?) {
-        guard let u = URL(string: url) else { throw Account.Problem("Spotify ha cambiado su web") }
+        guard let u = URL(string: url) else { throw Account.Problem(tr("Spotify ha cambiado su web")) }
         var r = URLRequest(url: u)
         r.setValue(SpotifyAccount.ua, forHTTPHeaderField: "User-Agent")
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
@@ -139,19 +139,19 @@ actor SpotifyAccount {
             let (d, resp) = try await http.data(for: r)
             let h = resp as? HTTPURLResponse
             return (h?.statusCode ?? 0, d, h)
-        } catch { throw Account.Problem("No se ha podido conectar con Spotify") }
+        } catch { throw Account.Problem(tr("No se ha podido conectar con Spotify")) }
     }
 
     private func connect() async throws -> Session {
         if let session { return session }
         guard let cookie = AccountKeychain.get("sp_dc") else { throw SignedOut() }
         let home = try await fetch("https://open.spotify.com")
-        guard home.code == 200 else { throw Account.Problem("No se ha podido abrir Spotify (\(home.code))") }
+        guard home.code == 200 else { throw Account.Problem(tr("No se ha podido abrir Spotify ({0})", home.code)) }
         let html = String(decoding: home.data, as: UTF8.self)
         let device = (home.resp?.allHeaderFields as? [String: String]).flatMap { h in home.resp?.url.map { HTTPCookie.cookies(withResponseHeaderFields: h, for: $0) } }?.first { $0.name == "sp_t" }?.value ?? ""
         guard let a = html.range(of: "<script id=\"appServerConfig\" type=\"text/plain\">"), let b = html.range(of: "</script>", range: a.upperBound..<html.endIndex),
               let cfg = Data(base64Encoded: html[a.upperBound..<b.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)), let version = J(data: cfg)["clientVersion"].str,
-              let s = html.range(of: "src=\"[^\"]*web-player/web-player[^\"]*\\.js\"", options: .regularExpression) else { throw Account.Problem("Spotify ha cambiado su web y no se puede leer tu cuenta") }
+              let s = html.range(of: "src=\"[^\"]*web-player/web-player[^\"]*\\.js\"", options: .regularExpression) else { throw Account.Problem(tr("Spotify ha cambiado su web y no se puede leer tu cuenta")) }
         let bundle = String(html[s].dropFirst(5).dropLast())
 
         let (ver, secret) = await totpSecret()
@@ -160,14 +160,14 @@ actor SpotifyAccount {
         let t = try await fetch("https://open.spotify.com/api/token?reason=init&productType=web-player&totp=\(code)&totpServer=\(code)&totpVer=\(ver)", ["Cookie": "sp_t=\(device); sp_dc=\(cookie)"])
         if t.code == 401 || t.code == 403 { throw SignedOut() }
         let tj = J(data: t.data)
-        guard t.code == 200, let token = tj["accessToken"].str else { throw Account.Problem("Spotify no ha dado acceso (\(t.code))") }
+        guard t.code == 200, let token = tj["accessToken"].str else { throw Account.Problem(tr("Spotify no ha dado acceso ({0})", t.code)) }
         if tj["isAnonymous"].exists, tj["isAnonymous"].bool { throw SignedOut() }
 
         let hashes = try await queryHashes(bundle)
         let js: [String: Any] = ["device_brand": "unknown", "device_model": "unknown", "os": "windows", "os_version": "NT 10.0", "device_id": device, "device_type": "computer"]
         let body: [String: Any] = ["client_data": ["client_version": version, "client_id": tj["clientId"].str ?? "", "js_sdk_data": js] as [String: Any]]
         let c = try await fetch("https://clienttoken.spotify.com/v1/clienttoken", ["Accept": "application/json", "Content-Type": "application/json"], body: jsonData(body))
-        guard let ct = J(data: c.data)["granted_token"]["token"].str else { throw Account.Problem("Spotify no ha dado acceso (client token)") }
+        guard let ct = J(data: c.data)["granted_token"]["token"].str else { throw Account.Problem(tr("Spotify no ha dado acceso (client token)")) }
         let new = Session(token: token, clientToken: ct, version: version, hashes: hashes)
         session = new
         return new
@@ -200,7 +200,7 @@ actor SpotifyAccount {
         let js = String(decoding: try await fetch(bundle).data, as: UTF8.self)
         var out: [String: String] = [:]
         for op in SpotifyAccount.operations { out[op] = SpotifyAccount.hash(op, in: js) }
-        guard out["fetchPlaylist"] != nil, out["libraryV3"] != nil else { throw Account.Problem("Spotify ha cambiado su web y no se puede leer tu cuenta. Prueba con Exportify") }
+        guard out["fetchPlaylist"] != nil, out["libraryV3"] != nil else { throw Account.Problem(tr("Spotify ha cambiado su web y no se puede leer tu cuenta. Prueba con Exportify")) }
         d.set(bundle, forKey: "sp_bundle")
         d.set(out, forKey: "sp_hashes")
         return out
@@ -214,7 +214,7 @@ actor SpotifyAccount {
 
     private func query(_ op: String, _ variables: [String: Any]) async throws -> J {
         let s = try await connect()
-        guard let hash = s.hashes[op] else { throw Account.Problem("Spotify ha cambiado su web: falta una consulta") }
+        guard let hash = s.hashes[op] else { throw Account.Problem(tr("Spotify ha cambiado su web: falta una consulta")) }
         func enc(_ o: Any) -> String { String(decoding: jsonData(o), as: UTF8.self).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
         let ext: [String: Any] = ["persistedQuery": ["version": 1, "sha256Hash": hash] as [String: Any]]
         let url = "https://api-partner.spotify.com/pathfinder/v1/query?operationName=\(op)&variables=\(enc(variables))&extensions=\(enc(ext))"
@@ -223,10 +223,10 @@ actor SpotifyAccount {
             let r = try await fetch(url, headers)
             if r.code == 200 { return J(data: r.data) }
             if r.code == 401 { session = nil; throw SignedOut() }
-            guard r.code == 429 || r.code >= 500 else { throw Account.Problem("Spotify ha fallado (\(r.code))") }
+            guard r.code == 429 || r.code >= 500 else { throw Account.Problem(tr("Spotify ha fallado ({0})", r.code)) }
             try await Task.sleep(nanoseconds: UInt64(700_000_000 * (attempt + 1)))
         }
-        throw Account.Problem("Spotify no responde; prueba en un rato")
+        throw Account.Problem(tr("Spotify no responde; prueba en un rato"))
     }
 }
 
@@ -258,8 +258,11 @@ struct SpotifyLogin: UIViewRepresentable {
 }
 
 struct SpotifyAccountView: View {
+    /// La cuenta de YouTube Music en vez de la de Spotify.
+    var yt = false
     @Environment(\.dismiss) private var dismiss
-    @State private var signedIn = SpotifyAccount.signedIn
+    @State private var signedIn = false
+    @State private var ready = false
     @State private var list: [SpotifyAccount.Entry]?
     @State private var chosen = Set<String>()
     @State private var error: String?
@@ -269,7 +272,12 @@ struct SpotifyAccountView: View {
 
     var body: some View {
         Group {
-            if !signedIn {
+            if !ready { Color.clear } else if !signedIn, yt {
+                YtMusicLogin { c in
+                    signedIn = true
+                    Task { await YtMusicAccount.shared.start(c); await load() }
+                }
+            } else if !signedIn {
                 SpotifyLogin { c in
                     signedIn = true
                     Task { await SpotifyAccount.shared.signIn(c); await load() }
@@ -277,10 +285,13 @@ struct SpotifyAccountView: View {
             } else { content }
         }
         .background(Color.panel.ignoresSafeArea())
-        .navigationTitle("Tu cuenta de Spotify").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(yt ? "YouTube Music" : tr("Tu cuenta de Spotify")).navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(working != nil)
-        .task { if signedIn { await load() } }
-        .onDisappear { job?.cancel() }
+        .task {
+            if !ready { signedIn = !yt && SpotifyAccount.signedIn; ready = true }
+            if signedIn, list == nil { await load() }
+        }
+        .onDisappear { job?.cancel(); if yt { Task { await YtMusicAccount.shared.forget() } } }
     }
 
     private var content: some View {
@@ -290,7 +301,7 @@ struct SpotifyAccountView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(working).font(.fig(14)).foregroundColor(.white)
                     ProgressView(value: progress).tint(.accentGreen)
-                    Text("No cierres esta pantalla mientras se importa.").font(.fig(13)).foregroundColor(.sub)
+                    Text(tr("No cierres esta pantalla mientras se importa.")).font(.fig(13)).foregroundColor(.sub)
                 }
                 .listRowBackground(Color.elevated)
             }
@@ -312,18 +323,18 @@ struct SpotifyAccountView: View {
                         .listRowBackground(Color.elevated).accessibilityAddTraits(chosen.contains(e.id) ? .isSelected : [])
                     }
                 } header: {
-                    Button(chosen.count == list.count ? "Quitar todas" : "Elegir todas") { chosen = chosen.count == list.count ? [] : Set(list.map(\.id)) }.font(.fig(14, .bold)).foregroundColor(.accentGreen)
+                    Button(chosen.count == list.count ? tr("Quitar todas") : tr("Elegir todas")) { chosen = chosen.count == list.count ? [] : Set(list.map(\.id)) }.font(.fig(14, .bold)).foregroundColor(.accentGreen)
                 }
                 .disabled(working != nil)
-                Button("Desvincular Spotify") { Task { await SpotifyAccount.shared.signOut(); dismiss() } }
-                    .font(.fig(15)).foregroundColor(Color(hex: 0xE35A5A)).listRowBackground(Color.elevated).disabled(working != nil)
+                if !yt { Button(tr("Desvincular Spotify")) { Task { await SpotifyAccount.shared.signOut(); dismiss() } }
+                    .font(.fig(15)).foregroundColor(Color(hex: 0xE35A5A)).listRowBackground(Color.elevated).disabled(working != nil) }
             } else if error == nil { HStack { Spacer(); ProgressView().tint(.white); Spacer() }.listRowBackground(Color.clear) }
         }
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom) {
             if !chosen.isEmpty, working == nil {
                 Button { job = Task { await run() } } label: {
-                    Text(chosen.count == 1 ? "Importar 1 lista" : "Importar \(chosen.count) listas").font(.fig(16, .bold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 14).background(Capsule().fill(Color.accentGreen))
+                    Text(chosen.count == 1 ? tr("Importar 1 lista") : tr("Importar {0} listas", chosen.count)).font(.fig(16, .bold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 14).background(Capsule().fill(Color.accentGreen))
                 }
                 .buttonStyle(Bounce()).padding(.horizontal, 20).padding(.vertical, 10)
             }
@@ -333,6 +344,7 @@ struct SpotifyAccountView: View {
     private func failed(_ e: Error) async {
         if Task.isCancelled { return }
         error = e.localizedDescription
+        if e is YtMusicAccount.SignedOut { await YtMusicAccount.shared.forget(); signedIn = false; list = nil }
         if e is SpotifyAccount.SignedOut {
             await SpotifyAccount.shared.signOut()
             signedIn = false
@@ -342,7 +354,7 @@ struct SpotifyAccountView: View {
 
     private func load() async {
         error = nil
-        do { list = try await SpotifyAccount.shared.library() } catch { await failed(error) }
+        do { list = yt ? try await YtMusicAccount.shared.library() : try await SpotifyAccount.shared.library() } catch { await failed(error) }
     }
 
     private func run() async {
@@ -354,28 +366,40 @@ struct SpotifyAccountView: View {
         var total = 0, missing = 0
         for (i, e) in todo.enumerated() {
             let head = todo.count > 1 ? "\(i + 1) de \(todo.count) · \(e.name)" : e.name
-            working = head + " · leyendo…"
+            working = head + tr(" · leyendo…")
             progress = 0
             do {
-                let items = try await SpotifyAccount.shared.tracks(e)
-                if items.isEmpty { chosen.remove(e.id); continue }
-                let r = try await SpotifyImporter.match(items, name: e.name, note: nil) { d, t in
-                    working = head + " · \(d) de \(t)"
-                    progress = Double(d) / Double(max(1, t))
+                let songs: [Song], lost: Int
+                if yt {
+                    // Las de YouTube Music ya son las mismas canciones: no hay que buscarlas
+                    let r = try await YtMusicAccount.shared.songs(e.uri) { n in
+                        working = head + " · " + songsLabel(n)
+                        progress = Double(n) / Double(max(n, e.count ?? n * 2, 1))
+                    }
+                    (songs, lost) = (r.songs, r.gone)
+                } else {
+                    let items = try await SpotifyAccount.shared.tracks(e)
+                    if items.isEmpty { chosen.remove(e.id); continue }
+                    let r = try await SpotifyImporter.match(items, name: e.name, note: nil) { d, t in
+                        working = head + " · \(d) de \(t)"
+                        progress = Double(d) / Double(max(1, t))
+                    }
+                    (songs, lost) = (r.songs, items.count - r.songs.count)
                 }
+                if songs.isEmpty { chosen.remove(e.id); continue }
                 if Task.isCancelled { return }
                 if e.uri == nil {
-                    for s in r.songs.reversed() where !lib.isLiked(s.id) { lib.setLiked(s, true) }
+                    for s in songs.reversed() where !lib.isLiked(s.id) { lib.setLiked(s, true) }
                 } else if let p = lib.playlists.first(where: { $0.name == e.name }) {
                     let have = Set(p.songs.map(\.id))
-                    lib.add(r.songs.filter { !have.contains($0.id) }, to: p.id)
-                } else { lib.create(e.name, songs: r.songs) }
-                total += r.songs.count
-                missing += items.count - r.songs.count
+                    lib.add(songs.filter { !have.contains($0.id) }, to: p.id)
+                } else { lib.create(e.name, songs: songs) }
+                total += songs.count
+                missing += lost
                 chosen.remove(e.id)
             } catch { await failed(error); return }
         }
-        Toast.shared.show("Importadas " + songsLabel(total) + (missing > 0 ? " · \(missing) repetidas o no encontradas" : ""))
+        Toast.shared.show(tr("Importadas ") + songsLabel(total) + (missing > 0 ? tr(" · {0} repetidas o no encontradas", missing) : ""))
         dismiss()
     }
 }

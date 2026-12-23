@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -163,7 +164,7 @@ fun SearchScreen(
             ) {
                 UserAvatar(Modifier.bounceClick(0.9f, actions.openSettings))
                 Spacer(Modifier.width(12.dp))
-                Text("Buscar", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                Text(tr("Buscar"), style = MaterialTheme.typography.headlineMedium, color = Color.White)
             }
             // Búsqueda por voz (reconocimiento de voz de Google, en español)
             val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -179,7 +180,7 @@ fun SearchScreen(
                 android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "¿Qué quieres escuchar?")
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, tr("¿Qué quieres escuchar?"))
             }
             SearchField(
                 value = state.query,
@@ -278,7 +279,7 @@ private fun SearchField(
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
-                        Text("¿Qué te apetece escuchar?", color = SpotifyTextSecondary, fontSize = 15.sp)
+                        Text(tr("¿Qué te apetece escuchar?"), color = SpotifyTextSecondary, fontSize = 15.sp)
                     }
                     inner()
                 }
@@ -286,13 +287,13 @@ private fun SearchField(
         )
         AnimatedVisibility(visible = value.isNotEmpty(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
             IconButton(onClick = onClear) {
-                Icon(Ico.Close, "Borrar", tint = SpotifyTextSecondary, modifier = Modifier.size(20.dp))
+                Icon(Ico.Close, tr("Borrar"), tint = SpotifyTextSecondary, modifier = Modifier.size(20.dp))
             }
         }
         if (onVoice != null) {
             AnimatedVisibility(visible = value.isEmpty(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                 IconButton(onClick = onVoice) {
-                    Icon(Ico.Mic, "Buscar por voz", tint = SpotifyTextSecondary)
+                    Icon(Ico.Mic, tr("Buscar por voz"), tint = SpotifyTextSecondary)
                 }
             }
         }
@@ -315,14 +316,14 @@ private fun BrowseGrid(actions: AppActions, state: SearchState, bottomPadding: D
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Búsquedas recientes",
+                        tr("Búsquedas recientes"),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 22.sp,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        "Borrar",
+                        tr("Borrar"),
                         color = SpotifyTextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -351,7 +352,7 @@ private fun BrowseGrid(actions: AppActions, state: SearchState, bottomPadding: D
                             Box(
                                 Modifier.size(32.dp).clip(CircleShape).clickable { state.removeRecent(text) },
                                 contentAlignment = Alignment.Center
-                            ) { Icon(Ico.Close, "Quitar", tint = SpotifyTextSecondary, modifier = Modifier.size(14.dp)) }
+                            ) { Icon(Ico.Close, tr("Quitar"), tint = SpotifyTextSecondary, modifier = Modifier.size(14.dp)) }
                         }
                     }
                 }
@@ -359,7 +360,7 @@ private fun BrowseGrid(actions: AppActions, state: SearchState, bottomPadding: D
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
-                "Explorar todo",
+                tr("Explorar todo"),
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,
@@ -438,7 +439,7 @@ private fun EmptyResults(query: String) {
         Icon(Ico.SearchOff, null, tint = SpotifyTextSecondary, modifier = Modifier.size(56.dp))
         Spacer(Modifier.height(16.dp))
         Text(
-            "No se han encontrado resultados para \"${query.trim()}\"",
+            tr("No se han encontrado resultados para \"{0}\"", query.trim()),
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
@@ -446,7 +447,7 @@ private fun EmptyResults(query: String) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Comprueba la ortografía o prueba con otras palabras.",
+            tr("Comprueba la ortografía o prueba con otras palabras."),
             color = SpotifyTextSecondary,
             textAlign = TextAlign.Center
         )
@@ -463,10 +464,10 @@ private fun SearchResults(
     actions: AppActions,
     bottomPadding: Dp
 ) {
-    val source = "Búsqueda"
+    val source = tr("Búsqueda")
     LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding), modifier = Modifier.fillMaxSize()) {
         if (artist != null) {
-            item(key = "top-title") { ResultHeader("Resultado principal") }
+            item(key = "top-title") { ResultHeader(tr("Resultado principal")) }
             item(key = "artist-${artist.channelId}") {
                 ArtistResultCard(artist) {
                     actions.openCollection(MusicCollection.Artist(artist.name, artist.channelId, artist))
@@ -475,7 +476,7 @@ private fun SearchResults(
         } else {
             // Durante la animación de salida la lista puede llegar vacía: no hay nada que dibujar
             val top = results.firstOrNull() ?: return@LazyColumn
-            item(key = "top-title") { ResultHeader("Resultado principal") }
+            item(key = "top-title") { ResultHeader(tr("Resultado principal")) }
             item(key = "top-${top.id}") { TopSongCard(top, results, controller, actions, source) }
         }
         if (playlists.isNotEmpty()) {
@@ -503,7 +504,7 @@ private fun SearchResults(
             }
         }
         if (results.isEmpty()) return@LazyColumn
-        item(key = "songs-title") { ResultHeader("Canciones", top = 24.dp) }
+        item(key = "songs-title") { ResultHeader(tr("Canciones"), top = 24.dp) }
         itemsIndexed(results, key = { i, s -> "r-$i-${s.id}" }) { index, song ->
             SongRow(
                 song = song,
@@ -560,7 +561,7 @@ private fun ArtistResultCard(artist: ArtistSummary, onClick: () -> Unit) {
                     .background(Color.Black.copy(alpha = 0.4f))
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
-                Text("Artista", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Artista"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             if (artist.subtitle.isNotBlank()) {
                 Spacer(Modifier.width(8.dp))
@@ -601,7 +602,7 @@ private fun TopSongCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(end = 64.dp)
             )
-            Text("Canción · ${top.artist}", color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1)
+            Text(tr("Canción · {0}", top.artist), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1)
         }
         PlayCircleButton(
             isPlaying = isCurrent && controller.isPlaying,

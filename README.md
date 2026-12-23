@@ -52,10 +52,10 @@ Reproductor de música gratuito y de código abierto para **Android**, **Windows
 <sub>Playlists, me gusta y artistas iguales en el móvil, el PC y el iPhone.</sub>
 
 👯 **Con tus amigos**<br>
-<sub>Playlists compartidas y colaborativas, y Blend para mezclar gustos.</sub>
+<sub>Jam: una cola entre todos con QR. Y playlists compartidas, colaborativas y Blend.</sub>
 
-🔁 **Trae tus playlists de Spotify**<br>
-<sub>Pega el enlace y se importa entera, o usa el archivo de Exportify.</sub>
+🔁 **Trae tus playlists de Spotify y YouTube Music**<br>
+<sub>Entra con tu cuenta y elige cuáles, o pega el enlace.</sub>
 
 </td>
 </tr>

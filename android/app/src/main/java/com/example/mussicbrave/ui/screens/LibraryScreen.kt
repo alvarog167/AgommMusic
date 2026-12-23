@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -110,27 +111,27 @@ fun LibraryScreen(
         buildList {
             if (filter == 2) {
                 followed.artists.forEach { a ->
-                    add(LibraryEntry("artist-${a.channelId}", a.name, "Artista", false, MusicCollection.Artist(a.name, a.channelId), avatarUrl = a.avatarUrl))
+                    add(LibraryEntry("artist-${a.channelId}", a.name, tr("Artista"), false, MusicCollection.Artist(a.name, a.channelId), avatarUrl = a.avatarUrl))
                 }
                 return@buildList
             }
-            add(LibraryEntry("liked", "Tus me gusta", "Playlist · ${songsLabel(library.liked.size)}", true, MusicCollection.Liked))
+            add(LibraryEntry("liked", tr("Tus me gusta"), tr("Playlist · {0}", songsLabel(library.liked.size)), true, MusicCollection.Liked))
             if (downloadedCount > 0) {
-                add(LibraryEntry("downloads", "Descargas", "Sin conexión · ${songsLabel(downloadedCount)}", true, MusicCollection.Downloads))
+                add(LibraryEntry("downloads", tr("Descargas"), tr("Sin conexión · {0}", songsLabel(downloadedCount)), true, MusicCollection.Downloads))
             }
             if (filter != 0) {
-                add(LibraryEntry("history", "Escuchado recientemente", "Historial · ${songsLabel(library.history.size)}", true, MusicCollection.History))
+                add(LibraryEntry("history", tr("Escuchado recientemente"), tr("Historial · {0}", songsLabel(library.history.size)), true, MusicCollection.History))
             }
             if (filter == -1) {
                 followed.artists.forEach { a ->
-                    add(LibraryEntry("artist-${a.channelId}", a.name, "Artista", false, MusicCollection.Artist(a.name, a.channelId), avatarUrl = a.avatarUrl))
+                    add(LibraryEntry("artist-${a.channelId}", a.name, tr("Artista"), false, MusicCollection.Artist(a.name, a.channelId), avatarUrl = a.avatarUrl))
                 }
             }
             if (filter != 1) {
                 library.playlists.forEach { p ->
                     add(
                         LibraryEntry(
-                            "pl-${p.id}", p.name, "Playlist · ${songsLabel(p.songsCount)}", false,
+                            "pl-${p.id}", p.name, tr("Playlist · {0}", songsLabel(p.songsCount)), false,
                             MusicCollection.UserPlaylist(p.id, p.name), p
                         )
                     )
@@ -154,21 +155,21 @@ fun LibraryScreen(
                 Icon(Ico.QueueMusic, null, tint = SpotifyTextSecondary, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "Tu biblioteca",
+                    tr("Tu biblioteca"),
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = actions.goToSearch) {
-                    Icon(Ico.Search, "Buscar", tint = SpotifyTextSecondary, modifier = Modifier.size(21.dp))
+                    Icon(Ico.Search, tr("Buscar"), tint = SpotifyTextSecondary, modifier = Modifier.size(21.dp))
                 }
                 IconButton(onClick = {
                     addPressedCount++
                     actions.createPlaylist()
                 }) {
                     Icon(
-                        Ico.Add, "Crear playlist", tint = SpotifyTextSecondary,
+                        Ico.Add, tr("Crear playlist"), tint = SpotifyTextSecondary,
                         modifier = Modifier
                             .size(24.dp)
                             .graphicsLayer { rotationZ = addRotation }
@@ -193,21 +194,21 @@ fun LibraryScreen(
                             .bounceClick(0.85f) { filter = -1 },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Ico.Close, "Quitar filtro", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Ico.Close, tr("Quitar filtro"), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
                 AnimatedVisibility(visible = filter == -1 || filter == 0, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                     SpotifyChip("Playlists", filter == 0, { filter = if (filter == 0) -1 else 0 })
                 }
                 AnimatedVisibility(visible = filter == -1 || filter == 1, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                    SpotifyChip("Canciones", filter == 1, { filter = if (filter == 1) -1 else 1 })
+                    SpotifyChip(tr("Canciones"), filter == 1, { filter = if (filter == 1) -1 else 1 })
                 }
                 AnimatedVisibility(
                     visible = followed.artists.isNotEmpty() && (filter == -1 || filter == 2),
                     enter = fadeIn() + expandHorizontally(),
                     exit = fadeOut() + shrinkHorizontally()
                 ) {
-                    SpotifyChip("Artistas", filter == 2, { filter = if (filter == 2) -1 else 2 })
+                    SpotifyChip(tr("Artistas"), filter == 2, { filter = if (filter == 2) -1 else 2 })
                 }
             }
         }
@@ -229,7 +230,7 @@ fun LibraryScreen(
                 ) {
                     Icon(Ico.SwapVert, null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Recientes", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(tr("Recientes"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     IconButton(onClick = { gridMode = !gridMode }) {
                         AnimatedContent(
                             targetState = gridMode,
@@ -238,7 +239,7 @@ fun LibraryScreen(
                         ) { grid ->
                             Icon(
                                 if (grid) Ico.List else Ico.GridView,
-                                if (grid) "Ver como lista" else "Ver como cuadrícula",
+                                if (grid) tr("Ver como lista") else tr("Ver como cuadrícula"),
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -316,10 +317,10 @@ fun LibraryScreen(
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Crea tu primera playlist", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(tr("Crea tu primera playlist"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Es muy fácil, te ayudaremos.",
+                            tr("Es muy fácil, te ayudaremos."),
                             color = SpotifyTextSecondary,
                             textAlign = TextAlign.Center
                         )
@@ -331,7 +332,7 @@ fun LibraryScreen(
                                 .background(Color.White)
                                 .padding(horizontal = 22.dp, vertical = 10.dp)
                         ) {
-                            Text("Crear playlist", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text(tr("Crear playlist"), color = Color.Black, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

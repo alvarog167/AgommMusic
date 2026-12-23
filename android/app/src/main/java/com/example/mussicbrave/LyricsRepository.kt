@@ -20,7 +20,9 @@ data class LyricLine(
     val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList(),
     val backing: List<LyricWord> = emptyList(), val duet: Boolean = false,
     /** Cuándo se acaba de cantar, si no lo dicen las palabras (0 = no se sabe). */
-    val endAt: Long = 0
+    val endAt: Long = 0,
+    /** En tu idioma ([LyricsTranslator]). */
+    val alt: String = ""
 ) {
     /** Cuándo se acaba de cantar. */
     val endMs: Long get() = maxOf(if (endAt > 0) endAt else words.lastOrNull()?.endMs ?: (timeMs + 300 + text.length * 70L), backing.lastOrNull()?.endMs ?: 0)

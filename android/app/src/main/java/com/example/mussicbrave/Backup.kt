@@ -32,7 +32,7 @@ object Backup {
     suspend fun export(context: Context, uri: Uri): Summary = withContext(Dispatchers.IO) {
         val (json, summary) = build(context)
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) }
-            ?: error("No se ha podido escribir el archivo")
+            ?: error(tr("No se ha podido escribir el archivo"))
         summary
     }
 
@@ -171,14 +171,14 @@ object Backup {
     /** Sustituye tu biblioteca por la de la copia. Devuelve un resumen de lo restaurado. */
     suspend fun restore(context: Context, uri: Uri): Summary = withContext(Dispatchers.IO) {
         val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-            ?: error("No se ha podido abrir el archivo")
+            ?: error(tr("No se ha podido abrir el archivo"))
         restoreJson(context, text)
     }
 
     /** Sustituye tu biblioteca por la de una copia en texto (archivo o nube). */
     suspend fun restoreJson(context: Context, text: String): Summary = withContext(Dispatchers.IO) {
         val root = runCatching { JSONObject(text) }.getOrNull()
-        require(root != null && root.optString("format") == FORMAT) { "Ese archivo no es una copia de AgommMusic" }
+        require(root != null && root.optString("format") == FORMAT) { tr("Ese archivo no es una copia de AgommMusic") }
         val tables = root.optJSONObject("tables") ?: JSONObject()
 
         val db = PlaylistDatabaseHelper(context).writableDatabase

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
@@ -23,7 +24,7 @@ import java.util.Calendar
  * La primera vez que se mira un artista solo se apunta lo que ya tenía (no avisa de lo antiguo).
  */
 object NewReleases {
-    const val PLAYLIST_NAME = "Estrenos de tus artistas"
+    val PLAYLIST_NAME: String get() = tr("Estrenos de tus artistas")
     private const val CHANNEL = "estrenos"
     private const val NOTIF_ID = 4730
     /** Artistas revisados en cada pasada (por turnos): con 2 pasadas al día, 60 artistas al día. */
@@ -86,15 +87,15 @@ object NewReleases {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = c.getSystemService(android.app.NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, "Estrenos de tus artistas", android.app.NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Cuando un artista que sigues saca un disco o un sencillo nuevo"
+            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, tr("Estrenos de tus artistas"), android.app.NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("Cuando un artista que sigues saca un disco o un sencillo nuevo")
             })
         }
         val (artist, release) = found.first()
-        val kind = if (release.isSingle) "sencillo" else "disco"
-        val title = if (found.size == 1) "Nuevo $kind de $artist" else "${found.size} estrenos de tus artistas"
+        val kind = if (release.isSingle) tr("sencillo") else tr("disco")
+        val title = if (found.size == 1) tr("Nuevo {0} de {1}", kind, artist) else tr("{0} estrenos de tus artistas", found.size)
         val text = (if (found.size == 1) release.title else found.joinToString(" · ") { "${it.first}: ${it.second.title}" }) +
-            if (inPlaylist) "\nYa está en tu playlist «$PLAYLIST_NAME»" else ""
+            if (inPlaylist) tr("\nYa está en tu playlist «{0}»", PLAYLIST_NAME) else ""
         val open = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return
         val pi = PendingIntent.getActivity(c, NOTIF_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)

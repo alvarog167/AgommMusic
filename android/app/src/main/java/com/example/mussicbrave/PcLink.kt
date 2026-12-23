@@ -483,7 +483,7 @@ object PcLink {
                     "add" -> if (song != null && pid != Long.MIN_VALUE && db.getSongsForPlaylist(pid).none { it.id == song.id }) db.addSongToPlaylist(pid, song)
                     "remove" -> if (pid != Long.MIN_VALUE) db.removeSongFromPlaylist(pid, op.optString("songId"))
                     "create" -> {
-                        val id = db.createPlaylist(op.optString("name").ifBlank { "Playlist del PC" })
+                        val id = db.createPlaylist(op.optString("name").ifBlank { tr("Playlist del PC") })
                         temp.put(op.optLong("playlist").toString(), id)
                     }
                     "rename" -> if (pid != Long.MIN_VALUE) db.renamePlaylist(pid, op.optString("name"))

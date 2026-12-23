@@ -156,7 +156,7 @@ object VideoStreams {
     /** El H.264 más alto hasta 1080p (a igual altura, el de menos fotogramas), con una dirección que no se corta. */
     private fun formatOf(videoId: String): Answer {
         var bad: String? = null
-        var why = "sin vídeo"
+        var why = tr("sin vídeo")
         repeat(6) {
             val v = visitorData(bad)
             val r = post("player", JSONObject()
@@ -168,7 +168,7 @@ object VideoStreams {
                 // «Inicia sesión / no eres un bot» sí depende del visitante; lo demás, del vídeo
                 if (!why.startsWith("LOGIN_REQUIRED") || bad != null) throw NoVideo(why)
             } else {
-                val f = pick(formats) ?: throw NoVideo("sin H.264")
+                val f = pick(formats) ?: throw NoVideo(tr("sin H.264"))
                 val d = r.optJSONObject("videoDetails")
                 val author = d?.optString("author").orEmpty()
                 val answer = Answer(f, if (author.endsWith(" - Topic")) Triple(d!!.optString("title"), author.removeSuffix(" - Topic"), d.optString("lengthSeconds").toIntOrNull() ?: 0) else null, pickAudio(formats))

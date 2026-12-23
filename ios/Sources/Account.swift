@@ -54,7 +54,7 @@ final class Account: ObservableObject {
 
     /// POST firmado (y con la sesión si [auth]). Devuelve (código, JSON).
     func post(_ path: String, _ body: [String: Any], auth: Bool = false, timeout: TimeInterval = 40) async throws -> (Int, J) {
-        guard let u = URL(string: ReleaseConfig.url + path) else { throw Problem("Sin servidor") }
+        guard let u = URL(string: ReleaseConfig.url + path) else { throw Problem(tr("Sin servidor")) }
         var h = ["x-agomm": Account.sign(path), "Content-Type": "application/json", "User-Agent": "AgommMusic-iPhone"]
         if auth, let t = token { h["Authorization"] = "Bearer " + t }
         let (c, data) = try await HTTP.request(u, method: "POST", headers: h, body: jsonData(body), timeout: timeout)
@@ -63,20 +63,20 @@ final class Account: ObservableObject {
 
     private func fail(_ c: Int, _ j: J) -> Problem {
         switch j["error"].str ?? "" {
-        case "bad": return Problem("Correo o contraseña incorrectos")
-        case "exists": return Problem("Ese correo ya tiene cuenta: inicia sesión")
-        case "slow": return Problem("Demasiados intentos. Espera un minuto")
-        case "mail": return Problem("La recuperación por correo aún no está activada")
-        case "code": return Problem("Código incorrecto o caducado")
-        case "auth": return Problem("La sesión ha caducado: vuelve a iniciar sesión")
-        default: return Problem("No se ha podido conectar con el servidor (\(c))")
+        case "bad": return Problem(tr("Correo o contraseña incorrectos"))
+        case "exists": return Problem(tr("Ese correo ya tiene cuenta: inicia sesión"))
+        case "slow": return Problem(tr("Demasiados intentos. Espera un minuto"))
+        case "mail": return Problem(tr("La recuperación por correo aún no está activada"))
+        case "code": return Problem(tr("Código incorrecto o caducado"))
+        case "auth": return Problem(tr("La sesión ha caducado: vuelve a iniciar sesión"))
+        default: return Problem(tr("No se ha podido conectar con el servidor ({0})", c))
         }
     }
 
     private func checkEmail(_ e: String) throws {
-        if e.trimmingCharacters(in: .whitespaces).range(of: "^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$", options: .regularExpression) == nil { throw Problem("Ese correo no parece válido") }
+        if e.trimmingCharacters(in: .whitespaces).range(of: "^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$", options: .regularExpression) == nil { throw Problem(tr("Ese correo no parece válido")) }
     }
-    private func checkPassword(_ p: String) throws { if p.count < 8 { throw Problem("La contraseña tiene que tener al menos 8 caracteres") } }
+    private func checkPassword(_ p: String) throws { if p.count < 8 { throw Problem(tr("La contraseña tiene que tener al menos 8 caracteres")) } }
 
     private func session(_ c: Int, _ j: J) throws {
         guard c == 200, let t = j["token"].str, !t.isEmpty else { throw fail(c, j) }
@@ -118,7 +118,7 @@ final class Account: ObservableObject {
     }
 
     func changePassword(_ pw: String) async throws {
-        guard let mail = email else { throw Problem("Inicia sesión primero") }
+        guard let mail = email else { throw Problem(tr("Inicia sesión primero")) }
         try checkPassword(pw)
         let h = await Task.detached { Account.pwHash(mail, pw) }.value
         let (c, j) = try await post("/acc/password", ["pw": h], auth: true)
@@ -129,7 +129,7 @@ final class Account: ObservableObject {
     }
 
     func deleteAccount(_ pw: String) async throws {
-        guard let mail = email else { throw Problem("Inicia sesión primero") }
+        guard let mail = email else { throw Problem(tr("Inicia sesión primero")) }
         let h = await Task.detached { Account.pwHash(mail, pw) }.value
         let (c, j) = try await post("/acc/delete", ["pw": h], auth: true)
         if c != 200 { throw fail(c, j) }
@@ -140,7 +140,7 @@ final class Account: ObservableObject {
     /// Primero se manda lo pendiente; luego la biblioteca de este iPhone se vacía (está en tu cuenta).
     func logout() async throws {
         guard await AccountSync.shared.sync(full: false) == AccountSync.ok else {
-            throw Problem("No se ha podido sincronizar. Conéctate a internet antes de cerrar sesión para no perder cambios")
+            throw Problem(tr("No se ha podido sincronizar. Conéctate a internet antes de cerrar sesión para no perder cambios"))
         }
         await PcLink.shared.forgetAccount()
         _ = try? await post("/acc/logout", [:], auth: true, timeout: 10)
@@ -190,7 +190,7 @@ enum AccountKeychain {
 @MainActor
 final class AccountSync: ObservableObject {
     static let shared = AccountSync()
-    static let ok = "Sincronizado"
+    static var ok: String { tr("Sincronizado") }
 
     @Published private(set) var syncing = false
     @Published private(set) var lastSync: Date?
@@ -219,7 +219,7 @@ final class AccountSync: ObservableObject {
             people = o["n"].int ?? 1
         }
         /// «Compartida» o «Colaborativa · 3 personas».
-        var label: String { people > 1 ? "Colaborativa · \(people) personas" : "Compartida" }
+        var label: String { people > 1 ? tr("Colaborativa · {0} personas", people) : tr("Compartida") }
     }
     struct ShareLinks { let url: String; let collab: String? }
     private let file = Dirs.support.appendingPathComponent("account_sync.json")
@@ -314,17 +314,17 @@ final class AccountSync: ObservableObject {
     /// Manda lo pendiente y trae lo de tus otros dispositivos. Devuelve [ok] o el problema.
     @discardableResult
     func sync(full: Bool = true) async -> String {
-        guard Account.shared.email != nil else { return "Inicia sesión primero" }
-        if syncing { return "Ya se está sincronizando" }
+        guard Account.shared.email != nil else { return tr("Inicia sesión primero") }
+        if syncing { return tr("Ya se está sincronizando") }
         syncing = true
         defer { syncing = false }
         do {
             try await run(full)
             return AccountSync.ok
         } catch let e as Account.Problem {
-            return e.errorDescription ?? "No se ha podido sincronizar"
+            return e.errorDescription ?? tr("No se ha podido sincronizar")
         } catch {
-            return "No se ha podido conectar con el servidor"
+            return tr("No se ha podido conectar con el servidor")
         }
     }
 
@@ -348,8 +348,8 @@ final class AccountSync: ObservableObject {
             let body: [String: Any] = ["dev": device, "since": d.integer(forKey: "acc_since"), "psince": d.integer(forKey: "acc_psince"),
                                        "full": askFull, "ops": batch, "plays": plays]
             let (c, r) = try await Account.shared.post("/acc/lib", body, auth: true, timeout: 60)
-            if c == 401 { Account.shared.expired(); throw Account.Problem("La sesión ha caducado: vuelve a iniciar sesión") }
-            guard c == 200, r.exists else { throw Account.Problem("No se ha podido sincronizar (\(c))") }
+            if c == 401 { Account.shared.expired(); throw Account.Problem(tr("La sesión ha caducado: vuelve a iniciar sesión")) }
+            guard c == 200, r.exists else { throw Account.Problem(tr("No se ha podido sincronizar ({0})", c)) }
             askFull = false
             pending.removeFirst(min(batch.count, pending.count))
             sending = 0
@@ -472,6 +472,21 @@ final class AccountSync: ObservableObject {
         Task { await sync(full: false) }
     }
 
+    /// Enlace de una lista que no es una playlist tuya (un mix, un álbum…): queda como una foto fija.
+    func shareList(_ name: String, _ songs: [Song]) async -> ShareLinks? {
+        guard Account.shared.email != nil, !songs.isEmpty else { return nil }
+        var seen = Set<String>()
+        let list = songs.filter { seen.insert($0.id).inserted }.prefix(500).map { ["id": $0.id, "t": $0.title, "a": $0.artist, "th": $0.thumb] }
+        guard let (c, r) = try? await Account.shared.post("/acc/share/list", ["name": name, "songs": Array(list)], auth: true), c == 200, let url = r["url"].str, url.hasPrefix("https://") else { return nil }
+        return ShareLinks(url: url, collab: nil)
+    }
+
+    /// La imagen que enseña WhatsApp al mandar el enlace.
+    func sharePreview(_ url: String, _ jpeg: Data) async {
+        guard let id = SharedPlaylist.parseShare(url)?.id else { return }
+        _ = try? await Account.shared.post("/acc/share/img", ["id": id, "jpg": jpeg.base64EncodedString()], auth: true)
+    }
+
     /// Enlaces de una playlist (la primera vez pasa a ser compartida). Nil si no se puede ahora.
     func shareLinks(_ id: Int64) async -> ShareLinks? {
         guard Account.shared.email != nil, Library.shared.playlist(id) != nil else { return nil }
@@ -486,32 +501,32 @@ final class AccountSync: ObservableObject {
     /// La playlist de un enlace, para verla antes de guardarla o unirte.
     func fetchShared(_ shareId: String) async throws -> (name: String, songs: [Song], people: Int) {
         guard let u = URL(string: ReleaseConfig.url + "/p/" + shareId + ".json"), let (c, data) = try? await HTTP.request(u) else {
-            throw Account.Problem("No se ha podido conectar. Comprueba tu internet")
+            throw Account.Problem(tr("No se ha podido conectar. Comprueba tu internet"))
         }
-        if c == 404 { throw Account.Problem("Esta playlist ya no está compartida. Pide un enlace nuevo") }
+        if c == 404 { throw Account.Problem(tr("Esta playlist ya no está compartida. Pide un enlace nuevo")) }
         let r = J(data: data)
-        guard c == 200, r.exists else { throw Account.Problem("No se ha podido abrir la playlist (\(c))") }
+        guard c == 200, r.exists else { throw Account.Problem(tr("No se ha podido abrir la playlist ({0})", c)) }
         let n = r["name"].str ?? ""
-        return (n.isEmpty ? "Playlist compartida" : n, r["songs"].arr.compactMap { Song(json: $0) }, r["n"].int ?? 1)
+        return (n.isEmpty ? tr("Playlist compartida") : n, r["songs"].arr.compactMap { Song(json: $0) }, r["n"].int ?? 1)
     }
 
     /// Unirse a una playlist colaborativa. Devuelve la playlist de aquí.
     func join(_ shareId: String, key: String) async throws -> Int64 {
-        guard Account.shared.email != nil else { throw Account.Problem("Inicia sesión para colaborar") }
+        guard Account.shared.email != nil else { throw Account.Problem(tr("Inicia sesión para colaborar")) }
         guard let (c, r) = try? await Account.shared.post("/acc/share/join", ["id": shareId, "c": key], auth: true) else {
-            throw Account.Problem("No se ha podido conectar con el servidor")
+            throw Account.Problem(tr("No se ha podido conectar con el servidor"))
         }
         switch c {
         case 200: break
-        case 401: throw Account.Problem("La sesión ha caducado: vuelve a iniciar sesión")
-        case 403: throw Account.Problem("Ese enlace para colaborar ya no vale: pide uno nuevo")
-        case 404: throw Account.Problem("Esta playlist ya no está compartida")
-        case 409: throw Account.Problem("Esta playlist ya tiene el máximo de personas")
-        default: throw Account.Problem("No se ha podido unir (\(c))")
+        case 401: throw Account.Problem(tr("La sesión ha caducado: vuelve a iniciar sesión"))
+        case 403: throw Account.Problem(tr("Ese enlace para colaborar ya no vale: pide uno nuevo"))
+        case 404: throw Account.Problem(tr("Esta playlist ya no está compartida"))
+        case 409: throw Account.Problem(tr("Esta playlist ya tiene el máximo de personas"))
+        default: throw Account.Problem(tr("No se ha podido unir ({0})", c))
         }
         let s = await syncAfter(full: true)
         guard let id = localId(r["pl"].str ?? "") else {
-            throw Account.Problem(s == AccountSync.ok ? "Te has unido, pero aún no ha llegado: pulsa Sincronizar en Ajustes" : "Te has unido, pero falta sincronizar: " + s)
+            throw Account.Problem(s == AccountSync.ok ? tr("Te has unido, pero aún no ha llegado: pulsa Sincronizar en Ajustes") : tr("Te has unido, pero falta sincronizar: ") + s)
         }
         return id
     }
@@ -581,43 +596,43 @@ struct AccountGate: View {
                 Image("Logo").resizable().scaledToFit().frame(width: 76, height: 76).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .padding(.top, 40)
                 if account.mustChange {
-                    Text("Pon una contraseña nueva").font(.fig(28, .black)).foregroundColor(.white)
-                    Text("Has entrado con una contraseña temporal. Elige ahora la tuya para seguir.").font(.fig(15)).foregroundColor(.sub)
-                    field("Contraseña nueva (mínimo 8)", $pw, secure: true)
-                    field("Repite la contraseña", $pw2, secure: true)
-                    button("Guardar contraseña") {
-                        guard pw == pw2 else { throw Account.Problem("Las contraseñas no coinciden") }
+                    Text(tr("Pon una contraseña nueva")).font(.fig(28, .black)).foregroundColor(.white)
+                    Text(tr("Has entrado con una contraseña temporal. Elige ahora la tuya para seguir.")).font(.fig(15)).foregroundColor(.sub)
+                    field(tr("Contraseña nueva (mínimo 8)"), $pw, secure: true)
+                    field(tr("Repite la contraseña"), $pw2, secure: true)
+                    button(tr("Guardar contraseña")) {
+                        guard pw == pw2 else { throw Account.Problem(tr("Las contraseñas no coinciden")) }
                         try await account.changePassword(pw)
                         Task { await AccountSync.shared.sync() }
                     }
-                    link("Salir de la cuenta") { account.expired() }
+                    link(tr("Salir de la cuenta")) { account.expired() }
                 } else {
-                    Text("Tu música, en todos tus dispositivos").font(.fig(28, .black)).foregroundColor(.white)
-                    Text("AgommMusic ahora funciona con tu cuenta. Entra o crea una para tener tus playlists, me gusta, artistas y estadísticas iguales en el iPhone, el móvil y el PC. Lo que ya tienes en este iPhone se guarda en tu cuenta: no se pierde nada.")
+                    Text(tr("Tu música, en todos tus dispositivos")).font(.fig(28, .black)).foregroundColor(.white)
+                    Text(tr("AgommMusic ahora funciona con tu cuenta. Entra o crea una para tener tus playlists, me gusta, artistas y estadísticas iguales en el iPhone, el móvil y el PC. Lo que ya tienes en este iPhone se guarda en tu cuenta: no se pierde nada."))
                         .font(.fig(15)).foregroundColor(.sub)
-                    Text(["Inicia sesión", "Crea tu cuenta", "Recupera tu contraseña", "Pon una contraseña nueva"][mode]).font(.fig(19, .bold)).foregroundColor(.white).padding(.top, 8)
-                    field("Correo", $mail, keyboard: .emailAddress)
-                    if mode == 3 { field("Código de 6 cifras del correo", $code, keyboard: .numberPad) }
-                    if mode != 2 { field(mode == 0 ? "Contraseña" : "Contraseña (mínimo 8)", $pw, secure: true) }
-                    if mode == 1 || mode == 3 { field("Repite la contraseña", $pw2, secure: true) }
-                    button(["Iniciar sesión", "Crear cuenta", "Mandarme el código", "Cambiar contraseña"][mode]) { try await go() }
+                    Text([tr("Inicia sesión"), tr("Crea tu cuenta"), tr("Recupera tu contraseña"), tr("Pon una contraseña nueva")][mode]).font(.fig(19, .bold)).foregroundColor(.white).padding(.top, 8)
+                    field(tr("Correo"), $mail, keyboard: .emailAddress)
+                    if mode == 3 { field(tr("Código de 6 cifras del correo"), $code, keyboard: .numberPad) }
+                    if mode != 2 { field(mode == 0 ? tr("Contraseña") : tr("Contraseña (mínimo 8)"), $pw, secure: true) }
+                    if mode == 1 || mode == 3 { field(tr("Repite la contraseña"), $pw2, secure: true) }
+                    button([tr("Iniciar sesión"), tr("Crear cuenta"), tr("Mandarme el código"), tr("Cambiar contraseña")][mode]) { try await go() }
                     switch mode {
                     case 0:
-                        link("¿Has olvidado la contraseña?") { mode = 2 }
-                        link("¿No tienes cuenta? Crear una") { mode = 1 }
+                        link(tr("¿Has olvidado la contraseña?")) { mode = 2 }
+                        link(tr("¿No tienes cuenta? Crear una")) { mode = 1 }
                     case 1:
-                        Text("Al crear la cuenta aceptas las condiciones de uso y la política de privacidad. Hay que tener al menos 14 años.")
+                        Text(tr("Al crear la cuenta aceptas las condiciones de uso y la política de privacidad. Hay que tener al menos 14 años."))
                             .font(.fig(12)).foregroundColor(.sub)
-                        link("Condiciones de uso") { Legal.open(Legal.terms) }
-                        link("Política de privacidad") { Legal.open(Legal.privacy) }
-                        link("Ya tengo cuenta: iniciar sesión") { mode = 0 }
-                    default: link("Volver a iniciar sesión") { mode = 0; note = nil }
+                        link(tr("Condiciones de uso")) { Legal.open(Legal.terms) }
+                        link(tr("Política de privacidad")) { Legal.open(Legal.privacy) }
+                        link(tr("Ya tengo cuenta: iniciar sesión")) { mode = 0 }
+                    default: link(tr("Volver a iniciar sesión")) { mode = 0; note = nil }
                     }
                 }
                 if let e = error { Text(e).font(.fig(14)).foregroundColor(Color(hex: 0xFF6B6B)) }
                 if let n = note { Text(n).font(.fig(14)).foregroundColor(.accentGreen) }
                 if busy { HStack { Spacer(); ProgressView().tint(.accentGreen); Spacer() } }
-                Text("Tu correo solo se usa para entrar y para mandarte un código si olvidas la contraseña. La contraseña no sale de tu iPhone.")
+                Text(tr("Tu correo solo se usa para entrar y para mandarte un código si olvidas la contraseña. La contraseña no sale de tu iPhone."))
                     .font(.fig(12)).foregroundColor(.sub.opacity(0.8)).padding(.bottom, 40)
             }
             .padding(.horizontal, 24)
@@ -632,15 +647,15 @@ struct AccountGate: View {
             try await account.login(mail, pw)
             Task { await AccountSync.shared.firstSync() }
         case 1:
-            guard pw == pw2 else { throw Account.Problem("Las contraseñas no coinciden") }
+            guard pw == pw2 else { throw Account.Problem(tr("Las contraseñas no coinciden")) }
             try await account.register(mail, pw)
             Task { await AccountSync.shared.firstSync() }
         case 2:
             try await account.forgot(mail)
             mode = 3
-            note = "Si ese correo tiene cuenta, te hemos mandado un código (mira también en spam)"
+            note = tr("Si ese correo tiene cuenta, te hemos mandado un código (mira también en spam)")
         default:
-            guard pw == pw2 else { throw Account.Problem("Las contraseñas no coinciden") }
+            guard pw == pw2 else { throw Account.Problem(tr("Las contraseñas no coinciden")) }
             try await account.reset(mail, code: code.trimmingCharacters(in: .whitespaces), pw)
             Task { await AccountSync.shared.firstSync() }
         }
@@ -662,9 +677,9 @@ struct AccountGate: View {
         Button {
             guard !busy else { return }
             busy = true; error = nil
-            if !title.hasPrefix("Mandarme") { note = nil }
+            if !title.hasPrefix(tr("Mandarme el código")) { note = nil }
             Task {
-                do { try await action() } catch let e as Account.Problem { error = e.errorDescription } catch { self.error = "No se ha podido conectar. Revisa tu conexión" }
+                do { try await action() } catch let e as Account.Problem { error = e.errorDescription } catch { self.error = tr("No se ha podido conectar. Revisa tu conexión") }
                 busy = false
             }
         } label: {

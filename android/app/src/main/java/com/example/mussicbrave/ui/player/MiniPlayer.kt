@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.player
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import kotlin.math.PI
 import kotlin.math.cos
@@ -253,7 +254,7 @@ fun MiniPlayer(
                 IconButton(onClick = { if (!sending) { sending = true; handOffToPc(ctx, controller, scope) { sending = false } } }) {
                     if (sending) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     else Icon(
-                        Ico.SendToPc, "Escuchar en el PC",
+                        Ico.SendToPc, tr("Escuchar en el PC"),
                         tint = if (com.example.mussicbrave.PcLink.online) Color(0xFF1ED760) else Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(22.dp)
                     )
@@ -272,7 +273,7 @@ fun MiniPlayer(
                 ) { playing ->
                     Icon(
                         if (playing) Ico.Pause else Ico.PlayArrow,
-                        contentDescription = if (playing) "Pausar" else "Reproducir",
+                        contentDescription = if (playing) tr("Pausar") else tr("Reproducir"),
                         tint = Color.White,
                         modifier = Modifier.size(30.dp)
                     )

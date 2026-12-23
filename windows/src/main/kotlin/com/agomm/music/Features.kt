@@ -107,7 +107,7 @@ object Equalizer {
 
     fun setBand(i: Int, db: Float) {
         gains = gains.toMutableList().also { it[i] = db.coerceIn(-12f, 12f) }
-        preset = "Personalizado"
+        preset = tr("Personalizado")
         save()
     }
 
@@ -166,6 +166,41 @@ object SleepTimer {
  * Canciones guardadas para siempre en el PC (no se borran al limpiar la caché).
  * Sirven sin conexión y suenan al instante.
  */
+/** «Mixes sin conexión»: los primeros mixes del día se bajan solos y los de ayer se borran. No salen en Descargas. */
+object OfflineMixes {
+    private const val MIXES = 5
+    private const val SONGS = 25
+    private val dir = File(AppDirs.base, "mixes")
+    private var job: kotlinx.coroutines.Job? = null
+    var enabled by mutableStateOf(prefs.getBoolean("offline_mixes", false))
+        private set
+
+    fun change(v: Boolean) { enabled = v; prefs.putBoolean("offline_mixes", v); refresh(Recommender.mixes) }
+    fun fileFor(id: String): File? = File(dir, "$id.m4a").takeIf { it.length() > 10_000 }
+
+    fun refresh(mixes: List<Curated>) {
+        job?.cancel()
+        job = bg.launch(Dispatchers.IO) {
+            val want = if (enabled) mixes.take(MIXES).flatMap { it.songs.take(SONGS) }.distinctBy { it.id } else emptyList()
+            if (enabled && want.isEmpty()) return@launch
+            val names = want.mapTo(HashSet()) { it.id + ".m4a" }
+            dir.listFiles()?.forEach { if (it.name !in names && it.name != Player.current?.id + ".m4a") it.delete() }
+            if (want.isEmpty()) return@launch
+            dir.mkdirs()
+            for (s in want) {
+                if (Downloads.fileFor(s.id) != null) continue
+                runCatching {
+                    val tmp = File(dir, s.id + ".part")
+                    val cached = File(AppDirs.audio, s.id + ".m4a")
+                    if (cached.length() > 10_000) cached.copyTo(tmp, overwrite = true) else AudioFetcher.download(Player.streamUrlFor(s.id), tmp) {}
+                    java.nio.file.Files.move(tmp.toPath(), File(dir, s.id + ".m4a").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+                kotlinx.coroutines.delay(400) // sin prisa: que no se note en lo que suena
+            }
+        }
+    }
+}
+
 object Downloads {
     private const val DIR_PREF = "downloads_dir"
 
@@ -221,7 +256,7 @@ object Downloads {
     fun fileName(s: Song): String {
         val base = (if (s.artist.isBlank() || s.artist == "Desconocido") s.title else s.artist + " - " + s.title)
             .replace(Regex("[\\\\/:*?\"<>|%\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().trimEnd('.', ' ').take(120).trim()
-        return if (base.isBlank() || reserved.matches(base)) "Canción " + s.id else base
+        return if (base.isBlank() || reserved.matches(base)) tr("Canción ") + s.id else base
     }
 
     /** Nombre libre para esta canción (si ya hay otra con el mismo, se añade el id). */
@@ -265,7 +300,8 @@ object Downloads {
 
     private val limiter = Semaphore(3)
 
-    fun fileFor(id: String): File? =
+    fun fileFor(id: String): File? = ownFile(id) ?: OfflineMixes.fileFor(id)
+    private fun ownFile(id: String): File? =
         (names[id]?.let { File(dir, it) }?.takeIf { it.exists() } ?: File(oldDir, "$id.m4a")).takeIf { it.exists() && it.length() > 10_000 }
     fun isDownloaded(id: String) = id in ids
 
@@ -459,7 +495,7 @@ object Followed {
         runCatching {
             val a = JSONArray(file.readText())
             (0 until a.length()).map { a.getJSONObject(it) }.forEach { o ->
-                val r = RelatedArtist(o.getString("id"), o.optString("n"), o.optString("th").ifBlank { null }, "Artista")
+                val r = RelatedArtist(o.getString("id"), o.optString("n"), o.optString("th").ifBlank { null }, tr("Artista"))
                 if (!isFollowing(r.channelId)) LibraryStore.follow(r, true)
             }
         }
@@ -485,7 +521,7 @@ object SharedPlaylist {
             ?.map { it.trim() }?.filter { it.matches(Regex("[A-Za-z0-9_-]{11}")) }.orEmpty()
         if (ids.isEmpty()) return null
         val name = url.substringAfter("#agomm=", "").takeIf { it.isNotBlank() }
-            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) } ?: "Playlist compartida"
+            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) } ?: tr("Playlist compartida")
         return Parsed(name, ids)
     }
 

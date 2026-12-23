@@ -215,12 +215,12 @@ struct EqualizerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Toggle(isOn: $prefs.eqOn) { Text("Ecualizador").font(.fig(17, .bold)).foregroundColor(.white) }.tint(.accentGreen)
+                Toggle(isOn: $prefs.eqOn) { Text(tr("Ecualizador")).font(.fig(17, .bold)).foregroundColor(.white) }.tint(.accentGreen)
                     .padding(16).background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.elevated))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Equalizer.presets, id: \.name) { p in
-                            Chip(text: p.name, on: prefs.eqOn && prefs.eqPreset == p.name) { prefs.eqPreset = p.name; prefs.eqLevels = p.levels; prefs.eqOn = true }
+                            Chip(text: tr(p.name), on: prefs.eqOn && prefs.eqPreset == p.name) { prefs.eqPreset = p.name; prefs.eqLevels = p.levels; prefs.eqOn = true }
                         }
                     }
                 }
@@ -239,12 +239,12 @@ struct EqualizerView: View {
                 }
                 .opacity(prefs.eqOn ? 1 : 0.5)
                 .padding(16).background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.elevated))
-                Text("Se nota al momento en la canción que suena. En el modo vídeo también, porque el audio es el mismo.").font(.fig(13)).foregroundColor(.sub)
+                Text(tr("Se nota al momento en la canción que suena. En el modo vídeo también, porque el audio es el mismo.")).font(.fig(13)).foregroundColor(.sub)
             }
             .padding(20)
         }
         .background(Color.panel.ignoresSafeArea())
-        .navigationTitle("Ecualizador").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("Ecualizador")).navigationBarTitleDisplayMode(.inline)
     }
 
     private func name(_ f: Double) -> String { f >= 1000 ? String(format: "%g kHz", f / 1000).replacingOccurrences(of: ".", with: ",") : "\(Int(f)) Hz" }

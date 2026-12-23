@@ -46,7 +46,7 @@ object SpotifyAccount {
 
     data class Account(val name: String, val library: List<Entry>)
 
-    class SignedOut : Exception("La sesión de Spotify ha caducado: vuelve a entrar")
+    class SignedOut : Exception(tr("La sesión de Spotify ha caducado: vuelve a entrar"))
 
     // ------------------------------------------------------------------ Sesión guardada
 
@@ -81,7 +81,7 @@ object SpotifyAccount {
                     query(s, "fetchLibraryTracks", JSONObject().put("offset", 0).put("limit", 1))
                         .optJSONObject("data")?.optJSONObject("me")?.optJSONObject("library")?.optJSONObject("tracks")?.optInt("totalCount")
                 }.getOrNull()
-                list.add(0, Entry(null, "Me gusta", "", count, null))
+                list.add(0, Entry(null, tr("Me gusta"), "", count, null))
             }
             Account(name, list)
         }
@@ -135,7 +135,7 @@ object SpotifyAccount {
         val data = item.optJSONObject("data") ?: item
         return when (data.optString("__typename")) {
             "PseudoPlaylist" -> if (data.optString("uri").endsWith(":collection") || data.optString("name") == "Liked Songs")
-                Entry(null, "Me gusta", "", data.optInt("count", -1).takeIf { it >= 0 }, null) else null
+                Entry(null, tr("Me gusta"), "", data.optInt("count", -1).takeIf { it >= 0 }, null) else null
             "Playlist" -> {
                 val id = data.optString("uri").removePrefix("spotify:playlist:").takeIf { it.isNotBlank() && it != data.optString("uri") } ?: return null
                 val name = data.optString("name").trim().takeIf { it.isNotEmpty() } ?: return null
@@ -170,7 +170,7 @@ object SpotifyAccount {
             val variables = JSONObject().put("uri", "spotify:playlist:$id").put("offset", offset).put("limit", PLAYLIST_PAGE)
                 .put("enableWatchFeedEntrypoint", false)
             val playlist = query(s, "fetchPlaylist", variables).optJSONObject("data")?.optJSONObject("playlistV2")
-            if (playlist == null || playlist.optString("__typename") == "NotFound") throw Exception("Esa lista ya no existe o no es tuya")
+            if (playlist == null || playlist.optString("__typename") == "NotFound") throw Exception(tr("Esa lista ya no existe o no es tuya"))
             return playlist
         }
         val first = page(0)
@@ -232,14 +232,14 @@ object SpotifyAccount {
 
     private suspend fun connect(spDc: String): Session {
         val home = http("https://open.spotify.com")
-        if (home.code !in 200..299 || home.body == null) throw Exception("No se ha podido abrir Spotify (${home.code})")
+        if (home.code !in 200..299 || home.body == null) throw Exception(tr("No se ha podido abrir Spotify ({0})", home.code))
         val deviceId = home.cookies.firstNotNullOfOrNull { c -> c.takeIf { it.startsWith("sp_t=") }?.removePrefix("sp_t=")?.substringBefore(";") }.orEmpty()
         val html = home.body
         val configText = html.substringAfter("""<script id="appServerConfig" type="text/plain">""", "").substringBefore("</script>").trim()
         val clientVersion = runCatching { JSONObject(String(java.util.Base64.getMimeDecoder().decode(configText))).optString("clientVersion") }.getOrNull()
-            ?.takeIf { it.isNotBlank() } ?: throw Exception("Spotify ha cambiado su web: no se encuentra su versión")
+            ?.takeIf { it.isNotBlank() } ?: throw Exception(tr("Spotify ha cambiado su web: no se encuentra su versión"))
         val bundle = Regex("""<script[^>]*src="([^"]*web-player/web-player[^"]*\.js)"""").find(html)?.groupValues?.get(1)
-            ?: throw Exception("Spotify ha cambiado su web: no se encuentra su código")
+            ?: throw Exception(tr("Spotify ha cambiado su web: no se encuentra su código"))
         val (token, clientId) = accessToken(spDc, deviceId)
         val hashes = queryHashes(bundle)
         val clientToken = clientToken(clientVersion, clientId, deviceId)
@@ -253,9 +253,9 @@ object SpotifyAccount {
         val url = "https://open.spotify.com/api/token?reason=init&productType=web-player&totp=$code&totpServer=$code&totpVer=$version"
         val res = http(url, mapOf("Cookie" to "sp_t=$deviceId; sp_dc=$spDc"))
         if (res.code == 401 || res.code == 403) throw SignedOut()
-        val json = res.body?.let { runCatching { JSONObject(it) }.getOrNull() } ?: throw Exception("Spotify no ha dado acceso (${res.code})")
+        val json = res.body?.let { runCatching { JSONObject(it) }.getOrNull() } ?: throw Exception(tr("Spotify no ha dado acceso ({0})", res.code))
         if (json.optBoolean("isAnonymous", true)) throw SignedOut()
-        val token = json.optString("accessToken").takeIf { it.isNotBlank() } ?: throw Exception("Spotify no ha dado acceso")
+        val token = json.optString("accessToken").takeIf { it.isNotBlank() } ?: throw Exception(tr("Spotify no ha dado acceso"))
         return token to json.optString("clientId")
     }
 
@@ -292,8 +292,8 @@ object SpotifyAccount {
                 .put("os_version", "NT 10.0").put("device_id", deviceId).put("device_type", "computer")))
         val res = http("https://clienttoken.spotify.com/v1/clienttoken", mapOf("Accept" to "application/json", "Content-Type" to "application/json"), body.toString())
         val json = res.body?.let { runCatching { JSONObject(it) }.getOrNull() }
-        if (json?.optString("response_type") != "RESPONSE_GRANTED_TOKEN_RESPONSE") throw Exception("Spotify no ha dado acceso (client token)")
-        return json.optJSONObject("granted_token")?.optString("token")?.takeIf { it.isNotBlank() } ?: throw Exception("Spotify no ha dado acceso (client token)")
+        if (json?.optString("response_type") != "RESPONSE_GRANTED_TOKEN_RESPONSE") throw Exception(tr("Spotify no ha dado acceso (client token)"))
+        return json.optJSONObject("granted_token")?.optString("token")?.takeIf { it.isNotBlank() } ?: throw Exception(tr("Spotify no ha dado acceso (client token)"))
     }
 
     /** Los hashes de las consultas de la web; se guardan mientras Spotify no cambie su código. */
@@ -303,7 +303,7 @@ object SpotifyAccount {
             val cached = OPERATIONS.mapNotNull { op -> p.get("hash_$op", null)?.let { op to it } }.toMap()
             if ("fetchPlaylist" in cached) return cached
         }
-        val js = http(bundle).body ?: throw Exception("No se ha podido leer el código de Spotify")
+        val js = http(bundle).body ?: throw Exception(tr("No se ha podido leer el código de Spotify"))
         val ops = HashMap<String, String>()
         fun scan(text: String) = OPERATIONS.forEach { op -> if (op !in ops) findHash(text, op)?.let { ops[op] = it } }
         scan(js)
@@ -315,7 +315,7 @@ object SpotifyAccount {
                     .awaitAll().filterNotNull().forEach(::scan)
             }
         }
-        if ("fetchPlaylist" !in ops) throw Exception("Spotify ha cambiado su web: no se encuentran sus consultas")
+        if ("fetchPlaylist" !in ops) throw Exception(tr("Spotify ha cambiado su web: no se encuentran sus consultas"))
         p.put("hash_bundle", bundle)
         OPERATIONS.forEach { op -> ops[op]?.let { p.put("hash_$op", it) } ?: p.remove("hash_$op") }
         return ops
@@ -344,7 +344,7 @@ object SpotifyAccount {
 
     /** Una consulta GraphQL de la web, con reintentos si Spotify falla o frena. */
     private suspend fun query(s: Session, operation: String, variables: JSONObject): JSONObject {
-        val hash = s.hashes[operation] ?: throw Exception("Spotify ha cambiado su web: falta la consulta $operation")
+        val hash = s.hashes[operation] ?: throw Exception(tr("Spotify ha cambiado su web: falta la consulta {0}", operation))
         val extensions = JSONObject().put("persistedQuery", JSONObject().put("version", 1).put("sha256Hash", hash))
         val url = "https://api-partner.spotify.com/pathfinder/v1/query?operationName=$operation" +
             "&variables=" + URLEncoder.encode(variables.toString(), "UTF-8") +
@@ -362,10 +362,10 @@ object SpotifyAccount {
                 res.code in 200..299 && res.body != null -> return JSONObject(res.body)
                 res.code == 401 -> { session = null; throw SignedOut() }
                 res.code == 429 || res.code >= 500 || res.code == 0 -> delay(700L * (attempt + 1))
-                else -> throw Exception("Spotify ha fallado ($operation: ${res.code})")
+                else -> throw Exception(tr("Spotify ha fallado ({0}: {1})", operation, res.code))
             }
         }
-        throw Exception("Spotify no responde; prueba en un rato")
+        throw Exception(tr("Spotify no responde; prueba en un rato"))
     }
 
     private class Response(val code: Int, val body: String?, val cookies: List<String>)

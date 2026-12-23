@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -54,10 +55,10 @@ import com.agomm.music.Song
 import com.agomm.music.songsLabel
 
 private sealed class Jump(val title: String, val subtitle: String, val image: String?) {
-    class ToPlaylist(val p: Playlist) : Jump(p.name, "Playlist · " + songsLabel(p.songs.size), p.songs.firstOrNull()?.thumbnailUrl)
-    class ToSong(val s: Song, val list: List<Song>, val source: String) : Jump(s.title, "Canción · " + s.artist, s.thumbnailUrl)
-    class ToArtist(val a: RelatedArtist) : Jump(a.name, "Artista", a.thumbnailUrl)
-    class Search(val q: String) : Jump("Buscar «$q»", "En YouTube Music", null)
+    class ToPlaylist(val p: Playlist) : Jump(p.name, tr("Playlist · ") + songsLabel(p.songs.size), p.songs.firstOrNull()?.thumbnailUrl)
+    class ToSong(val s: Song, val source: String) : Jump(s.title, tr("Canción · ") + s.artist, s.thumbnailUrl)
+    class ToArtist(val a: RelatedArtist) : Jump(a.name, tr("Artista"), a.thumbnailUrl)
+    class Search(val q: String) : Jump(tr("Buscar «{0}»", q), tr("En YouTube Music"), null)
 }
 
 /** Ctrl+K: saltar a cualquier cosa de tu biblioteca escribiendo unas letras. */
@@ -74,10 +75,10 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
         } else {
             val pls = LibraryStore.playlists.filter { it.name.lowercase().contains(t) }.take(4).map { Jump.ToPlaylist(it) }
             val arts = Followed.artists.filter { it.name.lowercase().contains(t) }.take(3).map { Jump.ToArtist(it) }
-            val pool = (LibraryStore.liked.map { it to "Tus me gusta" } + LibraryStore.playlists.flatMap { p -> p.songs.map { it to p.name } })
+            val pool = (LibraryStore.liked.map { it to tr("Tus me gusta") } + LibraryStore.playlists.flatMap { p -> p.songs.map { it to p.name } })
                 .distinctBy { it.first.id }
             val matching = pool.filter { (s, _) -> s.title.lowercase().contains(t) || s.artist.lowercase().contains(t) }
-            val songs = matching.take(6).map { (s, src) -> Jump.ToSong(s, matching.map { it.first }, src) }
+            val songs = matching.take(6).map { (s, src) -> Jump.ToSong(s, src) }
             pls + arts + songs + Jump.Search(q.trim())
         }
     }
@@ -85,7 +86,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
         onDismiss()
         when (j) {
             is Jump.ToPlaylist -> Nav.go(Screen.PlaylistView(j.p.id))
-            is Jump.ToSong -> Player.play(j.list, j.list.indexOf(j.s).coerceAtLeast(0), source = j.source)
+            is Jump.ToSong -> Player.play(listOf(j.s), source = j.source) // solo la elegida; después sigue su radio
             is Jump.ToArtist -> Nav.go(Screen.ArtistView(j.a.channelId, j.a.name))
             is Jump.Search -> { Nav.searchQuery = j.q; Nav.go(Screen.Search) }
         }
@@ -111,7 +112,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
                 Icon(Ico.Search, null, tint = TextSub)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
-                    if (q.isEmpty()) Text("Ir a una playlist, canción o artista…", color = TextSub)
+                    if (q.isEmpty()) Text(tr("Ir a una playlist, canción o artista…"), color = TextSub)
                     BasicTextField(
                         q, { q = it; sel = 0 }, singleLine = true,
                         textStyle = TextStyle(color = TextMain, fontSize = 16.sp),

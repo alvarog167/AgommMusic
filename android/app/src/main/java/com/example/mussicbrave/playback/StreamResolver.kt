@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.ContentCountry
@@ -76,9 +77,9 @@ object StreamResolver {
         return try {
             startResolving(videoId).get(30, TimeUnit.SECONDS)
         } catch (e: ExecutionException) {
-            throw IOException("No se ha podido obtener el audio de $videoId", e.cause ?: e)
+            throw IOException(tr("No se ha podido obtener el audio de {0}", videoId), e.cause ?: e)
         } catch (e: Exception) {
-            throw IOException("No se ha podido obtener el audio de $videoId", e)
+            throw IOException(tr("No se ha podido obtener el audio de {0}", videoId), e)
         }
     }
 
@@ -101,7 +102,7 @@ object StreamResolver {
         val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         extractor.fetchPage()
         return pickBestAudio(extractor.audioStreams)?.content
-            ?: throw IOException("El vídeo $videoId no tiene audio disponible")
+            ?: throw IOException(tr("El vídeo {0} no tiene audio disponible", videoId))
     }
 
     /**
@@ -116,7 +117,7 @@ object StreamResolver {
         val height = { s: org.schabi.newpipe.extractor.stream.VideoStream -> s.height.takeIf { it > 0 } ?: s.getResolution().filter(Char::isDigit).toIntOrNull() ?: 0 }
         val pick = only.filter { height(it) in 1..720 }.maxByOrNull(height)
             ?: extractor.videoStreams.filter { !it.content.isNullOrBlank() && it.isUrl }.maxByOrNull(height)
-            ?: throw IOException("El vídeo $videoId no tiene imagen disponible")
+            ?: throw IOException(tr("El vídeo {0} no tiene imagen disponible", videoId))
         return pick.content
     }
 

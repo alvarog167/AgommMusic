@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.player
 
+import com.example.mussicbrave.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -165,14 +166,14 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
         when (state) {
             0 -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
             3 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("No se ha podido cargar el videoclip", color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Text(tr("No se ha podido cargar el videoclip"), color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))
-                Text("Se volverá a intentar en unos segundos", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                Text(tr("Se volverá a intentar en unos segundos"), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
             }
             2 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Esta canción no tiene videoclip", color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Text(tr("Esta canción no tiene videoclip"), color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))
-                Text("Sigue sonando el audio", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                Text(tr("Sigue sonando el audio"), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
             }
         }
     }

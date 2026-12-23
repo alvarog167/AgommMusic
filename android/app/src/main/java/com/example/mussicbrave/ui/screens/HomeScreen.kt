@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 
 import androidx.compose.foundation.horizontalScroll
@@ -88,7 +89,8 @@ private sealed class QuickItem {
 
 // Colores de las portadas "Hecho para ti" (como los de Spotify)
 private val MixColors = listOf(
-    Color(0xFF1E3264), Color(0xFFE8115B), Color(0xFF148A08), Color(0xFFBA5D07), Color(0xFF8D67AB), Color(0xFF477D95)
+    Color(0xFF1E3264), Color(0xFFE8115B), Color(0xFF148A08), Color(0xFFBA5D07), Color(0xFF8D67AB), Color(0xFF477D95),
+    Color(0xFFB02897), Color(0xFF0D73EC), Color(0xFFE1118C), Color(0xFF537AA1)
 )
 private val DiscoverColor = Color(0xFF1A6B8A)
 private val RadarColor = Color(0xFF0D8C6E)
@@ -109,47 +111,47 @@ private fun nowCollection(mix: com.example.mussicbrave.recommend.NowMix) = Music
     title = mix.title,
     subtitle = mix.subtitle,
     songs = mix.songs,
-    style = CoverStyle("Para", mix.title.substringAfter("Para "), mix.coverUrl, SpotifyGreen)
+    style = CoverStyle(tr("Para"), mix.title.substringAfter(tr("Para ")), mix.coverUrl, SpotifyGreen)
 )
 
 private fun discoverCollection(songs: List<Song>) = MusicCollection.Curated(
     key = "discover-weekly",
-    title = "Descubrimiento semanal",
-    subtitle = "Tu mezcla semanal de música nueva, elegida para ti. Se actualiza cada lunes.",
+    title = tr("Descubrimiento semanal"),
+    subtitle = tr("Tu mezcla semanal de música nueva, elegida para ti. Se actualiza cada lunes."),
     songs = songs,
-    style = CoverStyle("Descubrimiento", "semanal", songs.firstOrNull()?.thumbnailUrl, DiscoverColor)
+    style = CoverStyle(tr("Descubrimiento"), tr("semanal"), songs.firstOrNull()?.thumbnailUrl, DiscoverColor)
 )
 
 private fun radarCollection(songs: List<Song>) = MusicCollection.Curated(
     key = "release-radar",
-    title = "Radar de novedades",
-    subtitle = "Lo último de los artistas que escuchas. Se actualiza cada viernes.",
+    title = tr("Radar de novedades"),
+    subtitle = tr("Lo último de los artistas que escuchas. Se actualiza cada viernes."),
     songs = songs,
-    style = CoverStyle("Radar de", "novedades", songs.firstOrNull()?.thumbnailUrl, RadarColor)
+    style = CoverStyle(tr("Radar de"), tr("novedades"), songs.firstOrNull()?.thumbnailUrl, RadarColor)
 )
 
 private fun repeatCollection(songs: List<Song>) = MusicCollection.Curated(
     key = "on-repeat",
-    title = "En repetición",
-    subtitle = "Las canciones que más has escuchado este mes.",
+    title = tr("En repetición"),
+    subtitle = tr("Las canciones que más has escuchado este mes."),
     songs = songs,
-    style = CoverStyle("En", "repetición", songs.firstOrNull()?.thumbnailUrl, RepeatColor)
+    style = CoverStyle(tr("En"), tr("repetición"), songs.firstOrNull()?.thumbnailUrl, RepeatColor)
 )
 
 private fun rewindCollection(songs: List<Song>) = MusicCollection.Curated(
     key = "repeat-rewind",
-    title = "Cápsula del tiempo",
-    subtitle = "Canciones que escuchabas mucho y hace tiempo que no suenan.",
+    title = tr("Cápsula del tiempo"),
+    subtitle = tr("Canciones que escuchabas mucho y hace tiempo que no suenan."),
     songs = songs,
-    style = CoverStyle("Cápsula", "del tiempo", songs.firstOrNull()?.thumbnailUrl, RewindColor)
+    style = CoverStyle(tr("Cápsula"), tr("del tiempo"), songs.firstOrNull()?.thumbnailUrl, RewindColor)
 )
 
 private fun forYouCollection(songs: List<Song>) = MusicCollection.Curated(
     key = "for-you",
-    title = "Recomendado para ti",
-    subtitle = "Canciones elegidas según lo que escuchas, tus me gusta y tus playlists.",
+    title = tr("Recomendado para ti"),
+    subtitle = tr("Canciones elegidas según lo que escuchas, tus me gusta y tus playlists."),
     songs = songs,
-    style = CoverStyle("Para", "ti", songs.firstOrNull()?.thumbnailUrl, Color(0xFF5B3FD6))
+    style = CoverStyle(tr("Para"), tr("ti"), songs.firstOrNull()?.thumbnailUrl, Color(0xFF5B3FD6))
 )
 
 @Composable
@@ -164,9 +166,9 @@ fun HomeScreen(
 ) {
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 6..12 -> "Buenos días"
-            in 13..20 -> "Buenas tardes"
-            else -> "Buenas noches"
+            in 6..12 -> tr("Buenos días")
+            in 13..20 -> tr("Buenas tardes")
+            else -> tr("Buenas noches")
         }
     }
     var filter by rememberSaveable { mutableIntStateOf(0) } // 0 Todo, 1 Música, 2 Favoritos
@@ -262,14 +264,14 @@ fun HomeScreen(
                     com.example.mussicbrave.PcLink.pcNowPlaying?.let { now ->
                         SpotifyChip(now.take(28) + if (now.length > 28) "…" else "", true, actions.openPcRemote, icon = com.example.mussicbrave.ui.components.Ico.Computer)
                     }
-                    SpotifyChip("Todo", filter == 0, { filter = 0 })
-                    SpotifyChip("Música", filter == 1, { filter = 1 })
-                    SpotifyChip("Favoritos", filter == 2, { filter = 2 })
+                    SpotifyChip(tr("Todo"), filter == 0, { filter = 0 })
+                    SpotifyChip(tr("Música"), filter == 1, { filter = 1 })
+                    SpotifyChip(tr("Favoritos"), filter == 2, { filter = 2 })
                     // Acceso directo a tus alarmas con música
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     val nextAlarm = remember(library.version) { com.example.mussicbrave.playback.MusicAlarm.next(ctx) }
                     SpotifyChip(
-                        nextAlarm?.let { "Alarma " + "%02d:%02d".format(it.first.hour, it.first.minute) } ?: "Alarmas",
+                        nextAlarm?.let { tr("Alarma ") + "%02d:%02d".format(it.first.hour, it.first.minute) } ?: tr("Alarmas"),
                         false, actions.openAlarms
                     )
                 }
@@ -302,18 +304,18 @@ fun HomeScreen(
                                 tint = Color.White, modifier = Modifier.size(14.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Sesión privada", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("Sesión privada"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
             if (filter == 2) {
-                item(key = "fav-title") { SectionTitle("Tus me gusta") }
+                item(key = "fav-title") { SectionTitle(tr("Tus me gusta")) }
                 if (library.liked.isEmpty()) {
                     item(key = "fav-empty") {
                         Text(
-                            "Pulsa el corazón en cualquier canción para guardarla aquí.",
+                            tr("Pulsa el corazón en cualquier canción para guardarla aquí."),
                             color = SpotifyTextSecondary,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
@@ -325,7 +327,7 @@ fun HomeScreen(
                         isCurrent = controller.currentSong?.id == song.id,
                         isPlaying = controller.isPlaying,
                         isLiked = true,
-                        onClick = { actions.play(library.liked, index, "Tus me gusta") },
+                        onClick = { actions.play(library.liked, index, tr("Tus me gusta")) },
                         onMore = { actions.showSongOptions(song, MusicCollection.Liked) },
                         modifier = Modifier.animateItem()
                     )
@@ -359,7 +361,7 @@ fun HomeScreen(
 
             // ---------------- Hecho para ti (Daily Mix, Descubrimiento semanal, Radar…)
             if (madeForYou.isNotEmpty() || recs.isLoading) {
-                item(key = "mfy-title") { SectionTitle("Hecho para ti") }
+                item(key = "mfy-title") { SectionTitle(tr("Hecho para ti")) }
                 item(key = "mfy") {
                     LazyRow(
                         state = madeForYouState,
@@ -398,8 +400,8 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Tu resumen", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 22.sp)
-                            Text("Tus minutos, artistas y canciones top", color = Color.Black.copy(alpha = 0.75f),
+                            Text(tr("Tu resumen"), color = Color.Black, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                            Text(tr("Tus minutos, artistas y canciones top"), color = Color.Black.copy(alpha = 0.75f),
                                 fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
                         Box(
@@ -415,38 +417,64 @@ fun HomeScreen(
                 }
             }
 
-            // ---------------- Blend (mezcla con un amigo)
-            item(key = "blend-card") {
-                Row(
+            // ---------------- Jam (la cola entre todos)
+            item(key = "jam-card") {
+                val jam = com.example.mussicbrave.Jam.room
+                Box(
                     Modifier
                         .padding(start = 16.dp, end = 16.dp, top = 12.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFFFF4FA3), Color(0xFFFF9F43), Color(0xFF4F7BFF))))
-                        .bounceClick(0.97f, actions.openBlend)
-                        .padding(horizontal = 18.dp, vertical = 16.dp)
-                        .enterAnimation("blend-card"),
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                        .clip(RoundedCornerShape(16.dp))
+                        .bounceClick(0.97f, actions.openJam)
+                        .enterAnimation("jam-card")
                 ) {
+                    // Los colores de la portada de lo último que has puesto, como en el reproductor
+                    com.example.mussicbrave.ui.components.SoftBackground((jam?.now ?: history.firstOrNull())?.thumbnailUrl, Modifier.fillMaxSize())
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Blend", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 22.sp)
-                        Text("Mezcla tus gustos con los de un amigo", color = Color.Black.copy(alpha = 0.75f),
-                            fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    }
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(Color.Black),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        androidx.compose.material3.Icon(
-                            Ico.Group, null,
-                            tint = Color(0xFFFF4FA3), modifier = Modifier.size(22.dp)
+                        Text("Jam", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        Text(
+                            if (jam == null) tr("Tus amigos añaden canciones y votan la siguiente")
+                            else (if (com.example.mussicbrave.Jam.hosting) tr("Tu Jam") else tr("Jam de {0}", jam.host)) + " · " + (if (jam.members.size == 1) tr("1 persona") else tr("{0} personas", jam.members.size)),
+                            color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp
                         )
+                    }
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(Ico.Group, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
+                }
+                }
+            }
+
+            // ---------------- Blend (mezcla con un amigo)
+            item(key = "blend-card") {
+                Box(
+                    Modifier
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                        .fillMaxWidth()
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                        .clip(RoundedCornerShape(16.dp))
+                        .bounceClick(0.97f, actions.openBlend)
+                        .enterAnimation("blend-card")
+                ) {
+                    // Como la de Jam, con otra portada de lo último que has puesto
+                    val cover = history.firstOrNull { it.artist != history.first().artist } ?: history.firstOrNull()
+                    com.example.mussicbrave.ui.components.SoftBackground(cover?.thumbnailUrl, Modifier.fillMaxSize())
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Blend", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                            Text(tr("Mezcla tus gustos con los de un amigo"), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+                        }
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.Icon(Ico.Shuffle, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
                     }
                 }
             }
 
             if (history.isNotEmpty()) {
-                item(key = "recent-title") { SectionTitle("Escuchado recientemente") }
+                item(key = "recent-title") { SectionTitle(tr("Escuchado recientemente")) }
                 item(key = "recent") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -457,7 +485,7 @@ fun HomeScreen(
                                 title = song.title,
                                 subtitle = song.artist,
                                 size = 128.dp,
-                                onClick = { actions.play(history, index, "Escuchado recientemente") },
+                                onClick = { actions.play(history, index, tr("Escuchado recientemente")) },
                                 modifier = Modifier.enterAnimation("recent-${song.id}", index)
                             ) {
                                 Artwork(song.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(6.dp))
@@ -479,7 +507,7 @@ fun HomeScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                "PORQUE ESCUCHASTE",
+                                tr("PORQUE ESCUCHASTE"),
                                 color = SpotifyTextSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -504,7 +532,7 @@ fun HomeScreen(
                             AlbumCard(
                                 title = song.title,
                                 subtitle = song.artist,
-                                onClick = { actions.play(row.songs, index, "Porque escuchaste ${seed.title}") },
+                                onClick = { actions.play(row.songs, index, tr("Porque escuchaste {0}", seed.title)) },
                                 modifier = Modifier.enterAnimation("byl-${seed.id}-${song.id}", index)
                             ) {
                                 Artwork(song.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(6.dp))
@@ -522,7 +550,7 @@ fun HomeScreen(
                 .filter { it.name.lowercase() !in followedNames }
                 .map { a -> Triple(a.name, a.song.thumbnailUrl, MusicCollection.Artist(a.name, a.channelId)) }
             if (artistCircles.isNotEmpty()) {
-                item(key = "artists-title") { SectionTitle("Tus artistas favoritos") }
+                item(key = "artists-title") { SectionTitle(tr("Tus artistas favoritos")) }
                 item(key = "artists") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -543,7 +571,7 @@ fun HomeScreen(
             // ---------------- Recomendado para ti (canciones)
             if (home.forYou.isNotEmpty()) {
                 item(key = "rec-title") {
-                    SectionHeaderWithAction("Recomendado para ti", "Ver todo") {
+                    SectionHeaderWithAction(tr("Recomendado para ti"), tr("Ver todo")) {
                         actions.openCollection(forYouCollection(home.forYou))
                     }
                 }
@@ -554,19 +582,19 @@ fun HomeScreen(
                         isCurrent = controller.currentSong?.id == song.id,
                         isPlaying = controller.isPlaying,
                         isLiked = library.isLiked(song.id),
-                        onClick = { actions.play(home.forYou, index, "Recomendado para ti") },
+                        onClick = { actions.play(home.forYou, index, tr("Recomendado para ti")) },
                         onMore = { actions.showSongOptions(song, null) },
                         modifier = Modifier.enterAnimation("rec-${song.id}", index)
                     )
                 }
             } else if (recs.isLoading) {
-                item(key = "rec-title") { SectionTitle("Recomendado para ti") }
+                item(key = "rec-title") { SectionTitle(tr("Recomendado para ti")) }
                 items(4, key = { "rec-skel-$it" }) { SongRowSkeleton() }
             }
 
             // ---------------- Fans de… también escuchan
             home.similarArtists.forEach { group ->
-                item(key = "sim-title-${group.artist}") { SectionTitle("Fans de ${group.artist} también escuchan") }
+                item(key = "sim-title-${group.artist}") { SectionTitle(tr("Fans de {0} también escuchan", group.artist)) }
                 item(key = "sim-${group.artist}") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -585,7 +613,7 @@ fun HomeScreen(
             }
 
             if (filter != 1 && library.playlists.isNotEmpty()) {
-                item(key = "pl-title") { SectionTitle("Tus playlists") }
+                item(key = "pl-title") { SectionTitle(tr("Tus playlists")) }
                 item(key = "pls") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -605,7 +633,7 @@ fun HomeScreen(
             }
 
             // ---------------- Géneros (siempre útiles, y el punto de partida si aún no has escuchado nada)
-            item(key = "genres-title") { SectionTitle(if (madeForYou.isEmpty()) "Empieza por un género" else "Explora géneros") }
+            item(key = "genres-title") { SectionTitle(if (madeForYou.isEmpty()) tr("Empieza por un género") else tr("Explora géneros")) }
             item(key = "genres") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -613,8 +641,8 @@ fun HomeScreen(
                 ) {
                     itemsIndexed(Categories.take(10)) { index, category ->
                         AlbumCard(
-                            title = "Mix ${category.title}",
-                            subtitle = "Lo mejor de ${category.title.lowercase()}",
+                            title = tr("Mix {0}", category.title),
+                            subtitle = tr("Lo mejor de {0}", category.title.lowercase()),
                             onClick = { actions.openCollection(MusicCollection.Mix(category)) },
                             modifier = Modifier.enterAnimation("mix-${category.title}", index)
                         ) {
@@ -777,7 +805,7 @@ private fun QuickTile(
                     is QuickItem.OfCollection -> actions.openCollection(item.collection)
                     is QuickItem.OfSong -> {
                         val list = library.history
-                        actions.play(list, list.indexOfFirst { it.id == item.song.id }.coerceAtLeast(0), "Inicio")
+                        actions.play(list, list.indexOfFirst { it.id == item.song.id }.coerceAtLeast(0), tr("Inicio"))
                     }
                 }
             },
@@ -787,7 +815,7 @@ private fun QuickTile(
         val title = when (item) {
             QuickItem.Liked -> {
                 LikedCover(coverModifier, RoundedCornerShape(0.dp), 20.dp)
-                "Tus me gusta"
+                tr("Tus me gusta")
             }
             is QuickItem.OfPlaylist -> {
                 MosaicCover(library.covers[item.playlist.id].orEmpty(), coverModifier, RoundedCornerShape(0.dp))
@@ -923,7 +951,7 @@ fun ArtistCircle(name: String, imageUrl: String?, onClick: () -> Unit, modifier:
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Text("Artista", color = SpotifyTextSecondary, fontSize = 12.sp)
+        Text(tr("Artista"), color = SpotifyTextSecondary, fontSize = 12.sp)
     }
 }
 
@@ -946,8 +974,8 @@ private fun DiscoverCover(songs: List<Song>, modifier: Modifier = Modifier) {
                 .align(Alignment.BottomStart)
                 .padding(10.dp)
         ) {
-            Text("Descubrimientos", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-            Text("para ti", color = Color.White.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(tr("Descubrimientos"), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            Text(tr("para ti"), color = Color.White.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
     }
 }

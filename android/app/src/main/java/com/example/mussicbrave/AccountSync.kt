@@ -185,14 +185,14 @@ object AccountSync {
      */
     suspend fun sync(c: Context, full: Boolean = true): String = mutex.withLock {
         init(c)
-        if (CloudAccount.email == null) return "Inicia sesión primero"
+        if (CloudAccount.email == null) return tr("Inicia sesión primero")
         syncing = true
         try {
             withContext(Dispatchers.IO) { runSync(c, full) }
         } catch (e: CloudAccount.CloudError) {
-            e.message ?: "No se ha podido sincronizar"
+            e.message ?: tr("No se ha podido sincronizar")
         } catch (e: Exception) {
-            "No se ha podido conectar con el servidor"
+            tr("No se ha podido conectar con el servidor")
         } finally {
             syncing = false
         }
@@ -234,8 +234,8 @@ object AccountSync {
             } finally {
                 synchronized(lock) { sentOps.forEach { sending.remove(it.optString("oid")) } }
             }
-            if (code == 401) { CloudAccount.sessionExpired(c); throw CloudAccount.CloudError("La sesión ha caducado: vuelve a iniciar sesión") }
-            if (code != 200 || r == null) throw CloudAccount.CloudError("No se ha podido sincronizar (" + code + ")")
+            if (code == 401) { CloudAccount.sessionExpired(c); throw CloudAccount.CloudError(tr("La sesión ha caducado: vuelve a iniciar sesión")) }
+            if (code != 200 || r == null) throw CloudAccount.CloudError(tr("No se ha podido sincronizar (") + code + ")")
             askFull = false
 
             // Mandados: fuera de la lista
@@ -274,7 +274,7 @@ object AccountSync {
         lastSync = System.currentTimeMillis()
         p.edit().putLong("last", lastSync).apply()
         if (changed) version = System.currentTimeMillis()
-        return "Sincronizado"
+        return tr("Sincronizado")
     }
 
     /** Pone aquí la biblioteca de la cuenta y vuelve a aplicar encima lo que se haya hecho mientras tanto. */
@@ -528,26 +528,40 @@ object AccountSync {
         if (CloudAccount.email == null) return null
         val uid = uidOf(c, localId) ?: return null
         // Primero lo pendiente: la playlist tiene que existir ya en la cuenta
-        if (sync(c, full = false) != "Sincronizado") return null
+        if (sync(c, full = false) != tr("Sincronizado")) return null
         val (code, r) = withContext(Dispatchers.IO) { runCatching { CloudAccount.authed("/acc/share", JSONObject().put("pl", uid)) }.getOrNull() } ?: return null
         if (code != 200 || r == null) return null
         if (!isShared(uid)) sync(c, full = true) // ahora sale como compartida en todos tus dispositivos
         return ShareLinks(r.optString("url"), r.optString("curl").takeIf { it.startsWith("http") })
     }
 
+    /** Enlace de una lista que no es una playlist tuya (un mix, un álbum…): queda como una foto fija. */
+    suspend fun shareList(name: String, songs: List<Song>): ShareLinks? {
+        if (CloudAccount.email == null || songs.isEmpty()) return null
+        val list = JSONArray().apply { songs.distinctBy { it.id }.take(500).forEach { put(JSONObject().put("id", it.id).put("t", it.title).put("a", it.artist).put("th", it.thumbnailUrl)) } }
+        val (code, r) = withContext(Dispatchers.IO) { runCatching { CloudAccount.authed("/acc/share/list", JSONObject().put("name", name).put("songs", list)) }.getOrNull() } ?: return null
+        return if (code == 200 && r != null) ShareLinks(r.optString("url"), null) else null
+    }
+
+    /** La imagen que enseña WhatsApp al mandar el enlace. */
+    suspend fun sharePreview(url: String, jpeg: ByteArray) {
+        val id = SharedPlaylist.parseShareLink(url)?.shareId ?: return
+        withContext(Dispatchers.IO) { runCatching { CloudAccount.authed("/acc/share/img", JSONObject().put("id", id).put("jpg", android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP))) } }
+    }
+
     /** Unirse a una playlist colaborativa. Devuelve null si ha ido bien o el problema para enseñarlo. */
     suspend fun joinShared(c: Context, id: String, key: String): String? {
-        if (CloudAccount.email == null) return "Inicia sesión para colaborar"
-        val (code, r) = withContext(Dispatchers.IO) { runCatching { CloudAccount.authed("/acc/share/join", JSONObject().put("id", id).put("c", key)) }.getOrNull() } ?: return "No se ha podido conectar con el servidor"
+        if (CloudAccount.email == null) return tr("Inicia sesión para colaborar")
+        val (code, r) = withContext(Dispatchers.IO) { runCatching { CloudAccount.authed("/acc/share/join", JSONObject().put("id", id).put("c", key)) }.getOrNull() } ?: return tr("No se ha podido conectar con el servidor")
         when (code) {
             200 -> {}
-            403 -> return "Ese enlace para colaborar ya no vale: pide uno nuevo"
-            404 -> return "Esta playlist ya no está compartida"
-            409 -> return "Esta playlist ya tiene el máximo de personas"
-            401 -> return "La sesión ha caducado: vuelve a iniciar sesión"
-            else -> return "No se ha podido unir (" + code + ")"
+            403 -> return tr("Ese enlace para colaborar ya no vale: pide uno nuevo")
+            404 -> return tr("Esta playlist ya no está compartida")
+            409 -> return tr("Esta playlist ya tiene el máximo de personas")
+            401 -> return tr("La sesión ha caducado: vuelve a iniciar sesión")
+            else -> return tr("No se ha podido unir (") + code + ")"
         }
-        if (r == null) return "No se ha podido unir"
+        if (r == null) return tr("No se ha podido unir")
         sync(c, full = true)
         return null
     }
@@ -556,7 +570,7 @@ object AccountSync {
     suspend fun fetchShared(id: String): Pair<String, List<Song>>? = withContext(Dispatchers.IO) {
         runCatching {
             val (code, o) = CloudAccount.publicGet("/p/$id.json")
-            if (code != 200 || o == null) null else o.optString("name").ifBlank { "Playlist compartida" } to songs(o.optJSONArray("songs"))
+            if (code != 200 || o == null) null else o.optString("name").ifBlank { tr("Playlist compartida") } to songs(o.optJSONArray("songs"))
         }.getOrNull()
     }
 
@@ -573,7 +587,7 @@ object AccountSync {
             for (i in 0 until pending.length()) pending.optJSONObject(i)?.let { if (it.has("h")) { it.remove("h"); it.remove("ht"); it.put("nl", 1) } }
             savePending(c)
         }
-        val ok = sync(c, full = false) == "Sincronizado"
+        val ok = sync(c, full = false) == tr("Sincronizado")
         if (!ok) return false
         withContext(Dispatchers.IO) {
             val db = PlaylistDatabaseHelper(c)

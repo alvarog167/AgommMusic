@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +42,8 @@ fun SharedPlaylistScreen(id: String, key: String?) {
     }
     val d = data
     when {
-        failed -> Text("Esta playlist ya no está compartida o no hay conexión", color = TextSub, modifier = Modifier.padding(32.dp))
-        d == null -> Text("Abriendo la playlist…", color = TextSub, modifier = Modifier.padding(32.dp))
+        failed -> Text(tr("Esta playlist ya no está compartida o no hay conexión"), color = TextSub, modifier = Modifier.padding(32.dp))
+        d == null -> Text(tr("Abriendo la playlist…"), color = TextSub, modifier = Modifier.padding(32.dp))
         else -> Column(Modifier.fillMaxSize()) {
             val (name, songs) = d
             if (key != null) Row(
@@ -50,20 +51,20 @@ fun SharedPlaylistScreen(id: String, key: String?) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Te invitan a colaborar en «$name»", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Se añadirá a tu biblioteca y podrás añadir y quitar canciones. Lo que cambie uno lo veis todos.", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    Text(tr("Te invitan a colaborar en «{0}»", name), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(tr("Se añadirá a tu biblioteca y podrás añadir y quitar canciones. Lo que cambie uno lo veis todos."), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
                 }
                 Spacer(Modifier.width(16.dp))
-                PillButton(if (joining) "Uniéndote…" else "Unirme") {
+                PillButton(if (joining) tr("Uniéndote…") else tr("Unirme")) {
                     if (joining) return@PillButton
-                    if (Account.email == null) { Nav.toast("Inicia sesión para colaborar"); return@PillButton }
+                    if (Account.email == null) { Nav.toast(tr("Inicia sesión para colaborar")); return@PillButton }
                     joining = true
                     Thread {
                         val r = runCatching { PlaylistShare.join(id, key) }
                         javax.swing.SwingUtilities.invokeLater {
                             joining = false
-                            r.onSuccess { pid -> Nav.go(Screen.PlaylistView(pid)); Nav.toast("«$name» ya está en tu biblioteca: añade lo que quieras") }
-                                .onFailure { Nav.toast(it.message ?: "No se ha podido unir") }
+                            r.onSuccess { pid -> Nav.go(Screen.PlaylistView(pid)); Nav.toast(tr("«{0}» ya está en tu biblioteca: añade lo que quieras", name)) }
+                                .onFailure { Nav.toast(it.message ?: tr("No se ha podido unir")) }
                         }
                     }.start()
                 }
@@ -71,7 +72,7 @@ fun SharedPlaylistScreen(id: String, key: String?) {
             Box(Modifier.weight(1f)) {
                 CollectionScreen(
                     name, songs, liked = false, playlistId = null,
-                    curated = Curated("share-$id", name, "Compartida contigo", songs, "Compartida", 0xFF2E77D0, songs.firstOrNull()?.thumbnailUrl)
+                    curated = Curated("share-$id", name, tr("Compartida contigo"), songs, tr("Compartida"), 0xFF2E77D0, songs.firstOrNull()?.thumbnailUrl)
                 )
             }
         }

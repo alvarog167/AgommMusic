@@ -1,6 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AgommMusic</string>
-    <string name="widget_description">Lo que suena y los controles de AgommMusic</string>
-    <string name="widget_alarm_description">Tu próxima alarma con música</string>
-    <string name="widget_quick_description">Me gusta, Descargas y Recientes a un toque</string>
+    <string name="widget_description">What\'s playing and AgommMusic\'s controls</string>
+    <string name="widget_alarm_description">Your next alarm with music</string>
+    <string name="widget_quick_description">Liked, Downloads and Recent in one tap</string>
+    <string name="widget_alarm">Next alarm</string>
+    <string name="widget_quick">Shortcuts</string>
+    <string name="w_no_alarms">No alarms on</string>
+    <string name="w_cover">Cover</string>
+    <string name="w_tap">Tap ▶ to listen</string>
+    <string name="w_prev">Previous</string>
+    <string name="w_play">Play or pause</string>
+    <string name="w_next">Next</string>
+    <string name="w_liked">Liked</string>
+    <string name="w_downloads">Downloads</string>
+    <string name="w_recent">Recent</string>
 </resources>

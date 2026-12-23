@@ -15,12 +15,16 @@ import coil.memory.MemoryCache
 class AgommApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
+        runCatching { CrashReport.install(this) }
         runCatching { com.example.mussicbrave.ui.theme.Accent.init(this) }
         runCatching { Updater.init(this) }
         runCatching { CloudAccount.init(this) }
+        runCatching { Lang.init(filesDir) }
         runCatching { LyricsRepository.init(this) }
+        runCatching { LyricsTranslator.init(filesDir) }
         com.example.mussicbrave.playback.SongSound.init(this)
         runCatching { AccountSync.init(this) }
+        JamAndroid.init(this)
         // Tras actualizar la app Android borra sus tareas: volvemos a programar la sincronización con el PC
         if (PcLink.current(this) != null) runCatching { PcSyncJob.schedule(this) }
         // Reanuda las descargas que quedaron a medias y reprograma su tarea de fondo

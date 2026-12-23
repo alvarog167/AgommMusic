@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -43,10 +44,10 @@ object Legal {
         "jsoup" to "MIT",
         "nanojson" to "MIT / Apache 2.0",
         "Protocol Buffers" to "BSD 3-Clause",
-        "AndroidX, Jetpack Compose y Media3 (ExoPlayer)" to "Apache 2.0",
+        tr("AndroidX, Jetpack Compose y Media3 (ExoPlayer)") to "Apache 2.0",
         "Material Icons" to "Apache 2.0",
-        "Kotlin y kotlinx.coroutines" to "Apache 2.0",
-        "OkHttp y Okio" to "Apache 2.0",
+        tr("Kotlin y kotlinx.coroutines") to "Apache 2.0",
+        tr("OkHttp y Okio") to "Apache 2.0",
         "Coil" to "Apache 2.0",
         "Reorderable (Calvin Liang)" to "Apache 2.0",
     )
@@ -58,28 +59,28 @@ fun LicensesDialog(onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = Color(0xFF282828),
-        title = { Text("Licencias", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) },
+        title = { Text(tr("Licencias"), color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 Text(
-                    "AgommMusic es software libre: puedes usarlo, estudiarlo, compartirlo y modificarlo según la licencia GNU GPL versión 3. Se ofrece sin ninguna garantía.",
+                    tr("AgommMusic es software libre: puedes usarlo, estudiarlo, compartirlo y modificarlo según la licencia GNU GPL versión 3. Se ofrece sin ninguna garantía."),
                     color = Color.White, fontSize = 14.sp
                 )
-                LinkText("Leer la licencia GPL v3") { Legal.open(context, "https://www.gnu.org/licenses/gpl-3.0.html") }
-                if (Legal.SOURCE.isNotBlank()) LinkText("Código fuente") { Legal.open(context, Legal.SOURCE) }
-                Text("Incluye estas librerías de código abierto:", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                LinkText(tr("Leer la licencia GPL v3")) { Legal.open(context, "https://www.gnu.org/licenses/gpl-3.0.html") }
+                if (Legal.SOURCE.isNotBlank()) LinkText(tr("Código fuente")) { Legal.open(context, Legal.SOURCE) }
+                Text(tr("Incluye estas librerías de código abierto:"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 Legal.libraries.forEach { (name, license) ->
                     Text(name, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
                     Text(license, color = Color(0xFFB3B3B3), fontSize = 13.sp)
                 }
                 Text(
-                    "Letras: LyricsPlus y LRCLIB. La música y las letras pertenecen a sus autores. AgommMusic no está afiliada a YouTube, Google ni Spotify.",
+                    tr("Letras: LyricsPlus y LRCLIB. La música y las letras pertenecen a sus autores. AgommMusic no está afiliada a YouTube, Google ni Spotify."),
                     color = Color(0xFFB3B3B3), fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp)
                 )
-                LinkText("Aviso legal") { Legal.open(context, Legal.NOTICE) }
+                LinkText(tr("Aviso legal")) { Legal.open(context, Legal.NOTICE) }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Cerrar", color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("Cerrar"), color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
     )
 }
 

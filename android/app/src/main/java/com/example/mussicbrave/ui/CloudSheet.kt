@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,7 +74,7 @@ fun CloudSheet(onDismiss: () -> Unit, onRestored: (com.example.mussicbrave.Backu
         if (busy) return
         busy = true; error = null; note = null
         scope.launch {
-            try { action() } catch (e: CloudAccount.CloudError) { error = e.message } catch (e: Exception) { error = "No se ha podido conectar. Revisa tu conexión" }
+            try { action() } catch (e: CloudAccount.CloudError) { error = e.message } catch (e: Exception) { error = tr("No se ha podido conectar. Revisa tu conexión") }
             busy = false
         }
     }
@@ -86,8 +87,8 @@ fun CloudSheet(onDismiss: () -> Unit, onRestored: (com.example.mussicbrave.Backu
                 }
                 Spacer(Modifier.size(14.dp))
                 Column {
-                    Text("Tu cuenta", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                    Text("Tu biblioteca, igual en todos tus dispositivos", color = SpotifyTextSecondary, fontSize = 13.sp)
+                    Text(tr("Tu cuenta"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Text(tr("Tu biblioteca, igual en todos tus dispositivos"), color = SpotifyTextSecondary, fontSize = 13.sp)
                 }
             }
             val mail = CloudAccount.email
@@ -97,7 +98,7 @@ fun CloudSheet(onDismiss: () -> Unit, onRestored: (com.example.mussicbrave.Backu
             note?.let { Text(it, color = SpotifyGreen, fontSize = 14.sp) }
             if (busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SpotifyGreen, modifier = Modifier.size(28.dp), strokeWidth = 3.dp) }
             Text(
-                "Tu correo solo se usa para entrar y para mandarte el código si olvidas la contraseña. La copia se guarda cifrada en el servidor de AgommMusic.",
+                tr("Tu correo solo se usa para entrar y para mandarte el código si olvidas la contraseña. La copia se guarda cifrada en el servidor de AgommMusic."),
                 color = SpotifyTextSecondary.copy(alpha = 0.8f), fontSize = 12.sp
             )
         }
@@ -112,7 +113,7 @@ private fun field(value: String, onChange: (String) -> Unit, label: String, pass
         modifier = Modifier.fillMaxWidth(),
         visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = ImeAction.Next),
-        trailingIcon = if (password) { { IconButton(onClick = { show = !show }, modifier = Modifier.focusProperties { canFocus = false }) { Icon(if (show) Ico.VisibilityOff else Ico.Visibility, "Ver contraseña", tint = SpotifyTextSecondary) } } } else null,
+        trailingIcon = if (password) { { IconButton(onClick = { show = !show }, modifier = Modifier.focusProperties { canFocus = false }) { Icon(if (show) Ico.VisibilityOff else Ico.Visibility, tr("Ver contraseña"), tint = SpotifyTextSecondary) } } } else null,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = SpotifyGreen,
             focusedBorderColor = SpotifyGreen, unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
@@ -148,57 +149,57 @@ internal fun Auth(busy: Boolean, run: (suspend () -> Unit) -> Unit, note: (Strin
 
     when (mode) {
         Mode.Login, Mode.Register -> {
-            Text(if (mode == Mode.Login) "Inicia sesión" else "Crea tu cuenta", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            field(email, { email = it }, "Correo", keyboard = KeyboardType.Email)
-            field(pw, { pw = it }, "Contraseña" + if (mode == Mode.Register) " (mínimo 8)" else "", password = true)
-            if (mode == Mode.Register) field(pw2, { pw2 = it }, "Repite la contraseña", password = true)
-            bigButton(if (mode == Mode.Login) "Iniciar sesión" else "Crear cuenta", enabled = !busy && email.isNotBlank() && pw.isNotBlank()) {
+            Text(if (mode == Mode.Login) tr("Inicia sesión") else tr("Crea tu cuenta"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            field(email, { email = it }, tr("Correo"), keyboard = KeyboardType.Email)
+            field(pw, { pw = it }, tr("Contraseña") + if (mode == Mode.Register) tr(" (mínimo 8)") else "", password = true)
+            if (mode == Mode.Register) field(pw2, { pw2 = it }, tr("Repite la contraseña"), password = true)
+            bigButton(if (mode == Mode.Login) tr("Iniciar sesión") else tr("Crear cuenta"), enabled = !busy && email.isNotBlank() && pw.isNotBlank()) {
                 run {
                     if (mode == Mode.Register) {
-                        if (pw != pw2) throw CloudAccount.CloudError("Las contraseñas no coinciden")
+                        if (pw != pw2) throw CloudAccount.CloudError(tr("Las contraseñas no coinciden"))
                         CloudAccount.register(context, email, pw)
                     } else CloudAccount.login(context, email, pw)
                     // Lo de este móvil se suma a la cuenta y llega lo de tus otros dispositivos
-                    note("Preparando tu biblioteca…")
+                    note(tr("Preparando tu biblioteca…"))
                     com.example.mussicbrave.AccountSync.firstSync(context)
-                    note(if (mode == Mode.Register) "Cuenta creada. Tu biblioteca ya está en tu cuenta" else "Has entrado. Tu biblioteca está al día")
+                    note(if (mode == Mode.Register) tr("Cuenta creada. Tu biblioteca ya está en tu cuenta") else tr("Has entrado. Tu biblioteca está al día"))
                 }
             }
             if (mode == Mode.Login) {
-                link("¿Has olvidado la contraseña?") { mode = Mode.Forgot }
-                link("¿No tienes cuenta? Crear una") { mode = Mode.Register }
+                link(tr("¿Has olvidado la contraseña?")) { mode = Mode.Forgot }
+                link(tr("¿No tienes cuenta? Crear una")) { mode = Mode.Register }
             } else {
-                Text("Al crear la cuenta aceptas las condiciones de uso y la política de privacidad. Hay que tener al menos 14 años.", color = SpotifyTextSecondary, fontSize = 12.sp)
-                link("Condiciones de uso") { Legal.open(context, Legal.TERMS) }
-                link("Política de privacidad") { Legal.open(context, Legal.PRIVACY) }
-                link("Ya tengo cuenta: iniciar sesión") { mode = Mode.Login }
+                Text(tr("Al crear la cuenta aceptas las condiciones de uso y la política de privacidad. Hay que tener al menos 14 años."), color = SpotifyTextSecondary, fontSize = 12.sp)
+                link(tr("Condiciones de uso")) { Legal.open(context, Legal.TERMS) }
+                link(tr("Política de privacidad")) { Legal.open(context, Legal.PRIVACY) }
+                link(tr("Ya tengo cuenta: iniciar sesión")) { mode = Mode.Login }
             }
         }
         Mode.Forgot -> {
-            Text("Recuperar contraseña", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("Te mandaremos un código de 6 cifras a tu correo.", color = SpotifyTextSecondary, fontSize = 14.sp)
-            field(email, { email = it }, "Correo", keyboard = KeyboardType.Email)
-            bigButton("Enviar código", enabled = !busy && email.isNotBlank()) {
-                run { CloudAccount.forgot(email); mode = Mode.Reset; note("Si ese correo tiene cuenta, te llegará el código en un momento (mira también en spam)") }
+            Text(tr("Recuperar contraseña"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(tr("Te mandaremos un código de 6 cifras a tu correo."), color = SpotifyTextSecondary, fontSize = 14.sp)
+            field(email, { email = it }, tr("Correo"), keyboard = KeyboardType.Email)
+            bigButton(tr("Enviar código"), enabled = !busy && email.isNotBlank()) {
+                run { CloudAccount.forgot(email); mode = Mode.Reset; note(tr("Si ese correo tiene cuenta, te llegará el código en un momento (mira también en spam)")) }
             }
-            link("Volver") { mode = Mode.Login }
+            link(tr("Volver")) { mode = Mode.Login }
         }
         Mode.Reset -> {
-            Text("Nueva contraseña", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            field(code, { code = it.filter(Char::isDigit).take(6) }, "Código del correo", keyboard = KeyboardType.Number)
-            field(pw, { pw = it }, "Contraseña nueva (mínimo 8)", password = true)
-            field(pw2, { pw2 = it }, "Repítela", password = true)
-            bigButton("Cambiar contraseña", enabled = !busy && code.length == 6 && pw.isNotBlank()) {
+            Text(tr("Nueva contraseña"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            field(code, { code = it.filter(Char::isDigit).take(6) }, tr("Código del correo"), keyboard = KeyboardType.Number)
+            field(pw, { pw = it }, tr("Contraseña nueva (mínimo 8)"), password = true)
+            field(pw2, { pw2 = it }, tr("Repítela"), password = true)
+            bigButton(tr("Cambiar contraseña"), enabled = !busy && code.length == 6 && pw.isNotBlank()) {
                 run {
-                    if (pw != pw2) throw CloudAccount.CloudError("Las contraseñas no coinciden")
+                    if (pw != pw2) throw CloudAccount.CloudError(tr("Las contraseñas no coinciden"))
                     CloudAccount.reset(context, email, code, pw)
-                    note("Contraseña cambiada. Preparando tu biblioteca…")
+                    note(tr("Contraseña cambiada. Preparando tu biblioteca…"))
                     com.example.mussicbrave.AccountSync.firstSync(context)
-                    note("Contraseña cambiada. Ya has entrado")
+                    note(tr("Contraseña cambiada. Ya has entrado"))
                 }
             }
-            link("Reenviar código") { run { CloudAccount.forgot(email); note("Código reenviado") } }
-            link("Volver") { mode = Mode.Login }
+            link(tr("Reenviar código")) { run { CloudAccount.forgot(email); note(tr("Código reenviado")) } }
+            link(tr("Volver")) { mode = Mode.Login }
         }
     }
 }
@@ -212,81 +213,81 @@ private fun Account(mail: String, busy: Boolean, run: (suspend () -> Unit) -> Un
     fun logout() = run {
         // Antes se manda lo pendiente; la biblioteca de este móvil se vacía (está en tu cuenta)
         if (!com.example.mussicbrave.AccountSync.beforeLogout(context))
-            throw CloudAccount.CloudError("No se ha podido sincronizar. Conéctate a internet antes de cerrar sesión para no perder cambios")
+            throw CloudAccount.CloudError(tr("No se ha podido sincronizar. Conéctate a internet antes de cerrar sesión para no perder cambios"))
         CloudAccount.logout(context)
     }
     var askDelete by remember { mutableStateOf(false) }
     var delPw by remember { mutableStateOf("") }
     LaunchedEffect(mail) { runCatching { info = CloudAccount.info(context) } }
 
-    Text("Has entrado como", color = SpotifyTextSecondary, fontSize = 13.sp)
+    Text(tr("Has entrado como"), color = SpotifyTextSecondary, fontSize = 13.sp)
     Text(mail, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
     val last = info?.backups?.firstOrNull()
     Text(
-        if (last == null) (if (info == null) "Mirando tus copias…" else "Aún no hay ninguna copia en la nube")
-        else "Última copia: " + ago(last.at) + (if (last.device.isNotBlank()) " · desde " + last.device else ""),
+        if (last == null) (if (info == null) tr("Mirando tus copias…") else tr("Aún no hay ninguna copia en la nube"))
+        else tr("Última copia: ") + ago(last.at) + (if (last.device.isNotBlank()) tr(" · desde ") + last.device else ""),
         color = SpotifyTextSecondary, fontSize = 14.sp
     )
     // Biblioteca de la cuenta: la misma en todos tus dispositivos
     val sync = com.example.mussicbrave.AccountSync
     Text(
-        (if (sync.lastSync == 0L) "Biblioteca aún sin sincronizar" else "Biblioteca sincronizada " + ago(sync.lastSync)) +
-            (if (sync.pendingCount > 0) " · " + sync.pendingCount + " cambio" + (if (sync.pendingCount == 1) "" else "s") + " por mandar" else ""),
+        (if (sync.lastSync == 0L) tr("Biblioteca aún sin sincronizar") else tr("Biblioteca sincronizada ") + ago(sync.lastSync)) +
+            (if (sync.pendingCount > 0) " · " + (if (sync.pendingCount == 1) tr("1 cambio por mandar") else tr("{0} cambios por mandar", sync.pendingCount)) else ""),
         color = Color.White, fontSize = 14.sp
     )
-    Text("Se sincroniza sola una vez al día con tus otros dispositivos (PC, iPhone…).", color = SpotifyTextSecondary, fontSize = 13.sp)
-    bigButton(if (sync.syncing) "Sincronizando…" else "Sincronizar ahora", enabled = !busy && !sync.syncing) {
+    Text(tr("Se sincroniza sola una vez al día con tus otros dispositivos (PC, iPhone…)."), color = SpotifyTextSecondary, fontSize = 13.sp)
+    bigButton(if (sync.syncing) tr("Sincronizando…") else tr("Sincronizar ahora"), enabled = !busy && !sync.syncing) {
         run {
             val r = sync.sync(context)
-            if (r != "Sincronizado") throw CloudAccount.CloudError(r)
-            note("Biblioteca sincronizada")
+            if (r != tr("Sincronizado")) throw CloudAccount.CloudError(r)
+            note(tr("Biblioteca sincronizada"))
         }
     }
-    Text("Copia de seguridad: se guarda sola una vez al día cuando cambia algo (solo la última).", color = SpotifyTextSecondary, fontSize = 13.sp)
-    bigButton("Guardar copia ahora", enabled = !busy) {
-        run { CloudAccount.upload(context); info = CloudAccount.info(context); note("Biblioteca guardada en la nube") }
+    Text(tr("Copia de seguridad: se guarda sola una vez al día cuando cambia algo (solo la última)."), color = SpotifyTextSecondary, fontSize = 13.sp)
+    bigButton(tr("Guardar copia ahora"), enabled = !busy) {
+        run { CloudAccount.upload(context); info = CloudAccount.info(context); note(tr("Biblioteca guardada en la nube")) }
     }
-    bigButton("Restaurar desde la nube", enabled = !busy && last != null, filled = false) { askRestore = true }
-    link("Cerrar sesión") { askLogout = true }
+    bigButton(tr("Restaurar desde la nube"), enabled = !busy && last != null, filled = false) { askRestore = true }
+    link(tr("Cerrar sesión")) { askLogout = true }
     if (askLogout) AlertDialog(
         onDismissRequest = { askLogout = false }, containerColor = Color(0xFF282828),
-        title = { Text("¿Cerrar sesión?", color = Color.White, fontWeight = FontWeight.Bold) },
-        text = { Text("Tu biblioteca queda guardada en tu cuenta y se quita de este móvil. Las canciones descargadas no se tocan. Para volver a usar la app tendrás que iniciar sesión.", color = SpotifyTextSecondary) },
-        confirmButton = { TextButton(onClick = { askLogout = false; logout() }) { Text("Cerrar sesión", color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = { askLogout = false }) { Text("Cancelar", color = Color.White) } }
+        title = { Text(tr("¿Cerrar sesión?"), color = Color.White, fontWeight = FontWeight.Bold) },
+        text = { Text(tr("Tu biblioteca queda guardada en tu cuenta y se quita de este móvil. Las canciones descargadas no se tocan. Para volver a usar la app tendrás que iniciar sesión."), color = SpotifyTextSecondary) },
+        confirmButton = { TextButton(onClick = { askLogout = false; logout() }) { Text(tr("Cerrar sesión"), color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { askLogout = false }) { Text(tr("Cancelar"), color = Color.White) } }
     )
-    Text("Borrar mi cuenta", color = Color(0xFFFF6B6B), fontSize = 14.sp, textAlign = TextAlign.Center,
+    Text(tr("Borrar mi cuenta"), color = Color(0xFFFF6B6B), fontSize = 14.sp, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().clickable { askDelete = true }.padding(vertical = 6.dp))
 
     if (askRestore) AlertDialog(
         onDismissRequest = { askRestore = false }, containerColor = Color(0xFF282828),
-        title = { Text("¿Restaurar desde la nube?", color = Color.White, fontWeight = FontWeight.Bold) },
-        text = { Text("Tu biblioteca de este móvil se sustituirá por la copia de " + (last?.let { ago(it.at) } ?: "la nube") + ". Las canciones descargadas no se tocan.", color = SpotifyTextSecondary) },
-        confirmButton = { TextButton(onClick = { askRestore = false; run { onRestored(CloudAccount.restore(context)) } }) { Text("Restaurar", color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = { askRestore = false }) { Text("Cancelar", color = Color.White) } }
+        title = { Text(tr("¿Restaurar desde la nube?"), color = Color.White, fontWeight = FontWeight.Bold) },
+        text = { Text(tr("Tu biblioteca de este móvil se sustituirá por la copia de ") + (last?.let { ago(it.at) } ?: tr("la nube")) + tr(". Las canciones descargadas no se tocan."), color = SpotifyTextSecondary) },
+        confirmButton = { TextButton(onClick = { askRestore = false; run { onRestored(CloudAccount.restore(context)) } }) { Text(tr("Restaurar"), color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { askRestore = false }) { Text(tr("Cancelar"), color = Color.White) } }
     )
     if (askDelete) AlertDialog(
         onDismissRequest = { askDelete = false }, containerColor = Color(0xFF282828),
-        title = { Text("¿Borrar tu cuenta?", color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text(tr("¿Borrar tu cuenta?"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Se borran tu cuenta y tus copias de la nube para siempre. Lo que tienes en este móvil no se toca.", color = SpotifyTextSecondary)
-                field(delPw, { delPw = it }, "Tu contraseña", password = true)
+                Text(tr("Se borran tu cuenta y tus copias de la nube para siempre. Lo que tienes en este móvil no se toca."), color = SpotifyTextSecondary)
+                field(delPw, { delPw = it }, tr("Tu contraseña"), password = true)
             }
         },
-        confirmButton = { TextButton(enabled = delPw.isNotBlank(), onClick = { askDelete = false; run { CloudAccount.deleteAccount(context, delPw); note("Cuenta borrada") } }) { Text("Borrar", color = Color(0xFFFF6B6B), fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancelar", color = Color.White) } }
+        confirmButton = { TextButton(enabled = delPw.isNotBlank(), onClick = { askDelete = false; run { CloudAccount.deleteAccount(context, delPw); note(tr("Cuenta borrada")) } }) { Text(tr("Borrar"), color = Color(0xFFFF6B6B), fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { askDelete = false }) { Text(tr("Cancelar"), color = Color.White) } }
     )
 }
 
 private fun ago(at: Long): String {
     val m = (System.currentTimeMillis() - at) / 60000
     return when {
-        m < 1 -> "ahora mismo"
-        m < 60 -> "hace $m min"
-        m < 24 * 60 -> "hace ${m / 60} h"
-        m < 2 * 24 * 60 -> "ayer"
-        else -> "hace ${m / (24 * 60)} días"
+        m < 1 -> tr("ahora mismo")
+        m < 60 -> tr("hace {0} min", m)
+        m < 24 * 60 -> tr("hace {0} h", m / 60)
+        m < 2 * 24 * 60 -> tr("ayer")
+        else -> tr("hace {0} días", m / (24 * 60))
     }
 }
 
@@ -304,7 +305,7 @@ fun AccountGate() {
         if (busy) return
         busy = true; error = null; note = null
         scope.launch {
-            try { action() } catch (e: CloudAccount.CloudError) { error = e.message } catch (e: Exception) { error = "No se ha podido conectar. Revisa tu conexión" }
+            try { action() } catch (e: CloudAccount.CloudError) { error = e.message } catch (e: Exception) { error = tr("No se ha podido conectar. Revisa tu conexión") }
             busy = false
         }
     }
@@ -318,14 +319,14 @@ fun AccountGate() {
                 Modifier.size(76.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
             )
             if (CloudAccount.mustChange) {
-                Text("Pon una contraseña nueva", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp)
-                Text("Has entrado con una contraseña temporal. Elige ahora la tuya para seguir.", color = SpotifyTextSecondary, fontSize = 15.sp, lineHeight = 21.sp)
+                Text(tr("Pon una contraseña nueva"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp)
+                Text(tr("Has entrado con una contraseña temporal. Elige ahora la tuya para seguir."), color = SpotifyTextSecondary, fontSize = 15.sp, lineHeight = 21.sp)
                 NewPassword(busy, ::act)
             } else {
-            Text("Tu música, en todos tus dispositivos", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp)
+            Text(tr("Tu música, en todos tus dispositivos"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp)
             Text(
-                "AgommMusic ahora funciona con tu cuenta. Entra o crea una para guardar tus playlists, me gusta, artistas y estadísticas, " +
-                    "y tenerlos iguales en el móvil, el PC y el iPhone. Lo que ya tienes en este móvil se guarda en tu cuenta: no se pierde nada.",
+                tr("AgommMusic ahora funciona con tu cuenta. Entra o crea una para guardar tus playlists, me gusta, artistas y estadísticas, ") +
+                    tr("y tenerlos iguales en el móvil, el PC y el iPhone. Lo que ya tienes en este móvil se guarda en tu cuenta: no se pierde nada."),
                 color = SpotifyTextSecondary, fontSize = 15.sp, lineHeight = 21.sp
             )
             Spacer(Modifier.height(4.dp))
@@ -335,7 +336,7 @@ fun AccountGate() {
             note?.let { Text(it, color = SpotifyGreen, fontSize = 14.sp) }
             if (busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SpotifyGreen, modifier = Modifier.size(28.dp), strokeWidth = 3.dp) }
             Text(
-                "Tu correo solo se usa para entrar y para mandarte un código si olvidas la contraseña. La contraseña no sale de tu móvil.",
+                tr("Tu correo solo se usa para entrar y para mandarte un código si olvidas la contraseña. La contraseña no sale de tu móvil."),
                 color = SpotifyTextSecondary.copy(alpha = 0.8f), fontSize = 12.sp
             )
         }
@@ -347,13 +348,13 @@ private fun NewPassword(busy: Boolean, run: (suspend () -> Unit) -> Unit) {
     val context = LocalContext.current
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
-    field(pw, { pw = it }, "Contraseña nueva (mínimo 8)", password = true)
-    field(pw2, { pw2 = it }, "Repite la contraseña", password = true)
-    bigButton("Guardar contraseña", enabled = !busy) {
+    field(pw, { pw = it }, tr("Contraseña nueva (mínimo 8)"), password = true)
+    field(pw2, { pw2 = it }, tr("Repite la contraseña"), password = true)
+    bigButton(tr("Guardar contraseña"), enabled = !busy) {
         run {
-            if (pw != pw2) throw CloudAccount.CloudError("Las contraseñas no coinciden")
+            if (pw != pw2) throw CloudAccount.CloudError(tr("Las contraseñas no coinciden"))
             CloudAccount.changePassword(context, pw)
         }
     }
-    link("Salir de la cuenta") { run { CloudAccount.logout(context) } }
+    link(tr("Salir de la cuenta")) { run { CloudAccount.logout(context) } }
 }

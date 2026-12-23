@@ -51,8 +51,8 @@ object SpotifyImporter {
         linkRegex.containsMatchIn(text) || shortLinkRegex.containsMatchIn(text) || trackRegex.containsMatchIn(text)
 
     /** Se muestra en la pantalla de importar. */
-    const val FULL_IMPORT_HINT =
-        "Las playlists se importan enteras, tengan las canciones que tengan. También puedes pegar canciones copiadas desde Spotify (Ctrl+A y Ctrl+C) o importar el archivo de Exportify."
+    val FULL_IMPORT_HINT: String get() =
+        tr("Las playlists se importan enteras, tengan las canciones que tengan. También puedes pegar canciones copiadas desde Spotify (Ctrl+A y Ctrl+C) o importar el archivo de Exportify.")
 
     suspend fun import(
         link: String,
@@ -68,17 +68,17 @@ object SpotifyImporter {
         if (pastedList) {
             // Lista de canciones pegada: sin límite
             sources = trackIds.map { null to it }
-            name = "Playlist de Spotify"
+            name = tr("Playlist de Spotify")
         } else {
             val (type, id) = resolveLink(link)
-                ?: return@withContext PlaylistImportResult.Failure("Ese enlace no parece de una playlist o disco de Spotify")
+                ?: return@withContext PlaylistImportResult.Failure(tr("Ese enlace no parece de una playlist o disco de Spotify"))
             val html = spotifyGet("https://open.spotify.com/embed/$type/$id")
             val entity = html?.let { parseEntity(it) }
-                ?: return@withContext PlaylistImportResult.Failure("La playlist es privada o no existe")
-            name = entity.optString("name").ifBlank { entity.optString("title") }.ifBlank { "Playlist de Spotify" }
+                ?: return@withContext PlaylistImportResult.Failure(tr("La playlist es privada o no existe"))
+            name = entity.optString("name").ifBlank { entity.optString("title") }.ifBlank { tr("Playlist de Spotify") }
             val albumArtist = entity.optString("subtitle")
             val list = entity.optJSONArray("trackList")
-                ?: return@withContext PlaylistImportResult.Failure("No se han encontrado canciones en ese enlace")
+                ?: return@withContext PlaylistImportResult.Failure(tr("No se han encontrado canciones en ese enlace"))
             val tracks = (0 until list.length()).mapNotNull { i ->
                 val t = list.optJSONObject(i) ?: return@mapNotNull null
                 val title = t.optString("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -107,14 +107,14 @@ object SpotifyImporter {
         onProgress: (done: Int, total: Int, readingSpotify: Boolean) -> Unit
     ): PlaylistImportResult = withContext(Dispatchers.IO) {
         val rows = parseCsv(text.removePrefix("\uFEFF"))
-        if (rows.size < 2) return@withContext PlaylistImportResult.Failure("El archivo está vacío o no es de Exportify")
+        if (rows.size < 2) return@withContext PlaylistImportResult.Failure(tr("El archivo está vacío o no es de Exportify"))
         val head = rows[0].map { it.trim().lowercase() }
         fun col(vararg names: String) = head.indexOfFirst { h -> names.any { h == it } }
         val titleCol = col("track name", "name", "title", "nombre de la canción")
-        val artistCol = col("artist name(s)", "artist name", "artists", "artist", "artista")
+        val artistCol = col("artist name(s)", "artist name", "artists", "artist", tr("artista"))
         val durationCol = col("duration (ms)", "duration_ms")
         val uriCol = col("track uri", "spotify uri", "uri")
-        if (titleCol < 0 && uriCol < 0) return@withContext PlaylistImportResult.Failure("No parece un archivo de Exportify: falta la columna «Track Name»")
+        if (titleCol < 0 && uriCol < 0) return@withContext PlaylistImportResult.Failure(tr("No parece un archivo de Exportify: falta la columna «Track Name»"))
         val sources = rows.drop(1).mapNotNull { r ->
             val title = r.getOrNull(titleCol)?.trim().orEmpty()
             val id = r.getOrNull(uriCol)?.let { Regex("track[:/]([A-Za-z0-9]{22})").find(it)?.groupValues?.get(1) }
@@ -128,7 +128,7 @@ object SpotifyImporter {
                 else -> null
             }
         }
-        val name = fileName.substringBeforeLast('.').replace('_', ' ').trim().ifBlank { "Playlist de Spotify" }
+        val name = fileName.substringBeforeLast('.').replace('_', ' ').trim().ifBlank { tr("Playlist de Spotify") }
         finish(name, sources, false, false, 0, onProgress)
     }
 
@@ -178,7 +178,7 @@ object SpotifyImporter {
         onProgress: (done: Int, total: Int, readingSpotify: Boolean) -> Unit
     ): PlaylistImportResult {
         var name = name0
-        if (sources.isEmpty()) return PlaylistImportResult.Failure("La playlist está vacía")
+        if (sources.isEmpty()) return PlaylistImportResult.Failure(tr("La playlist está vacía"))
 
         // En cadena y a la vez: en cuanto una canción se lee de Spotify, ya se busca en YouTube
         // (sin esperar a leer todas). Así importar tarda casi lo mismo que solo leerlas.
@@ -203,15 +203,15 @@ object SpotifyImporter {
         if (pastedList && songs.isNotEmpty()) {
             val top = songs.groupingBy { primaryArtist(it.artist) }.eachCount()
                 .entries.sortedByDescending { it.value }.map { it.key }.filter { it.isNotBlank() }.take(2)
-            if (top.isNotEmpty()) name = "Spotify · " + top.joinToString(", ") + if (songs.size > 2) " y más" else ""
+            if (top.isNotEmpty()) name = "Spotify · " + top.joinToString(", ") + if (songs.size > 2) tr(" y más") else ""
         }
         val missing = total - matches.count { it != null }
         if (songs.isEmpty()) {
-            return PlaylistImportResult.Failure("No se ha encontrado ninguna de las canciones en YouTube")
+            return PlaylistImportResult.Failure(tr("No se ha encontrado ninguna de las canciones en YouTube"))
         }
         val notes = buildList {
-            if (missing > 0) add("$missing no encontradas")
-            if (truncated) add("Spotify solo ha dado " + total + (if (expected > total) " de " + expected else "") + " canciones; vuelve a probar, pega la lista copiada desde el PC o importa el archivo de Exportify")
+            if (missing > 0) add(tr("{0} no encontradas", missing))
+            if (truncated) add((if (expected > total) tr("Spotify solo ha dado {0} de {1} canciones", total, expected) else tr("Spotify solo ha dado {0} canciones", total)) + tr("; vuelve a probar, pega la lista copiada desde el PC o importa el archivo de Exportify"))
         }
         return PlaylistImportResult.Success(name, songs, notes.joinToString(" · ").ifBlank { null })
     }

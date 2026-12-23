@@ -61,6 +61,9 @@ object Account {
         return ts + "." + mac.doFinal((ts + "\n" + path).toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
+    /** Firma y sesión para una conexión abierta (Jam). null = no hay sesión. */
+    fun socketHeaders(path: String): Map<String, String>? = token?.let { mapOf("x-agomm" to sign(path), "Authorization" to "Bearer $it") }
+
     /** POST con la firma de la app (y la sesión si [auth]). Devuelve (código, JSON). */
     fun post(path: String, body: JSONObject, auth: Boolean = false): Pair<Int, JSONObject?> {
         val c = URL(AppRelease.url.trimEnd('/') + path).openConnection() as HttpURLConnection
@@ -82,18 +85,18 @@ object Account {
 
     private fun fail(code: Int, o: JSONObject?): Nothing = throw Problem(
         when (o?.optString("error")) {
-            "bad" -> "Correo o contraseña incorrectos"
-            "exists" -> "Ese correo ya tiene cuenta: inicia sesión"
-            "slow" -> "Demasiados intentos. Espera un minuto"
-            "mail" -> "La recuperación por correo aún no está activada"
-            "code" -> "Código incorrecto o caducado"
-            "auth" -> "La sesión ha caducado: vuelve a iniciar sesión"
-            else -> "No se ha podido conectar con el servidor ($code)"
+            "bad" -> tr("Correo o contraseña incorrectos")
+            "exists" -> tr("Ese correo ya tiene cuenta: inicia sesión")
+            "slow" -> tr("Demasiados intentos. Espera un minuto")
+            "mail" -> tr("La recuperación por correo aún no está activada")
+            "code" -> tr("Código incorrecto o caducado")
+            "auth" -> tr("La sesión ha caducado: vuelve a iniciar sesión")
+            else -> tr("No se ha podido conectar con el servidor ({0})", code)
         }
     )
 
-    private fun checkEmail(e: String) { if (!Regex("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$").matches(e.trim())) throw Problem("Ese correo no parece válido") }
-    private fun checkPassword(p: String) { if (p.length < 8) throw Problem("La contraseña tiene que tener al menos 8 caracteres") }
+    private fun checkEmail(e: String) { if (!Regex("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$").matches(e.trim())) throw Problem(tr("Ese correo no parece válido")) }
+    private fun checkPassword(p: String) { if (p.length < 8) throw Problem(tr("La contraseña tiene que tener al menos 8 caracteres")) }
 
     private fun save() {
         runCatching {
@@ -137,7 +140,7 @@ object Account {
 
     /** Contraseña nueva (obligatoria después de una temporal del administrador). */
     fun changePassword(password: String) {
-        val mail = email ?: throw Problem("Inicia sesión primero")
+        val mail = email ?: throw Problem(tr("Inicia sesión primero"))
         checkPassword(password)
         val (c, o) = post("/acc/password", JSONObject().put("pw", pwHash(mail, password)), auth = true)
         if (c == 401) { expired(); fail(c, o) }
@@ -147,7 +150,7 @@ object Account {
     }
 
     fun deleteAccount(password: String) {
-        val mail = email ?: throw Problem("Inicia sesión primero")
+        val mail = email ?: throw Problem(tr("Inicia sesión primero"))
         val (c, o) = post("/acc/delete", JSONObject().put("pw", pwHash(mail, password)), auth = true)
         if (c != 200) fail(c, o)
         LibraryStore.clear()
@@ -158,7 +161,7 @@ object Account {
     /** Cerrar sesión: primero se manda lo pendiente; luego la biblioteca de este PC se vacía (está en la cuenta). */
     fun logout() {
         val r = AccountSync.syncNow(full = false)
-        if (r != AccountSync.OK) throw Problem("No se ha podido sincronizar. Conéctate a internet antes de cerrar sesión para no perder cambios")
+        if (r != AccountSync.OK) throw Problem(tr("No se ha podido sincronizar. Conéctate a internet antes de cerrar sesión para no perder cambios"))
         AccountLink.forget()
         runCatching { post("/acc/logout", JSONObject(), auth = true) }
         LibraryStore.clear()
@@ -218,15 +221,15 @@ object AccountSync {
 
     /** Manda lo pendiente y trae lo de tus otros dispositivos. Devuelve [OK] o el problema. */
     fun syncNow(full: Boolean = true): String = synchronized(running) {
-        if (Account.email == null) return "Inicia sesión primero"
+        if (Account.email == null) return tr("Inicia sesión primero")
         set { syncing = true }
         try {
             run(full)
         } catch (e: Account.Problem) {
-            e.message ?: "No se ha podido sincronizar"
+            e.message ?: tr("No se ha podido sincronizar")
         } catch (e: Exception) {
             e.printStackTrace()
-            "No se ha podido conectar con el servidor"
+            tr("No se ha podido conectar con el servidor")
         } finally {
             set { syncing = false }
         }
@@ -272,8 +275,8 @@ object AccountSync {
             val body = JSONObject().put("dev", L.device).put("since", L.since).put("psince", L.psince)
                 .put("full", askFull).put("ops", batch).put("plays", plays)
             val (code, r) = Account.post("/acc/lib", body, auth = true)
-            if (code == 401) { Account.expired(); throw Account.Problem("La sesión ha caducado: vuelve a iniciar sesión") }
-            if (code != 200 || r == null) throw Account.Problem("No se ha podido sincronizar ($code)")
+            if (code == 401) { Account.expired(); throw Account.Problem(tr("La sesión ha caducado: vuelve a iniciar sesión")) }
+            if (code != 200 || r == null) throw Account.Problem(tr("No se ha podido sincronizar ({0})", code))
             askFull = false
             if (batch.length() > 0) L.dropSent(batch.length())
             if (own.isNotEmpty()) L.playAt = own.last().at

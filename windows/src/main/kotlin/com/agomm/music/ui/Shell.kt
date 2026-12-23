@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -94,26 +95,27 @@ fun App() = Box(Modifier.fillMaxSize()) {
                     when (s) {
                         Screen.Home -> HomeScreen()
                         Screen.Search -> SearchScreen()
-                        Screen.Liked -> CollectionScreen("Tus me gusta", LibraryStore.liked, liked = true, playlistId = null)
+                        Screen.Liked -> CollectionScreen(tr("Tus me gusta"), LibraryStore.liked, liked = true, playlistId = null)
                         Screen.Link -> LinkScreen()
                         Screen.Settings -> SettingsScreen()
-                        Screen.Downloads -> CollectionScreen("Descargas", com.agomm.music.Downloads.songs, liked = false, playlistId = null, downloads = true)
-                        Screen.History -> CollectionScreen("Escuchado recientemente", LibraryStore.history, liked = false, playlistId = null)
+                        Screen.Downloads -> CollectionScreen(tr("Descargas"), com.agomm.music.Downloads.songs, liked = false, playlistId = null, downloads = true)
+                        Screen.History -> CollectionScreen(tr("Escuchado recientemente"), LibraryStore.history, liked = false, playlistId = null)
                         Screen.Stats -> StatsScreen()
                         Screen.Year -> YearScreen()
+                        Screen.Jam -> JamScreen()
                         is Screen.ArtistView -> ArtistScreen(s.channelId, s.name)
                         is Screen.AlbumView -> AlbumScreen(s.browseId, s.title, s.cover, s.artist)
                         is Screen.ArtistSongs -> ArtistSongsScreen(s.channelId, s.name)
                         is Screen.CuratedView -> {
                             val c = com.agomm.music.Recommender.get(s.key)
-                            if (c == null) Text("Esta lista se está preparando…", color = TextSub, modifier = Modifier.padding(32.dp))
+                            if (c == null) Text(tr("Esta lista se está preparando…"), color = TextSub, modifier = Modifier.padding(32.dp))
                             else CollectionScreen(c.title, c.songs, liked = false, playlistId = null, curated = c)
                         }
                         is Screen.SharedView -> SharedPlaylistScreen(s.id, s.key)
                         is Screen.PlaylistView -> {
                             LaunchedEffect(s.id) { if (LibraryStore.shareInfo(s.id) != null) com.agomm.music.AccountSync.refreshShared() }
                             val p = LibraryStore.playlist(s.id)
-                            if (p == null) Text("Esta playlist ya no existe", color = TextSub, modifier = Modifier.padding(32.dp))
+                            if (p == null) Text(tr("Esta playlist ya no existe"), color = TextSub, modifier = Modifier.padding(32.dp))
                             else CollectionScreen(p.name, p.songs, liked = false, playlistId = p.id)
                         }
                     }
@@ -149,20 +151,22 @@ fun App() = Box(Modifier.fillMaxSize()) {
         }
     }
     AddToPlaylistDialog()
+    Nav.share?.let { w -> ShareDialog(w) { Nav.share = null } }
     if (Nav.showImport) ImportDialog { Nav.showImport = false }
-    if (Nav.showSpotifyAccount) SpotifyAccountSheet(
+    if (Nav.showSpotifyAccount || Nav.showYtAccount) SpotifyAccountSheet(
+        yt = Nav.showYtAccount,
         importedNames = com.agomm.music.LibraryStore.playlists.map { it.name }.toSet(),
-        onDismiss = { Nav.showSpotifyAccount = false },
+        onDismiss = { Nav.showSpotifyAccount = false; Nav.showYtAccount = false },
         onImported = { title, songs ->
             val id = com.agomm.music.LibraryStore.createPlaylist(title)
             com.agomm.music.LibraryStore.addManyToPlaylist(id, songs)
         },
         onLiked = { songs -> com.agomm.music.LibraryStore.likeAll(songs) },
         onFinished = { lists, songs, failed ->
-            Nav.showSpotifyAccount = false
+            Nav.showSpotifyAccount = false; Nav.showYtAccount = false
             Nav.toast(
-                if (lists == 0) "No se ha podido importar nada de Spotify"
-                else "Importadas $lists listas (${songsLabel(songs)})" + if (failed > 0) " · $failed han fallado" else ""
+                if (lists == 0) tr("No se ha podido importar nada")
+                else tr("Importadas {0} listas ({1})", lists, songsLabel(songs)) + if (failed > 0) tr(" · {0} han fallado", failed) else ""
             )
         }
     )
@@ -202,23 +206,23 @@ private fun Sidebar(modifier: Modifier) {
         Column(Modifier.weight(1f).fillMaxWidth().panel()) {
             Row(Modifier.padding(start = if (c) 18.dp else 12.dp, end = 10.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Tocar el icono pliega o despliega la barra (como en Spotify)
-                HoverIcon(Ico.QueueMusic, if (c) "Desplegar biblioteca" else "Plegar biblioteca", size = 22.dp) { Nav.toggleSidebar() }
+                HoverIcon(Ico.QueueMusic, if (c) tr("Desplegar biblioteca") else tr("Plegar biblioteca"), size = 22.dp) { Nav.toggleSidebar() }
                 if (!c) {
                 Spacer(Modifier.width(4.dp))
-                Text("Tu biblioteca", color = TextMain, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
-                HoverIcon(Ico.Search, "Buscar en tu biblioteca", size = 19.dp, active = finding) { finding = !finding; find = "" }
+                Text(tr("Tu biblioteca"), color = TextMain, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
+                HoverIcon(Ico.Search, tr("Buscar en tu biblioteca"), size = 19.dp, active = finding) { finding = !finding; find = "" }
                 Box {
                     var addMenu by remember { mutableStateOf(false) }
-                    HoverIcon(Ico.Add, "Crear o importar", size = 20.dp) { addMenu = true }
+                    HoverIcon(Ico.Add, tr("Crear o importar"), size = 20.dp) { addMenu = true }
                     androidx.compose.material3.DropdownMenu(addMenu, { addMenu = false }, containerColor = Elevated) {
-                        androidx.compose.material3.DropdownMenuItem({ Text("Nueva playlist", color = TextMain) }, onClick = { addMenu = false; creating = true })
-                        androidx.compose.material3.DropdownMenuItem({ Text("Importar de Spotify / YouTube", color = TextMain) }, onClick = { addMenu = false; Nav.showImport = true })
+                        androidx.compose.material3.DropdownMenuItem({ Text(tr("Nueva playlist"), color = TextMain) }, onClick = { addMenu = false; creating = true })
+                        androidx.compose.material3.DropdownMenuItem({ Text(tr("Importar de Spotify / YouTube"), color = TextMain) }, onClick = { addMenu = false; Nav.showImport = true })
                     }
                 }
                 }
             }
             if (!c) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Playlists", "Artistas").forEachIndexed { i, label ->
+                listOf("Playlists", tr("Artistas")).forEachIndexed { i, label ->
                     val sel = Nav.libraryFilter == i
                     val bgc by animateColorAsState(if (sel) Color.White else Color.White.copy(alpha = 0.08f), tween(200))
                     Text(label, color = if (sel) Color.Black else TextMain, fontSize = 13.sp,
@@ -236,7 +240,7 @@ private fun Sidebar(modifier: Modifier) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).focusRequester(focus).onFocusChanged { Nav.textFocused = it.isFocused },
                     decorationBox = { inner ->
                         Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.09f)).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                            if (find.isEmpty()) Text("Buscar en tu biblioteca", color = TextSub, fontSize = 14.sp)
+                            if (find.isEmpty()) Text(tr("Buscar en tu biblioteca"), color = TextSub, fontSize = 14.sp)
                             inner()
                         }
                     }
@@ -244,29 +248,37 @@ private fun Sidebar(modifier: Modifier) {
             }
             ScrollColumn(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 if (f.isEmpty()) item {
-                    LibraryItem("Tus me gusta", "Playlist · " + songsLabel(LibraryStore.liked.size), Nav.screen == Screen.Liked, compact = c, cover = { PlaylistCover(emptyList(), Modifier.fillMaxSize(), liked = true) }) {
+                    LibraryItem(tr("Tus me gusta"), tr("Playlist · ") + songsLabel(LibraryStore.liked.size), Nav.screen == Screen.Liked, compact = c, cover = { PlaylistCover(emptyList(), Modifier.fillMaxSize(), liked = true) }) {
                         Nav.go(Screen.Liked)
                     }
                 }
                 if (Nav.libraryFilter == 1) {
                     if (com.agomm.music.Followed.artists.isEmpty()) item {
-                        Text("Sigue artistas desde su página y aparecerán aquí.", color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                        Text(tr("Sigue artistas desde su página y aparecerán aquí."), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                     }
                     items(com.agomm.music.Followed.artists.filter { f.isEmpty() || it.name.lowercase().contains(f) }, key = { "f" + it.channelId }) { a ->
-                        LibraryItem(a.name, "Artista", Nav.screen == Screen.ArtistView(a.channelId, a.name), compact = c, round = true, cover = { Thumb(a.thumbnailUrl, Modifier.fillMaxSize(), 30.dp) }) {
+                        LibraryItem(a.name, tr("Artista"), Nav.screen == Screen.ArtistView(a.channelId, a.name), compact = c, round = true, cover = { Thumb(a.thumbnailUrl, Modifier.fillMaxSize(), 30.dp) }) {
                             Nav.go(Screen.ArtistView(a.channelId, a.name))
                         }
                     }
                 } else {
                 if (f.isEmpty()) item {
-                    LibraryItem("Descargas", "Sin conexión · " + songsLabel(com.agomm.music.Downloads.songs.size), Nav.screen == Screen.Downloads, compact = c, cover = {
+                    val jam = com.agomm.music.Jam.room
+                    LibraryItem("Jam", if (jam == null) tr("La cola entre todos") else (if (jam.members.size == 1) tr("1 persona") else tr("{0} personas", jam.members.size)) + " · " + (if (com.agomm.music.Jam.hosting) tr("lo has creado tú") else "de ${jam.host}"), Nav.screen == Screen.Jam, compact = c, playing = jam != null, cover = {
+                        Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.09f)), contentAlignment = Alignment.Center) {
+                            Icon(Ico.Group, null, tint = Green, modifier = Modifier.size(26.dp))
+                        }
+                    }) { Nav.go(Screen.Jam) }
+                }
+                if (f.isEmpty()) item {
+                    LibraryItem(tr("Descargas"), tr("Sin conexión · ") + songsLabel(com.agomm.music.Downloads.songs.size), Nav.screen == Screen.Downloads, compact = c, cover = {
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF148A08), Color(0xFF1ED760)))), contentAlignment = Alignment.Center) {
                             Icon(Ico.DownloadForOffline, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
                     }) { Nav.go(Screen.Downloads) }
                 }
                 if (f.isEmpty()) item {
-                    LibraryItem("Escuchado recientemente", "Historial", Nav.screen == Screen.History, compact = c, cover = {
+                    LibraryItem(tr("Escuchado recientemente"), tr("Historial"), Nav.screen == Screen.History, compact = c, cover = {
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1E3264), Color(0xFF477D95)))), contentAlignment = Alignment.Center) {
                             Icon(Ico.History, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
@@ -276,10 +288,10 @@ private fun Sidebar(modifier: Modifier) {
                 val shownLists = LibraryStore.playlists.filter { p ->
                     f.isEmpty() || p.name.lowercase().contains(f) || p.songs.any { it.title.lowercase().contains(f) || it.artist.lowercase().contains(f) }
                 }
-                if (shownLists.isEmpty() && f.isNotEmpty()) item { Text("Nada con «$find»", color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
+                if (shownLists.isEmpty() && f.isNotEmpty()) item { Text(tr("Nada con «{0}»", find), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
                 items(shownLists, key = { it.id }) { p ->
                     val playing = Player.queueSource == p.name && Player.isPlaying
-                    LibraryItem(p.name, "Playlist · " + songsLabel(p.songs.size), Nav.screen == Screen.PlaylistView(p.id), compact = c, cover = { PlaylistCover(p.songs, Modifier.fillMaxSize()) }, playing = playing) {
+                    LibraryItem(p.name, tr("Playlist · ") + songsLabel(p.songs.size), Nav.screen == Screen.PlaylistView(p.id), compact = c, cover = { PlaylistCover(p.songs, Modifier.fillMaxSize()) }, playing = playing) {
                         Nav.go(Screen.PlaylistView(p.id))
                     }
                 }
@@ -288,12 +300,12 @@ private fun Sidebar(modifier: Modifier) {
             com.agomm.music.Updater.ready?.let { v ->
                 HoverRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), selected = true, onClick = { com.agomm.music.Updater.restart() }) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Ico.SystemUpdateAlt, "Actualizar", tint = Green)
+                        Icon(Ico.SystemUpdateAlt, tr("Actualizar"), tint = Green)
                         if (!c) {
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text("AgommMusic $v está lista", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text("Pulsa para reiniciar y actualizar", color = TextSub, fontSize = 12.sp)
+                                Text(tr("AgommMusic {0} está lista", v), color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(tr("Pulsa para reiniciar y actualizar"), color = TextSub, fontSize = 12.sp)
                             }
                         }
                     }
@@ -303,7 +315,7 @@ private fun Sidebar(modifier: Modifier) {
         }
     }
     if (creating) {
-        NameDialog("Nueva playlist", "", onDismiss = { creating = false }) {
+        NameDialog(tr("Nueva playlist"), "", onDismiss = { creating = false }) {
             val id = LibraryStore.createPlaylist(it)
             creating = false
             Nav.go(Screen.PlaylistView(id))
@@ -341,10 +353,10 @@ private fun DeviceChip(compact: Boolean = false) {
             if (compact) return@Row
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(if (LinkServer.isLinked) LinkServer.deviceName!! else "Vincular móvil", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (LinkServer.isLinked) LinkServer.deviceName!! else tr("Vincular móvil"), color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (!LinkServer.isLinked) "Mando del PC y «Escuchar en el PC»"
-                    else if (online) "Conectado" else if (LinkServer.lastSync > 0) "Hace " + ago(now - LinkServer.lastSync) else "Abre AgommMusic en el móvil",
+                    if (!LinkServer.isLinked) tr("Mando del PC y «Escuchar en el PC»")
+                    else if (online) tr("Conectado") else if (LinkServer.lastSync > 0) tr("Hace {0}", ago(now - LinkServer.lastSync)) else tr("Abre AgommMusic en el móvil"),
                     color = TextSub, fontSize = 12.sp
                 )
             }
@@ -387,9 +399,9 @@ private fun PlayerBar() {
         Column(Modifier.weight(0.4f), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ShuffleButton(Player.shuffle, 20.dp, smart = Player.smartShuffle) { Player.cycleShuffle() }
-                ControlIcon(Ico.SkipPrevious, "Anterior", 28.dp) { Player.previous() }
+                ControlIcon(Ico.SkipPrevious, tr("Anterior"), 28.dp) { Player.previous() }
                 PlayCircleButton(Player.isPlaying, 40.dp, loading = Player.isLoading && Player.isPlaying) { Player.toggle() }
-                ControlIcon(Ico.SkipNext, "Siguiente", 28.dp) { Player.next() }
+                ControlIcon(Ico.SkipNext, tr("Siguiente"), 28.dp) { Player.next() }
                 Spacer(Modifier.width(36.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -411,21 +423,22 @@ private fun PlayerBar() {
         // Derecha: letra, cola, volumen
         Row(Modifier.weight(0.3f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (LinkServer.isLinked && Player.current != null) {
-                HoverIcon(Ico.SendToPhone, "Continuar en el móvil", size = 19.dp, active = LinkServer.pendingHandoff != null) {
-                    if (LinkServer.handOffToPhone()) Nav.toast("Abre AgommMusic en el móvil y seguirá justo aquí")
+                HoverIcon(Ico.SendToPhone, tr("Continuar en el móvil"), size = 19.dp, active = LinkServer.pendingHandoff != null) {
+                    if (LinkServer.handOffToPhone()) Nav.toast(tr("Abre AgommMusic en el móvil y seguirá justo aquí"))
                 }
             }
             SleepTimerButton()
-            HoverIcon(Ico.GraphicEq, "Ecualizador", size = 20.dp, active = com.agomm.music.Equalizer.enabled) { Nav.showEqualizer = true }
-            HoverIcon(Ico.Lyrics, "Letra", size = 18.dp, active = Nav.side == SidePanel.Lyrics) { Nav.toggleSide(SidePanel.Lyrics) }
-            HoverIcon(Ico.QueueMusic, "Cola", size = 20.dp, active = Nav.side == SidePanel.Queue) { Nav.toggleSide(SidePanel.Queue) }
+            HoverIcon(Ico.GraphicEq, tr("Ecualizador"), size = 20.dp, active = com.agomm.music.Equalizer.enabled) { Nav.showEqualizer = true }
+            HoverIcon(Ico.Lyrics, tr("Letra"), size = 18.dp, active = Nav.side == SidePanel.Lyrics) { Nav.toggleSide(SidePanel.Lyrics) }
+            HoverIcon(Ico.QueueMusic, tr("Cola"), size = 20.dp, active = Nav.side == SidePanel.Queue) { Nav.toggleSide(SidePanel.Queue) }
+            CastButton()
             HoverIcon(
                 if (Player.muted || Player.volume == 0f) Ico.VolumeOff else Ico.VolumeUp,
-                "Volumen", size = 20.dp
+                tr("Volumen"), size = 20.dp
             ) { Player.toggleMute() }
-            ThinSlider(if (Player.muted) 0f else Player.volume, Modifier.width(110.dp), onChange = { Player.changeVolume(it) }, onCommit = { Player.changeVolume(it) })
-            HoverIcon(Ico.PictureInPictureAlt, "Minirreproductor", size = 18.dp) { Nav.miniPlayer = true }
-            HoverIcon(Ico.OpenInFull, "Pantalla completa", size = 18.dp) { if (Player.current != null) Nav.nowPlaying = true }
+            ThinSlider(if (com.agomm.music.Casting.active) com.agomm.music.Casting.volume else if (Player.muted) 0f else Player.volume, Modifier.width(110.dp), onChange = { Player.changeVolume(it) }, onCommit = { Player.changeVolume(it) })
+            HoverIcon(Ico.PictureInPictureAlt, tr("Minirreproductor"), size = 18.dp) { Nav.miniPlayer = true }
+            HoverIcon(Ico.OpenInFull, tr("Pantalla completa"), size = 18.dp) { if (Player.current != null) Nav.nowPlaying = true }
         }
     }
 }
@@ -443,7 +456,7 @@ private fun PlayPauseButton() {
         if (Player.isLoading && Player.isPlaying) {
             CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
         } else {
-            Icon(if (Player.isPlaying) Ico.Pause else Ico.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(24.dp))
+            Icon(if (Player.isPlaying) Ico.Pause else Ico.PlayArrow, tr("Reproducir"), tint = Color.Black, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -456,10 +469,13 @@ private fun LyricsPanel() {
     val lyrics by rememberLyrics(song)
     val color = animatedCoverColor(song?.thumbnailUrl, song?.let { colorFor(it.artist) } ?: Elevated)
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.5f))))) {
-        Text("Letra", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(20.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Letra"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            if (lyrics != null && com.agomm.music.LyricsTranslator.offered) HoverIcon(Ico.Translate, if (com.agomm.music.LyricsTranslator.on) tr("Quitar la traducción") else tr("Traducir la letra"), tint = if (com.agomm.music.LyricsTranslator.on) TextMain else TextMain.copy(alpha = 0.6f), size = 20.dp) { com.agomm.music.LyricsTranslator.turn(!com.agomm.music.LyricsTranslator.on) }
+        }
         val l = lyrics
         if (song == null || l == null) {
-            Text(if (song == null) "Pon una canción" else "Buscando la letra…", color = TextMain.copy(alpha = 0.7f), modifier = Modifier.padding(20.dp))
+            Text(if (song == null) tr("Pon una canción") else tr("Buscando la letra…"), color = TextMain.copy(alpha = 0.7f), modifier = Modifier.padding(20.dp))
             return@Column
         }
         if (!l.isSynced) {
@@ -494,20 +510,20 @@ private fun QueuePanel() {
         if (fi >= 0 && ti >= 0) Player.moveInQueue(idx + 1 + fi, idx + 1 + ti)
     }
     ScrollColumn(Modifier.fillMaxSize().padding(8.dp), state = listState) {
-        item { Text("Cola", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(12.dp)) }
+        item { Text(tr("Cola"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(12.dp)) }
         if (idx in q.indices) {
-            item { Text("Sonando ahora", color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
+            item { Text(tr("Sonando ahora"), color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
             item { QueueRow(q[idx], true) {} }
         }
         if (idx + 1 < q.size) {
             item {
                 Text(
-                    "A continuación" + if (Player.queueSource.isNotBlank()) " de " + Player.queueSource else "",
+                    if (Player.queueSource.isNotBlank()) tr("A continuación de: {0}", Player.queueSource) else tr("A continuación"),
                     color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                 )
             }
             item {
-                Text("Vaciar cola", color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                Text(tr("Vaciar cola"), color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(50)).clickable { Player.clearUpcoming() }.padding(horizontal = 10.dp, vertical = 4.dp))
             }
             itemsIndexed(upcoming, key = { i, _ -> keys[i] }) { i, s ->
@@ -517,7 +533,7 @@ private fun QueuePanel() {
                         Modifier.shadow(elev, RoundedCornerShape(6.dp)).background(if (dragging) Elevated else Color.Transparent, RoundedCornerShape(6.dp)),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Ico.DragIndicator, "Arrastrar", tint = TextSub.copy(alpha = 0.5f),
+                        Icon(Ico.DragIndicator, tr("Arrastrar"), tint = TextSub.copy(alpha = 0.5f),
                             modifier = Modifier.size(18.dp).pointerHoverIcon(PointerIcon.Hand).draggableHandle())
                         Box(Modifier.weight(1f)) {
                             QueueRow(s, false, onRemove = { Player.removeFromQueue(idx + 1 + i) }) { Player.jumpTo(idx + 1 + i) }
@@ -540,13 +556,13 @@ private fun QueueRow(s: com.agomm.music.Song, current: Boolean, onRemove: (() ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Añadida por el aleatorio inteligente
                     if (s.id in Player.smartIds) {
-                        Icon(Ico.AutoAwesome, "Recomendada", tint = Green, modifier = Modifier.size(12.dp))
+                        Icon(Ico.AutoAwesome, tr("Recomendada"), tint = Green, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     ArtistLink(s.artist, TextSub, 12.sp)
                 }
             }
-            if (onRemove != null && hovered) HoverIcon(Ico.Close, "Quitar de la cola", size = 16.dp, onClick = onRemove)
+            if (onRemove != null && hovered) HoverIcon(Ico.Close, tr("Quitar de la cola"), size = 16.dp, onClick = onRemove)
         }
     }
 }

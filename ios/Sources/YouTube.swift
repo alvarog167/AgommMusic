@@ -81,7 +81,7 @@ enum YTMusic {
                 let sub = c.count > 1 ? text(c[1]) : ""
                 let parts = sub.components(separatedBy: "•").map { $0.trimmingCharacters(in: .whitespaces) }
                 return Release(id: id, title: c.first.map(text) ?? "", year: year(sub),
-                               isSingle: sub.localizedCaseInsensitiveContains("single") || sub.localizedCaseInsensitiveContains("sencillo"),
+                               isSingle: sub.localizedCaseInsensitiveContains("single") || sub.localizedCaseInsensitiveContains(tr("sencillo")),
                                thumb: lastThumb(row), artist: parts.count > 1 ? parts[1] : "")
             }.prefix(12))
         } ?? []
@@ -343,18 +343,18 @@ actor StreamResolver {
         var c = client
         if let v = await visitorData() { c["visitorData"] = v }
         let body: [String: Any] = ["context": context(c), "videoId": id, "cpn": random(16), "contentCheckOk": true, "racyCheckOk": true]
-        guard let u = URL(string: "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=\(random(12))&id=\(id)") else { throw StreamError.unavailable("Canción no válida") }
+        guard let u = URL(string: "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=\(random(12))&id=\(id)") else { throw StreamError.unavailable(tr("Canción no válida")) }
         let (code, data) = try await HTTP.request(u, method: "POST", headers: headers, body: jsonData(body))
         let j = J(data: data)
         guard code == 200, j["playabilityStatus"]["status"].str == "OK" else {
-            throw StreamError.unavailable(j["playabilityStatus"]["reason"].str ?? "No disponible (\(code))")
+            throw StreamError.unavailable(j["playabilityStatus"]["reason"].str ?? tr("No disponible ({0})", code))
         }
         let formats = j["streamingData"]["adaptiveFormats"].arr.filter { ($0["mimeType"].str ?? "").hasPrefix("audio/mp4") && $0["url"].str != nil }
         // Pista original (no doblada) y la mejor calidad
         let original = formats.filter { !$0["audioTrack"].exists || $0["audioTrack"]["audioIsDefault"].bool }
         let sorted = (original.isEmpty ? formats : original).sorted { ($0["bitrate"].int ?? 0) < ($1["bitrate"].int ?? 0) }
         guard let best = low ? sorted.first : sorted.last,
-              let s = best["url"].str, let url = URL(string: s) else { throw StreamError.unavailable("Sin audio compatible") }
+              let s = best["url"].str, let url = URL(string: s) else { throw StreamError.unavailable(tr("Sin audio compatible")) }
         let ms = best["approxDurationMs"].str.flatMap(Double.init) ?? 0
         let secs = j["videoDetails"]["lengthSeconds"].str.flatMap(Double.init) ?? 0
         return StreamInfo(url: url, duration: ms > 0 ? ms / 1000 : secs, size: best["contentLength"].int64 ?? 0,

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import android.content.Context
 import android.os.Bundle
 import androidx.annotation.OptIn
@@ -43,35 +44,35 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
     suspend fun children(parentId: String): List<MediaItem> = when {
         // Como mucho 4 pestañas (límite de Android Auto)
         parentId == ROOT -> listOf(
-            folder(FOR_YOU, "Para ti", null, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, gridChildren = true),
-            folder(RECENT, "Recientes", null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, playableGrid = true),
-            folder(LIKED, "Me gusta", null, MediaMetadata.MEDIA_TYPE_PLAYLIST),
-            folder(PLAYLISTS, "Biblioteca", null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, gridChildren = true)
+            folder(FOR_YOU, tr("Para ti"), null, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, gridChildren = true),
+            folder(RECENT, tr("Recientes"), null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, playableGrid = true),
+            folder(LIKED, tr("Me gusta"), null, MediaMetadata.MEDIA_TYPE_PLAYLIST),
+            folder(PLAYLISTS, tr("Biblioteca"), null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, gridChildren = true)
         )
         // Lo mismo que "Hecho para ti" en el móvil: Daily Mix, Descubrimiento semanal, Radar…
         parentId == FOR_YOU -> buildList {
             val home = homeRecs()
             // La cola, lo primero: a un toque
             withContext(Dispatchers.Main) { CarQueue.current() }?.let {
-                add(folder(QUEUE, "Cola", it.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = "Mira y ordena lo que viene", group = "Sonando"))
+                add(folder(QUEUE, tr("Cola"), it.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = tr("Mira y ordena lo que viene"), group = tr("Sonando")))
             }
             // Agrupado en secciones con título, como la portada de Spotify en el coche
-            home.nowMix?.let { add(folder(NOW, it.title, it.coverUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = it.subtitle, group = "Tus mixes")) }
+            home.nowMix?.let { add(folder(NOW, it.title, it.coverUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = it.subtitle, group = tr("Tus mixes"))) }
             home.dailyMixes.forEach { m ->
-                add(folder("$MIX_PREFIX${m.number}", m.title, m.coverUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = m.subtitle, group = "Tus mixes"))
+                add(folder("$MIX_PREFIX${m.number}", m.title, m.coverUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = m.subtitle, group = tr("Tus mixes")))
             }
-            if (home.discoverWeekly.isNotEmpty()) add(folder(DISCOVER, "Descubrimiento semanal", home.discoverWeekly.first().thumbnailUrl,
-                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = "Música nueva para ti", group = "Descubre"))
-            if (home.releaseRadar.isNotEmpty()) add(folder(RADAR, "Radar de novedades", home.releaseRadar.first().thumbnailUrl,
-                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = "Lo último de tus artistas", group = "Descubre"))
-            if (home.forYou.isNotEmpty()) add(folder(FOR_YOU_SONGS, "Recomendado para ti", home.forYou.first().thumbnailUrl,
-                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = "Elegido según tus gustos", group = "Descubre"))
-            if (home.onRepeat.isNotEmpty()) add(folder(ON_REPEAT, "En repetición", home.onRepeat.first().thumbnailUrl,
-                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = "Lo que más escuchas", group = "Tus favoritas"))
-            if (home.repeatRewind.isNotEmpty()) add(folder(REWIND, "Cápsula del tiempo", home.repeatRewind.first().thumbnailUrl,
-                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = "Lo que escuchabas antes", group = "Tus favoritas"))
+            if (home.discoverWeekly.isNotEmpty()) add(folder(DISCOVER, tr("Descubrimiento semanal"), home.discoverWeekly.first().thumbnailUrl,
+                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = tr("Música nueva para ti"), group = tr("Descubre")))
+            if (home.releaseRadar.isNotEmpty()) add(folder(RADAR, tr("Radar de novedades"), home.releaseRadar.first().thumbnailUrl,
+                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = tr("Lo último de tus artistas"), group = tr("Descubre")))
+            if (home.forYou.isNotEmpty()) add(folder(FOR_YOU_SONGS, tr("Recomendado para ti"), home.forYou.first().thumbnailUrl,
+                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = tr("Elegido según tus gustos"), group = tr("Descubre")))
+            if (home.onRepeat.isNotEmpty()) add(folder(ON_REPEAT, tr("En repetición"), home.onRepeat.first().thumbnailUrl,
+                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = tr("Lo que más escuchas"), group = tr("Tus favoritas")))
+            if (home.repeatRewind.isNotEmpty()) add(folder(REWIND, tr("Cápsula del tiempo"), home.repeatRewind.first().thumbnailUrl,
+                MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = tr("Lo que escuchabas antes"), group = tr("Tus favoritas")))
             // Sin recomendaciones todavía: al menos tus favoritas para que la pestaña no salga vacía
-            if (none { it.mediaId != QUEUE }) add(folder(LIKED, "Tus me gusta", db.getLikedSongs().firstOrNull()?.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST))
+            if (none { it.mediaId != QUEUE }) add(folder(LIKED, tr("Tus me gusta"), db.getLikedSongs().firstOrNull()?.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST))
         }
         // La que suena y las que vienen, en el orden en que van a sonar; tocar una enseña qué hacer con ella
         parentId == QUEUE -> withContext(Dispatchers.Main) { CarQueue.current() to CarQueue.upcoming() }.let { (now, next) ->
@@ -82,26 +83,26 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         // Android Auto no enseña botones junto a las canciones: lo que se puede hacer con una va en su propia lista
         parentId.startsWith(QUEUE_SONG) -> parentId.removePrefix(QUEUE_SONG).let { id ->
             listOf(
-                action(DO_NOW, id, "Poner ahora", com.example.mussicbrave.R.drawable.ic_widget_play),
-                action(DO_NEXT, id, "Poner la siguiente", com.example.mussicbrave.R.drawable.ic_car_next),
-                action(DO_LAST, id, "Dejar para el final", com.example.mussicbrave.R.drawable.ic_car_last),
-                action(DO_REMOVE, id, "Quitar de la cola", com.example.mussicbrave.R.drawable.ic_car_remove)
+                action(DO_NOW, id, tr("Poner ahora"), com.example.mussicbrave.R.drawable.ic_widget_play),
+                action(DO_NEXT, id, tr("Poner la siguiente"), com.example.mussicbrave.R.drawable.ic_car_next),
+                action(DO_LAST, id, tr("Dejar para el final"), com.example.mussicbrave.R.drawable.ic_car_last),
+                action(DO_REMOVE, id, tr("Quitar de la cola"), com.example.mussicbrave.R.drawable.ic_car_remove)
             )
         }
         parentId == PLAYLISTS -> buildList {
-            val downloads = OfflineDownloads.downloaded.value.values.toList()
+            val downloads = OfflineDownloads.downloaded.value.values.filter { it.id !in OfflineDownloads.auto.value }
             if (downloads.isNotEmpty()) {
-                add(folder(DOWNLOADS, "Descargas", downloads.firstOrNull()?.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST,
-                    subtitle = songsLabel(downloads.size), group = "Sin conexión"))
+                add(folder(DOWNLOADS, tr("Descargas"), downloads.firstOrNull()?.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                    subtitle = songsLabel(downloads.size), group = tr("Sin conexión")))
             }
             val covers = db.getPlaylistCovers(1)
             db.getAllPlaylists().forEach { p ->
                 val cover = covers[p.id]?.firstOrNull()
-                add(folder("$PLAYLIST_PREFIX${p.id}", p.name, cover, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = songsLabel(p.songsCount), group = "Tus playlists"))
+                add(folder("$PLAYLIST_PREFIX${p.id}", p.name, cover, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = songsLabel(p.songsCount), group = tr("Tus playlists")))
             }
             if (artistFolders().isNotEmpty()) {
-                add(folder(ARTISTS, "Artistas", artistFolders().first().mediaMetadata.artworkUri?.getQueryParameter("u"),
-                    MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, subtitle = "Los que sigues y los que más escuchas", gridChildren = true, group = "Artistas"))
+                add(folder(ARTISTS, tr("Artistas"), artistFolders().first().mediaMetadata.artworkUri?.getQueryParameter("u"),
+                    MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, subtitle = tr("Los que sigues y los que más escuchas"), gridChildren = true, group = tr("Artistas")))
             }
         }
         parentId == ARTISTS -> artistFolders()
@@ -114,9 +115,9 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         val names = followed.map { it.name.lowercase() }.toSet()
         val top = homeRecs().topArtists.filter { it.channelId != null && it.name.lowercase() !in names }
         return followed.map { a ->
-            folder("$ARTIST_PREFIX${a.channelId}", a.name, a.avatarUrl, MediaMetadata.MEDIA_TYPE_ARTIST, subtitle = "Artista")
+            folder("$ARTIST_PREFIX${a.channelId}", a.name, a.avatarUrl, MediaMetadata.MEDIA_TYPE_ARTIST, subtitle = tr("Artista"))
         } + top.map { a ->
-            folder("$ARTIST_PREFIX${a.channelId}", a.name, a.song.thumbnailUrl, MediaMetadata.MEDIA_TYPE_ARTIST, subtitle = "Artista")
+            folder("$ARTIST_PREFIX${a.channelId}", a.name, a.song.thumbnailUrl, MediaMetadata.MEDIA_TYPE_ARTIST, subtitle = tr("Artista"))
         }
     }
 
@@ -139,7 +140,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         parentId == QUEUE -> withContext(Dispatchers.Main) { CarQueue.all() }
         parentId == RECENT -> db.getRecentHistory(50)
         parentId == LIKED -> db.getLikedSongs()
-        parentId == DOWNLOADS -> OfflineDownloads.downloaded.value.values.toList().asReversed()
+        parentId == DOWNLOADS -> OfflineDownloads.downloaded.value.values.filter { it.id !in OfflineDownloads.auto.value }.asReversed()
         parentId == NOW -> homeRecs().now?.songs.orEmpty()
         parentId == FOR_YOU_SONGS -> homeRecs().forYou
         parentId == DISCOVER -> homeRecs().discoverWeekly
@@ -166,7 +167,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
      */
     suspend fun libraryMatch(query: String): List<Song>? {
         val stop = setOf("pon", "ponme", "reproduce", "escuchar", "escucha", "mi", "mis", "la", "el", "lo", "las", "los",
-            "lista", "playlist", "de", "en", "agommmusic", "agomm", "music", "por", "favor")
+            tr("lista"), "playlist", "de", "en", "agommmusic", "agomm", "music", "por", "favor")
         val words = clean(query).split(" ").filter { it.isNotBlank() && it !in stop }
         if (words.isEmpty()) return null
         val q = words.joinToString(" ")

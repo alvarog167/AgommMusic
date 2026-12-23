@@ -8,7 +8,7 @@ import UserNotifications
 /// La primera vez que mira un artista solo apunta lo que ya tenía (no avisa de lo antiguo).
 @MainActor
 enum NewReleases {
-    static let playlistName = "Estrenos de tus artistas"
+    static var playlistName: String { tr("Estrenos de tus artistas") }
     static let taskId = "com.agomm.music.estrenos"
     private static let d = UserDefaults.standard
     private static var running = false
@@ -55,8 +55,8 @@ enum NewReleases {
         let saved = addToPlaylist(songs)
         guard Prefs.shared.releaseAlerts else { return }
         let c = UNMutableNotificationContent()
-        c.title = new.count == 1 ? "Nuevo \(new[0].isSingle ? "sencillo" : "disco") de \(a.name)" : "\(new.count) estrenos de \(a.name)"
-        c.body = new.map(\.title).joined(separator: " · ") + (saved ? "\nYa está en tu playlist «\(playlistName)»" : "")
+        c.title = new.count == 1 ? tr("Nuevo {0} de {1}", new[0].isSingle ? tr("sencillo") : tr("disco"), a.name) : tr("{0} estrenos de {1}", new.count, a.name)
+        c.body = new.map(\.title).joined(separator: " · ") + (saved ? tr("\nYa está en tu playlist «{0}»", playlistName) : "")
         c.sound = .default
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "estreno_" + new[0].id, content: c, trigger: nil))
     }
@@ -83,7 +83,7 @@ enum NewReleases {
         guard on else { Prefs.shared.releaseAlerts = false; return }
         let ok = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
         Prefs.shared.releaseAlerts = ok
-        if !ok { Toast.shared.show("Activa las notificaciones de AgommMusic en Ajustes del iPhone") }
+        if !ok { Toast.shared.show(tr("Activa las notificaciones de AgommMusic en Ajustes del iPhone")) }
     }
 
     /// La primera vez que sigues a un artista se pregunta si quieres avisos.

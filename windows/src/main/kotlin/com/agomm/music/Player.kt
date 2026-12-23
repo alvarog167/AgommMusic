@@ -65,6 +65,11 @@ object Player {
      * contra el sonido que sale, va clavado (5-15 ms).
      */
     val preciseMs: Double get() = player?.takeIf { !isLoading }?.currentTime?.toMillis() ?: positionMs.toDouble()
+    /** Lo que hay puesto (el reproductor, de qué es el audio y su archivo), cuando ya está listo. */
+    fun playing(): Triple<Any, String, File>? {
+        val p = player?.takeIf { !isLoading } ?: return null
+        return Triple(p, heard ?: return null, runCatching { File(java.net.URI(p.media.source)) }.getOrNull() ?: return null)
+    }
     /** Lo que suena de verdad. */
     private val heard: String? get() = clip ?: current?.id
 
@@ -155,8 +160,10 @@ object Player {
         }
     }
 
-    fun seek(ms: Long) {
+    /** [tell]: avisar al Chromecast, si suena en uno. */
+    fun seek(ms: Long, tell: Boolean = true) {
         positionMs = ms
+        if (tell) Casting.moved(ms)
         val p = player
         // Si aún está cargando, empieza directamente ahí en cuanto esté lista
         if (p == null || isLoading) resumeAt = ms
@@ -171,6 +178,7 @@ object Player {
     }
 
     fun changeVolume(v: Float) {
+        if (Casting.active) return Casting.changeVolume(v)
         volume = v.coerceIn(0f, 1f)
         muted = false
         prefs.putFloat("volume", volume)
@@ -256,6 +264,22 @@ object Player {
         queue = queue + song
     }
 
+    private var jamIds = emptySet<String>()
+
+    /** La lista del Jam, en su orden, va justo detrás de lo que suena; lo que ya tenías en la cola queda después. */
+    fun jam(songs: List<Song>?) {
+        if (songs == null) { jamIds = emptySet(); return } // ha terminado: lo que haya en la cola sigue
+        val want = songs.mapTo(HashSet()) { it.id }
+        if (current == null) {
+            if (songs.isNotEmpty()) { jamIds = want; play(songs, source = "Jam") }
+            return
+        }
+        if (shuffle) { smartJob?.cancel(); smartShuffle = false; smartIds = emptySet(); shuffle = false } // con aleatorio, los votos no valdrían
+        queue = queue.take(index + 1) + songs + queue.drop(index + 1).filter { it.id !in jamIds && it.id !in want }
+        jamIds = want
+        prefetch()
+    }
+
     /** Mover una canción de la cola (arrastrando). */
     fun moveInQueue(from: Int, to: Int) {
         if (from !in queue.indices || to !in queue.indices || from == index || to <= index) return
@@ -304,7 +328,7 @@ object Player {
 
     /** Radio de una canción: ella primero y luego ~50 parecidas de YouTube Music. */
     fun startRadio(seed: Song) {
-        play(listOf(seed), source = "Radio de " + seed.title)
+        play(listOf(seed), source = tr("Radio de ") + seed.title)
         scope.launch {
             val more = Recommender.radioOf(seed)
             if (current?.id == seed.id) queue = queue + more
@@ -314,7 +338,7 @@ object Player {
     // ------------------------------------------------------------------ Carga
 
     /** Volumen real para [id]: curva perceptual del deslizador × igualar volumen. */
-    private fun level(id: String?): Double = if (muted) 0.0 else (volume * volume).toDouble() * Loudness.gain(id)
+    private fun level(id: String?): Double = if (muted || Casting.active) 0.0 else (volume * volume).toDouble() * Loudness.gain(id)
 
     private fun applyVolume() {
         val v = level(heard)
@@ -408,7 +432,7 @@ object Player {
             } catch (e: Exception) {
                 e.printStackTrace()
                 isLoading = false
-                error = "«" + song.title + "» no está disponible"
+                error = "«" + song.title + tr("» no está disponible")
                 delay(1200)
                 if (current?.id == song.id) next()
             }
@@ -429,7 +453,7 @@ object Player {
             scope.launch {
                 if (player !== p) return@launch
                 file.delete()
-                if (clip != null) useSong() else { error = "No se ha podido reproducir"; next() }
+                if (clip != null) useSong() else { error = tr("No se ha podido reproducir"); next() }
             }
         }
     }
@@ -470,7 +494,7 @@ object Player {
         swapJob = scope.launch {
             val done = try { swap(song, audioFile(song), null) { true } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
             // Sin conexión y sin guardar: sigue el videoclip, salvo que sea él el que ha fallado
-            if (!done && current?.id == song.id && player?.error != null) { error = "No se ha podido reproducir"; next() }
+            if (!done && current?.id == song.id && player?.error != null) { error = tr("No se ha podido reproducir"); next() }
         }
     }
 
@@ -542,7 +566,7 @@ object Player {
     /** Como en el móvil: los últimos segundos de una canción se mezclan con el principio de la siguiente. */
     private fun maybeCrossfade() {
         val secs = Settings.crossfadeSec
-        if (secs <= 0 || fadeJob != null || !isPlaying || isLoading || durationMs <= 0) return
+        if (secs <= 0 || Casting.active || fadeJob != null || !isPlaying || isLoading || durationMs <= 0) return
         if (durationMs - positionMs > secs * 1000L || durationMs < secs * 3000L) return
         if (SleepTimer.endOfSong) return
         val nextSong = queue.getOrNull(index + 1) ?: return
@@ -589,8 +613,31 @@ object Player {
     }
 
     private fun prefetch() {
+        extendAhead()
         queue.getOrNull(index + 1)?.let { s -> scope.launch { runCatching { Loudness.fetch(s.id) }; runCatching { audioFile(s) } } }
         if (videoShown) queue.getOrNull(index + 1)?.let { s -> scope.launch { VideoStreams.find(s.id).await()?.takeIf { it.ownAudio }?.let { clipFile(it); AudioSync.offsetsFor(s, it) } } }
+    }
+
+    /** Las que se han añadido solas al acabarse la cola: no cuentan como elegidas por ti. */
+    private val autoAdded = HashSet<String>()
+    private fun chosen() = queue.filter { it.id !in autoAdded }.ifEmpty { listOfNotNull(current) }
+
+    private var extending: Job? = null
+    private var extendingFor = ""
+
+    /** Con la última de la cola sonando, busca ya las siguientes: así no hay silencio al acabar. */
+    private fun extendAhead() {
+        val seed = current ?: return
+        if (!Settings.autoplay || index != queue.lastIndex || (extendingFor == seed.id && extending?.isActive == true)) return
+        extending?.cancel()
+        extendingFor = seed.id
+        extending = scope.launch {
+            val more = runCatching { Recommender.next(queue, index, chosen()) }.getOrDefault(emptyList())
+            if (more.isEmpty() || current?.id != seed.id || index != queue.lastIndex) return@launch
+            autoAdded += more.map { it.id }
+            queue = queue + more
+            prefetch()
+        }
     }
 
     /** Al acabar la cola, sigue con canciones parecidas (como en el móvil). */
@@ -602,9 +649,13 @@ object Player {
             return
         }
         scope.launch {
-            val more = Recommender.next(queue, index)
+            val more = Recommender.next(queue, index, chosen())
             if (current?.id != seed.id) return@launch // mientras tanto has puesto otra cosa
-            if (more.isNotEmpty()) {
+            if (index < queue.lastIndex) { // ya las había traído extendAhead
+                index++
+                load(autoPlay = true)
+            } else if (more.isNotEmpty()) {
+                autoAdded += more.map { it.id }
                 queue = queue + more
                 index++
                 load(autoPlay = true)
@@ -645,7 +696,7 @@ object Player {
         // JavaFX reproduce AAC (M4A); nos quedamos con la mejor calidad
         val m4a = usable.filter { it.format?.name.equals("m4a", true) }
         val best = (if (Settings.quality == 0) m4a.minByOrNull { it.averageBitrate } else m4a.maxByOrNull { it.averageBitrate })
-            ?: throw java.io.IOException("Sin audio compatible")
+            ?: throw java.io.IOException(tr("Sin audio compatible"))
         return best.content
     }
 

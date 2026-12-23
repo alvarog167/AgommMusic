@@ -87,7 +87,7 @@ private val softCache = java.util.Collections.synchronizedMap(object : LinkedHas
     override fun removeEldestEntry(e: Map.Entry<String, SoftArt>) = size > 24
 })
 
-private suspend fun softCover(app: android.content.Context, url: String?): SoftArt? {
+internal suspend fun softCover(app: android.content.Context, url: String?): SoftArt? {
     if (url.isNullOrBlank()) return null
     softCache[url]?.let { return it }
     return withContext(Dispatchers.IO) {
@@ -158,7 +158,7 @@ private fun bitmap(ch: Array<FloatArray>, n: Int, round: Boolean): ImageBitmap {
 // ---------------------------------------------------------------------- Fondo de toda la app
 
 /** Una pizca de grano: sin él, los degradados tan oscuros se ven a rayas. */
-private val grain by lazy {
+internal val grain by lazy {
     val n = 160; val r = java.util.Random(7)
     val px = IntArray(n * n) { (r.nextInt(6) shl 24) or if (r.nextBoolean()) 0xFFFFFF else 0 }
     ShaderBrush(ImageShader(android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap(), TileMode.Repeated, TileMode.Repeated))

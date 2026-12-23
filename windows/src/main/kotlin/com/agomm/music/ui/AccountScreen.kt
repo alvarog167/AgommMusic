@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,7 +64,7 @@ private class Busy {
         if (busy) return
         busy = true; error = null; note = null
         Thread({
-            val problem = try { action(); null } catch (e: Account.Problem) { e.message } catch (e: Exception) { "No se ha podido conectar. Revisa tu conexión" }
+            val problem = try { action(); null } catch (e: Account.Problem) { e.message } catch (e: Exception) { tr("No se ha podido conectar. Revisa tu conexión") }
             javax.swing.SwingUtilities.invokeLater { busy = false; error = problem; if (problem == null) done() }
         }, "account").apply { isDaemon = true }.start()
     }
@@ -83,14 +84,14 @@ fun AccountGate() {
         ) {
             Image(painterResource("logo.png"), "AgommMusic", Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)))
             if (Account.mustChange) {
-                Text("Pon una contraseña nueva", color = TextMain, fontWeight = FontWeight.Black, fontSize = 30.sp)
-                Text("Has entrado con una contraseña temporal. Elige ahora la tuya para seguir.", color = TextSub, fontSize = 15.sp)
+                Text(tr("Pon una contraseña nueva"), color = TextMain, fontWeight = FontWeight.Black, fontSize = 30.sp)
+                Text(tr("Has entrado con una contraseña temporal. Elige ahora la tuya para seguir."), color = TextSub, fontSize = 15.sp)
                 NewPassword(b)
             } else {
-                Text("Tu música, en todos tus dispositivos", color = TextMain, fontWeight = FontWeight.Black, fontSize = 30.sp, lineHeight = 36.sp)
+                Text(tr("Tu música, en todos tus dispositivos"), color = TextMain, fontWeight = FontWeight.Black, fontSize = 30.sp, lineHeight = 36.sp)
                 Text(
-                    "AgommMusic ahora funciona con tu cuenta. Entra o crea una para tener tus playlists, me gusta, artistas y estadísticas " +
-                        "iguales en el PC, el móvil y el iPhone. Lo que ya tienes en este PC se guarda en tu cuenta: no se pierde nada.",
+                    tr("AgommMusic ahora funciona con tu cuenta. Entra o crea una para tener tus playlists, me gusta, artistas y estadísticas ") +
+                        tr("iguales en el PC, el móvil y el iPhone. Lo que ya tienes en este PC se guarda en tu cuenta: no se pierde nada."),
                     color = TextSub, fontSize = 15.sp, lineHeight = 21.sp
                 )
                 Spacer(Modifier.height(4.dp))
@@ -99,7 +100,7 @@ fun AccountGate() {
             b.error?.let { Text(it, color = Color(0xFFFF6B6B), fontSize = 14.sp) }
             b.note?.let { Text(it, color = Green, fontSize = 14.sp) }
             if (b.busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green, modifier = Modifier.size(28.dp), strokeWidth = 3.dp) }
-            Text("Tu correo solo se usa para entrar y para mandarte un código si olvidas la contraseña. La contraseña no sale de tu PC.", color = TextSub.copy(alpha = 0.8f), fontSize = 12.sp)
+            Text(tr("Tu correo solo se usa para entrar y para mandarte un código si olvidas la contraseña. La contraseña no sale de tu PC."), color = TextSub.copy(alpha = 0.8f), fontSize = 12.sp)
         }
     }
 }
@@ -114,26 +115,26 @@ private fun AuthForms(b: Busy) {
     fun go() {
         when (mode) {
             0 -> b.run({ Account.login(mail, pw) }) { AccountSync.afterLogin() }
-            1 -> if (pw != pw2) b.error = "Las contraseñas no coinciden" else b.run({ Account.register(mail, pw) }) { AccountSync.afterLogin() }
-            2 -> b.run({ Account.forgot(mail) }) { mode = 3; b.note = "Si ese correo tiene cuenta, te hemos mandado un código (mira también en spam)" }
-            3 -> if (pw != pw2) b.error = "Las contraseñas no coinciden" else b.run({ Account.reset(mail, code, pw) }) { AccountSync.afterLogin() }
+            1 -> if (pw != pw2) b.error = tr("Las contraseñas no coinciden") else b.run({ Account.register(mail, pw) }) { AccountSync.afterLogin() }
+            2 -> b.run({ Account.forgot(mail) }) { mode = 3; b.note = tr("Si ese correo tiene cuenta, te hemos mandado un código (mira también en spam)") }
+            3 -> if (pw != pw2) b.error = tr("Las contraseñas no coinciden") else b.run({ Account.reset(mail, code, pw) }) { AccountSync.afterLogin() }
         }
     }
-    Text(listOf("Inicia sesión", "Crea tu cuenta", "Recupera tu contraseña", "Pon una contraseña nueva")[mode], color = TextMain, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-    Field(mail, { mail = it }, "Correo", keyboard = KeyboardType.Email, onDone = ::go)
-    if (mode == 3) Field(code, { code = it.filter(Char::isDigit).take(6) }, "Código de 6 cifras del correo", keyboard = KeyboardType.Number, onDone = ::go)
-    if (mode != 2) Field(pw, { pw = it }, if (mode == 0) "Contraseña" else "Contraseña (mínimo 8)", password = true, onDone = ::go, last = mode == 0)
-    if (mode == 1 || mode == 3) Field(pw2, { pw2 = it }, "Repite la contraseña", password = true, onDone = ::go, last = true)
-    BigButton(listOf("Iniciar sesión", "Crear cuenta", "Mandarme el código", "Cambiar contraseña")[mode], enabled = !b.busy) { go() }
+    Text(listOf(tr("Inicia sesión"), tr("Crea tu cuenta"), tr("Recupera tu contraseña"), tr("Pon una contraseña nueva"))[mode], color = TextMain, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+    Field(mail, { mail = it }, tr("Correo"), keyboard = KeyboardType.Email, onDone = ::go)
+    if (mode == 3) Field(code, { code = it.filter(Char::isDigit).take(6) }, tr("Código de 6 cifras del correo"), keyboard = KeyboardType.Number, onDone = ::go)
+    if (mode != 2) Field(pw, { pw = it }, if (mode == 0) tr("Contraseña") else tr("Contraseña (mínimo 8)"), password = true, onDone = ::go, last = mode == 0)
+    if (mode == 1 || mode == 3) Field(pw2, { pw2 = it }, tr("Repite la contraseña"), password = true, onDone = ::go, last = true)
+    BigButton(listOf(tr("Iniciar sesión"), tr("Crear cuenta"), tr("Mandarme el código"), tr("Cambiar contraseña"))[mode], enabled = !b.busy) { go() }
     when (mode) {
-        0 -> { LinkText("¿Has olvidado la contraseña?") { mode = 2; b.error = null }; LinkText("¿No tienes cuenta? Crear una") { mode = 1; b.error = null } }
+        0 -> { LinkText(tr("¿Has olvidado la contraseña?")) { mode = 2; b.error = null }; LinkText(tr("¿No tienes cuenta? Crear una")) { mode = 1; b.error = null } }
         1 -> {
-            Text("Al crear la cuenta aceptas las condiciones de uso y la política de privacidad. Hay que tener al menos 14 años.", color = TextSub, fontSize = 12.sp)
-            LinkText("Condiciones de uso") { Legal.open(Legal.TERMS) }
-            LinkText("Política de privacidad") { Legal.open(Legal.PRIVACY) }
-            LinkText("Ya tengo cuenta: iniciar sesión") { mode = 0; b.error = null }
+            Text(tr("Al crear la cuenta aceptas las condiciones de uso y la política de privacidad. Hay que tener al menos 14 años."), color = TextSub, fontSize = 12.sp)
+            LinkText(tr("Condiciones de uso")) { Legal.open(Legal.TERMS) }
+            LinkText(tr("Política de privacidad")) { Legal.open(Legal.PRIVACY) }
+            LinkText(tr("Ya tengo cuenta: iniciar sesión")) { mode = 0; b.error = null }
         }
-        else -> LinkText("Volver a iniciar sesión") { mode = 0; b.error = null; b.note = null }
+        else -> LinkText(tr("Volver a iniciar sesión")) { mode = 0; b.error = null; b.note = null }
     }
 }
 
@@ -141,11 +142,11 @@ private fun AuthForms(b: Busy) {
 private fun NewPassword(b: Busy) {
     var pw by remember { mutableStateOf("") }
     var pw2 by remember { mutableStateOf("") }
-    fun go() { if (pw != pw2) b.error = "Las contraseñas no coinciden" else b.run({ Account.changePassword(pw) }) { AccountSync.background() } }
-    Field(pw, { pw = it }, "Contraseña nueva (mínimo 8)", password = true, onDone = ::go)
-    Field(pw2, { pw2 = it }, "Repite la contraseña", password = true, onDone = ::go, last = true)
-    BigButton("Guardar contraseña", enabled = !b.busy) { go() }
-    LinkText("Salir de la cuenta") { b.run({ Account.expired() }) }
+    fun go() { if (pw != pw2) b.error = tr("Las contraseñas no coinciden") else b.run({ Account.changePassword(pw) }) { AccountSync.background() } }
+    Field(pw, { pw = it }, tr("Contraseña nueva (mínimo 8)"), password = true, onDone = ::go)
+    Field(pw2, { pw2 = it }, tr("Repite la contraseña"), password = true, onDone = ::go, last = true)
+    BigButton(tr("Guardar contraseña"), enabled = !b.busy) { go() }
+    LinkText(tr("Salir de la cuenta")) { b.run({ Account.expired() }) }
 }
 
 @Composable
@@ -163,7 +164,7 @@ private fun Field(
         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }, onDone = { onDone() }),
         trailingIcon = if (password) { {
             IconButton(onClick = { show = !show }, modifier = Modifier.focusProperties { canFocus = false }) {
-                Icon(if (show) Ico.VisibilityOff else Ico.Visibility, "Ver contraseña", tint = TextSub)
+                Icon(if (show) Ico.VisibilityOff else Ico.Visibility, tr("Ver contraseña"), tint = TextSub)
             }
         } } else null,
         colors = OutlinedTextFieldDefaults.colors(
@@ -208,44 +209,44 @@ fun AccountCard() {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Tu cuenta · " + (Account.email ?: ""), color = TextMain, fontWeight = FontWeight.Bold)
+                Text(tr("Tu cuenta · ") + (Account.email ?: ""), color = TextMain, fontWeight = FontWeight.Bold)
                 Text(
                     when {
-                        AccountSync.syncing -> "Sincronizando…"
-                        last == 0L -> "Aún sin sincronizar"
-                        else -> "Biblioteca sincronizada hace " + ago(System.currentTimeMillis() - last)
-                    } + (if (LibraryStore.pendingCount > 0) " · ${LibraryStore.pendingCount} cambios por enviar" else "") +
-                        "\nSe sincroniza sola una vez al día con tus otros dispositivos (móvil, iPhone…).",
+                        AccountSync.syncing -> tr("Sincronizando…")
+                        last == 0L -> tr("Aún sin sincronizar")
+                        else -> tr("Biblioteca sincronizada hace {0}", ago(System.currentTimeMillis() - last))
+                    } + (if (LibraryStore.pendingCount > 0) tr(" · {0} cambios por enviar", LibraryStore.pendingCount) else "") +
+                        tr("\nSe sincroniza sola una vez al día con tus otros dispositivos (móvil, iPhone…)."),
                     color = TextSub, fontSize = 13.sp
                 )
             }
-            PillButton(if (AccountSync.syncing) "Sincronizando…" else "Sincronizar ahora") {
-                if (!AccountSync.syncing) AccountSync.background { r -> if (r == AccountSync.OK) Nav.toast("Biblioteca sincronizada") else b.error = r }
+            PillButton(if (AccountSync.syncing) tr("Sincronizando…") else tr("Sincronizar ahora")) {
+                if (!AccountSync.syncing) AccountSync.background { r -> if (r == AccountSync.OK) Nav.toast(tr("Biblioteca sincronizada")) else b.error = r }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("Cerrar sesión", filled = false) { askLogout = true }
-            PillButton("Borrar mi cuenta", filled = false) { askDelete = true; delPw = "" }
+            PillButton(tr("Cerrar sesión"), filled = false) { askLogout = true }
+            PillButton(tr("Borrar mi cuenta"), filled = false) { askDelete = true; delPw = "" }
         }
         b.error?.let { Text(it, color = Color(0xFFFF6B6B), fontSize = 13.sp) }
     }
     if (askLogout) AlertDialog(
         onDismissRequest = { askLogout = false }, containerColor = Elevated,
-        title = { Text("¿Cerrar sesión?", color = TextMain, fontWeight = FontWeight.Bold) },
-        text = { Text("Tu biblioteca queda guardada en tu cuenta y se quita de este PC. Para volver a usar la app tendrás que iniciar sesión.", color = TextSub) },
-        confirmButton = { TextButton(onClick = { askLogout = false; b.run({ Account.logout() }) }) { Text("Cerrar sesión", color = Green, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = { askLogout = false }) { Text("Cancelar", color = TextMain) } }
+        title = { Text(tr("¿Cerrar sesión?"), color = TextMain, fontWeight = FontWeight.Bold) },
+        text = { Text(tr("Tu biblioteca queda guardada en tu cuenta y se quita de este PC. Para volver a usar la app tendrás que iniciar sesión."), color = TextSub) },
+        confirmButton = { TextButton(onClick = { askLogout = false; b.run({ Account.logout() }) }) { Text(tr("Cerrar sesión"), color = Green, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { askLogout = false }) { Text(tr("Cancelar"), color = TextMain) } }
     )
     if (askDelete) AlertDialog(
         onDismissRequest = { askDelete = false }, containerColor = Elevated,
-        title = { Text("¿Borrar tu cuenta?", color = TextMain, fontWeight = FontWeight.Bold) },
+        title = { Text(tr("¿Borrar tu cuenta?"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Se borran para siempre tu cuenta y la biblioteca guardada en ella (playlists, me gusta, artistas y estadísticas), y se quita de este PC. No se puede deshacer.", color = TextSub)
-                Field(delPw, { delPw = it }, "Tu contraseña", password = true, last = true)
+                Text(tr("Se borran para siempre tu cuenta y la biblioteca guardada en ella (playlists, me gusta, artistas y estadísticas), y se quita de este PC. No se puede deshacer."), color = TextSub)
+                Field(delPw, { delPw = it }, tr("Tu contraseña"), password = true, last = true)
             }
         },
-        confirmButton = { TextButton(onClick = { askDelete = false; val p = delPw; b.run({ Account.deleteAccount(p) }) }) { Text("Borrar", color = Color(0xFFE35A5A), fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancelar", color = TextMain) } }
+        confirmButton = { TextButton(onClick = { askDelete = false; val p = delPw; b.run({ Account.deleteAccount(p) }) }) { Text(tr("Borrar"), color = Color(0xFFE35A5A), fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { askDelete = false }) { Text(tr("Cancelar"), color = TextMain) } }
     )
 }

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
@@ -74,6 +75,7 @@ class PlaybackService : MediaLibraryService() {
         autoLibrary = AutoLibrary(this, db)
         StreamResolver.warmUp()
         stopAlarmNow = { keep -> scope.launch { stopAlarm(keep) } }
+        com.example.mussicbrave.JamAndroid.queue = { songs -> scope.launch { applyJam(songs) } }
         // Copia de seguridad semanal también cuando solo se usa desde el coche o el widget
         Thread {
             // Una vez: quitar escuchas repetidas (llegaban por la cuenta y por el enlace con el PC y se sumaban)
@@ -174,6 +176,7 @@ class PlaybackService : MediaLibraryService() {
         )
         updateLikeButton()
         restoreLastSession(player)
+        Casting.attach(this, player, scope)
         WidgetUpdater.update(this, player.currentMediaItem?.toSong(), false)
         watchSleepTimer(player)
         watchLibraryForCar()
@@ -196,6 +199,38 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /** El coche vuelve a pedir la cola. Nunca debe fallar: se llama desde los avisos del reproductor. */
+    /** Las que se han añadido solas al acabarse la cola: no cuentan como elegidas por ti. */
+    private val autoAdded = HashSet<String>()
+
+    /** Las que están en la cola por el Jam. */
+    private var jamIds = emptySet<String>()
+
+    /** La lista del Jam, en su orden, va justo detrás de lo que suena; lo que ya tenías en la cola queda después. */
+    private fun applyJam(songs: List<Song>?) {
+        if (songs == null) { jamIds = emptySet(); return } // ha terminado: lo que haya en la cola sigue
+        val player = mediaSession?.player ?: return
+        if (player.mediaItemCount == 0) {
+            if (songs.isEmpty()) return
+            player.setMediaItems(songs.map { it.toMediaItem() })
+            player.prepare()
+            player.play()
+        } else {
+            // Con aleatorio o repetir una, los votos no valdrían de nada
+            player.shuffleModeEnabled = false
+            if (player.repeatMode == Player.REPEAT_MODE_ONE) player.repeatMode = Player.REPEAT_MODE_OFF
+            val want = songs.map { it.id }
+            val first = player.currentMediaItemIndex + 1
+            for (i in player.mediaItemCount - 1 downTo first) player.getMediaItemAt(i).mediaId.let { if (it in jamIds && it !in want) player.removeMediaItem(i) }
+            songs.forEachIndexed { k, s ->
+                val at = first + k
+                val had = (at until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == s.id }
+                if (had == null) player.addMediaItem(at.coerceAtMost(player.mediaItemCount), s.toMediaItem()) else if (had != at) player.moveMediaItem(had, at)
+            }
+            if (player.playbackState == Player.STATE_ENDED && player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.play() }
+        }
+        jamIds = songs.mapTo(HashSet()) { it.id }
+    }
+
     private fun carQueueChanged() {
         runCatching { mediaSession?.notifyChildrenChanged(AutoLibrary.QUEUE, Int.MAX_VALUE, null) }
     }
@@ -225,7 +260,7 @@ class PlaybackService : MediaLibraryService() {
                 ).forEach { id ->
                     session.notifyChildrenChanged(id, Int.MAX_VALUE, null)
                 }
-                (1..6).forEach { session.notifyChildrenChanged("${AutoLibrary.MIX_PREFIX}$it", Int.MAX_VALUE, null) }
+                (1..com.example.mussicbrave.recommend.Taste.MIXES).forEach { session.notifyChildrenChanged("${AutoLibrary.MIX_PREFIX}$it", Int.MAX_VALUE, null) }
                 db.getAllPlaylists().forEach { p ->
                     session.notifyChildrenChanged("${AutoLibrary.PLAYLIST_PREFIX}${p.id}", Int.MAX_VALUE, null)
                 }
@@ -355,6 +390,7 @@ class PlaybackService : MediaLibraryService() {
             playFallbackRingtone()
             return
         }
+        Casting.disconnect() // la alarma suena siempre en el móvil
         crossfade?.cancel()
         // Guardamos lo que estabas escuchando para dejarlo igual al parar la alarma
         if (savedBeforeAlarm == null && player.mediaItemCount > 0) {
@@ -487,9 +523,11 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         live = null
+        com.example.mussicbrave.JamAndroid.queue = null
         com.example.mussicbrave.PcLink.live(this, "music", false)
         stopAlarmNow = null
         saveSession()
+        Casting.detach()
         scope.cancel()
         crossfade?.release()
         leveler.release()
@@ -621,6 +659,7 @@ class PlaybackService : MediaLibraryService() {
                 db.addToHistory(it)
                 PlaybackEvents.notifyCarLibraryChanged() // "Recientes" en el coche
             }
+            com.example.mussicbrave.Jam.playing(mediaItem?.toSong(), player.playWhenReady)
             updateLikeButton()
             carQueueChanged()
             WidgetUpdater.update(this@PlaybackService, mediaItem?.toSong(), player.playWhenReady)
@@ -643,6 +682,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            com.example.mussicbrave.Jam.playing(player.currentMediaItem?.toSong(), playWhenReady)
             WidgetUpdater.update(this@PlaybackService, player.currentMediaItem?.toSong(), playWhenReady)
             // El temporizador "al acabar la canción" ya ha cumplido su función
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
@@ -743,12 +783,14 @@ class PlaybackService : MediaLibraryService() {
                 val known = queue.map { it.id }.toSet()
                 // Autoplay inteligente (YouTube Music + tus gustos); si falla, la radio clásica de YouTube
                 val smart = runCatching {
-                    com.example.mussicbrave.recommend.TasteEngine.autoplay(this@PlaybackService, db, seed, queue)
+                    com.example.mussicbrave.recommend.TasteEngine.autoplay(this@PlaybackService, db, seed, queue, queue.filter { it.id !in autoAdded }.ifEmpty { listOf(seed) })
                 }.getOrDefault(emptyList())
                 val more = smart.ifEmpty { YouTubeRepository.radio(seedId).filter { it.id !in known }.take(20) }
                 if (more.isNotEmpty() && player.currentMediaItem?.mediaId == seedId && isLastTurn()) {
                     // Media3 les daría turnos al azar, casi todos ya pasados: van detrás de las que había
                     val turns = shuffleTurns(player)
+                    if (autoAdded.size > 2000) autoAdded.clear()
+                    more.forEach { autoAdded += it.id }
                     player.addMediaItems(more.map { it.toMediaItem() })
                     val order = turns + IntArray(more.size) { turns.size + it }
                     if (order.size == player.mediaItemCount) player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
@@ -764,20 +806,20 @@ class PlaybackService : MediaLibraryService() {
         val song = session.player.currentMediaItem?.toSong()
         val liked = song != null && db.isSongLiked(song.id)
         val button = CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
-            .setDisplayName(if (liked) "Quitar de Me gusta" else "Me gusta")
+            .setDisplayName(if (liked) tr("Quitar de Me gusta") else tr("Me gusta"))
             .setCustomIconResId(if (liked) com.example.mussicbrave.R.drawable.ic_notif_heart_filled else com.example.mussicbrave.R.drawable.ic_notif_heart)
             .setSessionCommand(SessionCommand(COMMAND_TOGGLE_LIKE, Bundle.EMPTY))
             .build()
         // Aleatorio (verde si está activo), como en Spotify: sale en el coche y en la notificación
         val shuffleOn = session.player.shuffleModeEnabled
         val shuffle = CommandButton.Builder(if (shuffleOn) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
-            .setDisplayName(if (shuffleOn) "Desactivar aleatorio" else "Aleatorio")
+            .setDisplayName(if (shuffleOn) tr("Desactivar aleatorio") else tr("Aleatorio"))
             .setCustomIconResId(if (shuffleOn) com.example.mussicbrave.R.drawable.ic_notif_shuffle_on else com.example.mussicbrave.R.drawable.ic_notif_shuffle)
             .setSessionCommand(SessionCommand(COMMAND_TOGGLE_SHUFFLE, Bundle.EMPTY))
             .build()
         // Radio: después de esta canción, sigue con canciones parecidas
         val radio = CommandButton.Builder(CommandButton.ICON_RADIO)
-            .setDisplayName("Radio de esta canción")
+            .setDisplayName(tr("Radio de esta canción"))
             .setCustomIconResId(com.example.mussicbrave.R.drawable.ic_notif_radio)
             .setSessionCommand(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
             .build()
@@ -967,7 +1009,7 @@ class PlaybackService : MediaLibraryService() {
             // No es una canción, sino algo que hacer con la cola: se hace, y lo que suena sigue igual
             mediaItems.firstOrNull()?.mediaId?.takeIf { it.startsWith(AutoLibrary.DO) }?.let {
                 carAction(it)
-                return Futures.immediateFailedFuture(UnsupportedOperationException("Hecho en la cola"))
+                return Futures.immediateFailedFuture(UnsupportedOperationException(tr("Hecho en la cola")))
             }
             return future {
                 val first = mediaItems.firstOrNull()
@@ -1016,7 +1058,7 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val saved = store.load()
-                ?: return Futures.immediateFailedFuture(UnsupportedOperationException("Nada que reanudar"))
+                ?: return Futures.immediateFailedFuture(UnsupportedOperationException(tr("Nada que reanudar")))
             return Futures.immediateFuture(
                 MediaSession.MediaItemsWithStartPosition(saved.queue.map { it.toMediaItem() }, saved.index, saved.positionMs)
             )

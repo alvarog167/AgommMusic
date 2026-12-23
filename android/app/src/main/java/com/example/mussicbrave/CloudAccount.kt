@@ -108,6 +108,9 @@ object CloudAccount {
     }
 
     /** Llamada con sesión que devuelve (código, JSON) — la usa la sincronización de la biblioteca. */
+    /** Firma y sesión para una conexión abierta (Jam). null = no hay sesión. */
+    internal fun socketHeaders(path: String): Map<String, String>? = token?.let { mapOf("x-agomm" to sign(path), "Authorization" to "Bearer $it") }
+
     internal fun authed(path: String, body: JSONObject): Pair<Int, JSONObject?> {
         val r = call(path, json = body, auth = true)
         return r.code to r.json
@@ -125,15 +128,15 @@ object CloudAccount {
         /** Traduce los errores del servidor a algo que se entienda. */
     private fun fail(r: Reply): Nothing = throw CloudError(
         when (r.json?.optString("error")) {
-            "bad" -> "Correo o contraseña incorrectos"
-            "exists" -> "Ese correo ya tiene cuenta: inicia sesión"
-            "slow" -> "Demasiados intentos. Espera un minuto"
-            "mail" -> "La recuperación por correo aún no está activada"
-            "code" -> "Código incorrecto o caducado"
-            "big" -> "Tu biblioteca es demasiado grande para la copia"
-            "none" -> "Aún no hay ninguna copia en la nube"
-            "auth" -> "La sesión ha caducado: vuelve a iniciar sesión"
-            else -> "No se ha podido conectar con el servidor (" + r.code + ")"
+            "bad" -> tr("Correo o contraseña incorrectos")
+            "exists" -> tr("Ese correo ya tiene cuenta: inicia sesión")
+            "slow" -> tr("Demasiados intentos. Espera un minuto")
+            "mail" -> tr("La recuperación por correo aún no está activada")
+            "code" -> tr("Código incorrecto o caducado")
+            "big" -> tr("Tu biblioteca es demasiado grande para la copia")
+            "none" -> tr("Aún no hay ninguna copia en la nube")
+            "auth" -> tr("La sesión ha caducado: vuelve a iniciar sesión")
+            else -> tr("No se ha podido conectar con el servidor (") + r.code + ")"
         }
     )
 
@@ -146,8 +149,8 @@ object CloudAccount {
         prefs(c).edit().putString("token", KeyVault.seal(t)).putString("email", email).putBoolean("must", mustChange).apply()
     }
 
-    private fun checkEmail(e: String) { if (!Regex("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$").matches(e.trim())) throw CloudError("Ese correo no parece válido") }
-    private fun checkPassword(p: String) { if (p.length < 8) throw CloudError("La contraseña tiene que tener al menos 8 caracteres") }
+    private fun checkEmail(e: String) { if (!Regex("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$").matches(e.trim())) throw CloudError(tr("Ese correo no parece válido")) }
+    private fun checkPassword(p: String) { if (p.length < 8) throw CloudError(tr("La contraseña tiene que tener al menos 8 caracteres")) }
 
     // ------------------------------------------------------------------ Acciones (todas fuera del hilo principal)
 
@@ -180,7 +183,7 @@ object CloudAccount {
 
     /** Contraseña nueva con la sesión abierta (obligatoria tras una temporal del administrador). */
     suspend fun changePassword(c: Context, password: String) = withContext(Dispatchers.IO) {
-        val mail = email ?: throw CloudError("Inicia sesión primero")
+        val mail = email ?: throw CloudError(tr("Inicia sesión primero"))
         checkPassword(password)
         val r = call("/acc/password", json = JSONObject().put("pw", pwHash(mail, password)), auth = true)
         if (r.code == 401) { clearLocal(c); fail(r) }
@@ -200,7 +203,7 @@ object CloudAccount {
 
     /** Sube la biblioteca (comprimida). */
     suspend fun upload(c: Context) = withContext(Dispatchers.IO) {
-        if (token == null) throw CloudError("Inicia sesión primero")
+        if (token == null) throw CloudError(tr("Inicia sesión primero"))
         val (json, _) = Backup.buildJson(c)
         val gz = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(json.toByteArray()) } }.toByteArray()
         val r = call("/acc/backup", method = "PUT", raw = gz, auth = true, device = Presence.deviceName(c))
@@ -226,7 +229,7 @@ object CloudAccount {
     }
 
     suspend fun deleteAccount(c: Context, password: String) = withContext(Dispatchers.IO) {
-        val mail = email ?: throw CloudError("Inicia sesión primero")
+        val mail = email ?: throw CloudError(tr("Inicia sesión primero"))
         val r = call("/acc/delete", json = JSONObject().put("pw", pwHash(mail, password)), auth = true)
         if (r.code != 200) fail(r)
         clearLocal(c)

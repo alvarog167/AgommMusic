@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:networkSecurityConfig="@xml/net_debug" />
+    <application android:networkSecurityConfig="@xml/net_debug">
+        <!-- Solo en la versión de pruebas: mandar la música a un Chromecast de mentira desde el ordenador -->
+        <receiver android:name=".playback.CastProbe" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
 </manifest>

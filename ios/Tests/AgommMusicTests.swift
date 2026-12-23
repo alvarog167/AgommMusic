@@ -5,6 +5,28 @@ import XCTest
 
 /// Comprueba que el iPhone entiende lo que cifra AgommMusic para Windows (datos generados por el PC).
 final class AgommMusicTests: XCTestCase {
+    override func setUp() { Lang.choose("es") }
+
+    func testIdioma() {
+        XCTAssertEqual(tr("{0} canciones", 3), "3 canciones")
+        Lang.choose("en")
+        XCTAssertEqual(tr("{0} canciones", 3), "3 songs")
+        XCTAssertEqual(tr(" · desde "), " · from ")
+        XCTAssertEqual(tr("Añadidas {0} de {1} a {2}", "{1}", "B", "C"), "Added {1} from B to C")
+        XCTAssertEqual(tr("Esto no está"), "Esto no está")
+        XCTAssertEqual(Lang.day(4), "W")
+        Lang.choose("es")
+        XCTAssertEqual(tr("Descargas"), "Descargas")
+    }
+
+    func testTraducirLetra() async throws {
+        XCTAssertEqual(LyricsTranslator.chunks(["aa", "bb", "cc"], limit: 5), [["aa", "bb"], ["cc"]])
+        XCTAssertEqual(LyricsTranslator.read(Data(#"[[["Hello\n","Hola\n"],["world","mundo"]],null,"es"]"#.utf8), 2), ["Hello", "world"])
+        let l = Lyrics(synced: [LyricLine(id: 0, time: 0, text: "Quiero bailar contigo"), LyricLine(id: 1, time: 2, text: "Oh")], plain: "")
+        let r = await LyricsTranslator.add("prueba-\(UUID().uuidString)", l)
+        print("AUDIO traducción:", r?.synced.map { $0.alt ?? "-" } ?? [])
+    }
+
     private let token = "clavedeprueba1234567890"
 
     func testAbreLoDelPC() {
@@ -425,5 +447,60 @@ final class AgommMusicTests: XCTestCase {
         XCTAssertEqual(Updates.verify(good, pub: pub)?["ios"]["code"].int, 99)
         XCTAssertNil(Updates.verify(bad, pub: pub))
         XCTAssertNil(Updates.verify(good, pub: ReleaseConfig.pub))
+    }
+
+    /// El sobre de los mensajes del Chromecast, byte a byte como en Android y el PC.
+    func testYtMusic() async throws {
+        func two(_ id: String, _ t: String, _ s: String) -> String { #"{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"\#(t)"}]},"subtitle":{"runs":[{"text":"\#(s)"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"\#(id)"}}}}"# }
+        let e = YtMusicAccount.entries(J(text: #"{"items":[\#(two("VLLM", "Me gusta", "Auto")),\#(two("VLPLabc", "Gym", "Ana • 1.234 canciones")),\#(two("VLPLdef", "Años 80", "YouTube Music • 50 songs"))]}"#))
+        XCTAssertEqual(e.map(\.uri), ["PLabc", "PLdef"])
+        XCTAssertEqual(e.map(\.count), [1234, 50])
+        XCTAssertEqual(e.first?.owner, "Ana")
+        XCTAssertNil(YtMusicAccount.key("YSC=1; SID=2"))
+        XCTAssertEqual(YtMusicAccount.key("SID=2; SAPISID=abc"), "abc")
+        let r = try await YtMusicAccount.shared.songs("PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI", login: false)
+        print("YTMUSIC \(r.songs.count) canciones")
+        XCTAssertGreaterThan(r.songs.count, 100)
+    }
+
+    func testMensajeChromecast() {
+        let d = CastWire.pack("ns", "{\"ñ\":1}", to: "receiver-0")
+        XCTAssertEqual(d.prefix(4).reduce(0) { $0 << 8 | Int($1) }, d.count - 4)
+        let (space, text) = CastWire.unpack(Data(d.dropFirst(4)))
+        XCTAssertEqual(space, "ns"); XCTAssertEqual(text, "{\"ñ\":1}")
+        XCTAssertEqual(CastWire.unpack(Data([0x32, 0xFF])).1, "{}")
+        XCTAssertEqual(CastServer.range("GET / HTTP/1.1\r\nRange: bytes=10-", 100)?.0, 10)
+        XCTAssertEqual(CastServer.range("GET / HTTP/1.1\r\nRange: bytes=10-500", 100)?.1, 99)
+        XCTAssertNil(CastServer.range("GET / HTTP/1.1", 100))
+    }
+
+    /// Contra un Chromecast de mentira (ci/falso.js): abre, manda la canción, pausa, sigue y cierra.
+    @MainActor
+    func testChromecast() async throws {
+        let l = CastLink(.hostPort(host: "127.0.0.1", port: 8009)), s = CastServer()
+        var ready = false, volume = 0.0, states: [String] = []
+        l.onReady = { ready = true }
+        l.onVolume = { volume = $0 }
+        l.onMedia = { states.append($0.state) }
+        func until(_ ok: () -> Bool) async { for _ in 0..<100 where !ok() { try? await Task.sleep(nanoseconds: 100_000_000) } }
+        l.open()
+        await until { ready }
+        XCTAssertTrue(ready); XCTAssertEqual(volume, 0.4, accuracy: 0.01)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cast-prueba.m4a")
+        try Data((0..<3_000_000).map { UInt8($0 & 255) }).write(to: file)
+        let port = await s.start()
+        let p = try XCTUnwrap(port)
+        l.load("abcdefghijk", url: "http://\(try XCTUnwrap(l.address)):\(p)" + s.path("abcdefghijk", file), title: "Tema", artist: "Grupo", cover: "https://x/y.jpg", seconds: 12, play: true)
+        await until { states.last == "PLAYING" }
+        XCTAssertEqual(states.last, "PLAYING")
+        l.pause(); await until { states.last == "PAUSED" }; XCTAssertEqual(states.last, "PAUSED")
+        l.seek(40); l.play(); await until { states.last == "PLAYING" }; XCTAssertEqual(states.last, "PLAYING")
+        l.close()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let (d, _) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8010/log")!)
+        let log = String(decoding: d, as: UTF8.self)
+        XCTAssertTrue(log.contains("2999000 bytes completo"), log)
+        XCTAssertTrue(log.contains("SALTA 40.0") && log.contains("CIERRA"), log)
+        s.stop()
     }
 }

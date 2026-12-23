@@ -3,84 +3,56 @@ import UIKit
 
 // MARK: - Compartir una playlist
 
-/// Hoja de compartir una playlist tuya: enlace para escucharla y otro para colaborar (como en Android y el PC).
+/// Compartir una playlist: se ve la imagen que se va a mandar, y se manda con su enlace (como en Android y el PC).
 struct SharePlaylistSheet: View {
     let name: String
     let songs: [Song]
-    let playlist: Int64
-    @Environment(\.dismiss) private var dismiss
+    let playlist: Int64?
     @State private var links: AccountSync.ShareLinks?
     @State private var loading = true
     @State private var copied = false
-    @State private var color: Color = .elevated
+    @State private var image: UIImage?
 
     private var text: String {
-        if let l = links { return "🎵 Escucha mi playlist «\(name)» en AgommMusic (\(songsLabel(songs.count))):\n\(l.url)" }
-        return "🎵 Te comparto mi playlist «\(name)» (\(songsLabel(min(songs.count, 200))))\n\n" + SharedPlaylist.link(name, songs)
+        if let l = links { return tr("🎵 Escucha «{0}» en AgommMusic ({1}):\n{2}", name, songsLabel(songs.count), l.url) }
+        return tr("🎵 Te comparto mi playlist «{0}» ({1})\n\n", name, songsLabel(min(songs.count, 200))) + SharedPlaylist.link(name, songs)
     }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 14) {
-                Text("Compartir playlist").font(.fig(18, .bold)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading)
-                VStack(spacing: 6) {
-                    PlaylistCover(songs: songs).frame(width: 150, height: 150).padding(.bottom, 8)
-                    Text(name).font(.fig(20, .black)).foregroundColor(.white).lineLimit(1)
-                    Text(songsLabel(songs.count) + " · Playlist").font(.fig(13)).foregroundColor(.white.opacity(0.75))
-                    Text("AgommMusic").font(.fig(13, .bold)).foregroundColor(.white).padding(.top, 4)
+            VStack(spacing: 12) {
+                ZStack {
+                    Color.white.opacity(0.06)
+                    if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { ProgressView().tint(.white) }
                 }
-                .padding(.vertical, 22).padding(.horizontal, 16).frame(maxWidth: .infinity)
-                .background(LinearGradient(colors: [color, .appBg], startPoint: .top, endPoint: .bottom).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)))
-
+                .frame(width: 214, height: 380).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)).padding(.top, 8).padding(.bottom, 12)
+                Button { ShareCard.present([image as Any?, text].compactMap { $0 }) } label: { ShareLabel(icon: "square.and.arrow.up", text: loading ? tr("Preparando…") : tr("Compartir"), main: true) }
                 HStack(spacing: 12) {
                     Button {
                         UIPasteboard.general.string = text
                         withAnimation { copied = true }
-                    } label: { ShareLabel(icon: copied ? "checkmark" : "link", text: loading ? "Preparando…" : copied ? "¡Copiado!" : "Copiar enlace", main: copied) }
-                    ShareLink(item: text) { ShareLabel(icon: "square.and.arrow.up", text: loading ? "Preparando…" : "Compartir", main: true) }
-                }
-                .buttonStyle(Bounce()).disabled(loading)
-                if let c = links?.collab {
-                    ShareLink(item: "🤝 Te invito a mi playlist «\(name)» en AgommMusic: añade las canciones que quieras.\n\(c)") {
-                        ShareLabel(icon: "person.badge.plus", text: "Invitar a colaborar", main: false)
+                    } label: { ShareLabel(icon: copied ? "checkmark" : "link", text: copied ? tr("Copiado") : tr("Copiar enlace"), main: false) }
+                    if let c = links?.collab {
+                        Button { ShareCard.present([tr("🤝 Te invito a mi playlist «{0}» en AgommMusic: añade las canciones que quieras.\n{1}", name, c)]) } label: { ShareLabel(icon: "person.badge.plus", text: tr("Colaborar"), main: false) }
                     }
-                    .buttonStyle(Bounce())
                 }
-
-                if !loading {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("¿Cómo la abre tu amigo?").font(.fig(15, .bold)).foregroundColor(.white)
-                        if links != nil {
-                            step(1, "Toca el enlace y pulsa «Abrir en AgommMusic»: puede escucharla o guardarla.")
-                            step(2, "Si no tiene la app, ve la playlist en una página web.")
-                            if links?.collab != nil { step(3, "Con «Invitar a colaborar» también puede añadir y quitar canciones (necesita cuenta). Lo que cambie uno lo veis todos.") }
-                        } else {
-                            step(1, "Ahora no hay conexión con tu cuenta: se comparte un enlace que se abre en YouTube.")
-                            step(2, "En AgommMusic se guarda pegándolo en Tu biblioteca → + → Importar.")
-                        }
-                    }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
-                }
+                Text(loading || links != nil ? tr("Con la app se abre directamente en ella. Sin la app, se ve en una página web.") : tr("Ahora no hay conexión con tu cuenta: el enlace se abre en YouTube."))
+                    .font(.fig(13)).foregroundColor(.sub).multilineTextAlignment(.center).padding(.top, 8)
             }
-            .padding(20)
+            .buttonStyle(Bounce()).disabled(loading).padding(24)
         }
         .background(Color.panel.ignoresSafeArea())
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .task {
-            if let u = songs.first?.thumb, let c = await ImageStore.shared.color(u) { color = c }
+            let i = await ShareCard.playlist(name, songs)
+            withAnimation { image = i }
         }
         .task {
-            links = await AccountSync.shared.shareLinks(playlist)
+            if let p = playlist { links = await AccountSync.shared.shareLinks(p) } else { links = await AccountSync.shared.shareList(name, songs) }
             loading = false
-        }
-    }
-
-    private func step(_ n: Int, _ t: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(n)").font(.fig(12, .black)).foregroundColor(.black).frame(width: 22, height: 22).background(Circle().fill(Color.accentGreen))
-            Text(t).font(.fig(13)).foregroundColor(.white.opacity(0.85))
+            // La imagen que saldrá en WhatsApp al mandar el enlace
+            if let l = links, let j = await ShareCard.preview(name, songs) { await AccountSync.shared.sharePreview(l.url, j) }
         }
     }
 }
@@ -120,12 +92,12 @@ struct SharedPlaylistView: View {
                 } else if name.isEmpty {
                     Image(systemName: "link").font(.system(size: 40)).foregroundColor(.sub).padding(.top, 90)
                     Text(problem ?? "").font(.fig(16)).foregroundColor(.white).multilineTextAlignment(.center)
-                    Button { Task { await load() } } label: { ShareLabel(icon: "arrow.clockwise", text: "Volver a probar", main: false) }.buttonStyle(Bounce())
+                    Button { Task { await load() } } label: { ShareLabel(icon: "arrow.clockwise", text: tr("Volver a probar"), main: false) }.buttonStyle(Bounce())
                 } else {
                     PlaylistCover(songs: songs, corner: 12).frame(width: 180, height: 180).padding(.top, 20)
-                    Text(ref.key != nil && mine == nil ? "Te invitan a colaborar en" : "Playlist compartida").font(.fig(13, .semibold)).foregroundColor(.white.opacity(0.75))
+                    Text(ref.key != nil && mine == nil ? tr("Te invitan a colaborar en") : tr("Playlist compartida")).font(.fig(13, .semibold)).foregroundColor(.white.opacity(0.75))
                     Text(name).font(.fig(26, .black)).foregroundColor(.white).multilineTextAlignment(.center)
-                    Text(songsLabel(songs.count) + (people > 1 ? " · \(people) personas" : "")).font(.fig(14)).foregroundColor(.white.opacity(0.75))
+                    Text(songsLabel(songs.count) + (people > 1 ? tr(" · {0} personas", people) : "")).font(.fig(14)).foregroundColor(.white.opacity(0.75))
                     actions
                     if let problem { Text(problem).font(.fig(14)).foregroundColor(Color(hex: 0xFF6B6B)).multilineTextAlignment(.center) }
                     ForEach(songs) { s in
@@ -153,17 +125,17 @@ struct SharedPlaylistView: View {
 
     @ViewBuilder private var actions: some View {
         if let id = mine {
-            Button { open(id) } label: { ShareLabel(icon: "music.note.list", text: "Abrir en tu biblioteca", main: true) }.buttonStyle(Bounce())
+            Button { open(id) } label: { ShareLabel(icon: "music.note.list", text: tr("Abrir en tu biblioteca"), main: true) }.buttonStyle(Bounce())
         } else {
             if let key = ref.key {
-                Button { join(key) } label: { ShareLabel(icon: "person.2", text: joining ? "Uniéndote…" : "Unirme y colaborar", main: true) }.buttonStyle(Bounce()).disabled(joining)
+                Button { join(key) } label: { ShareLabel(icon: "person.2", text: joining ? tr("Uniéndote…") : tr("Unirme y colaborar"), main: true) }.buttonStyle(Bounce()).disabled(joining)
             }
             HStack(spacing: 12) {
                 Button {
                     dismiss()
                     Player.shared.play(songs, source: name)
-                } label: { ShareLabel(icon: "play.fill", text: "Escuchar", main: ref.key == nil) }
-                Button { open(Library.shared.create(name, songs: songs)); Toast.shared.show("Guardada en tu biblioteca") } label: { ShareLabel(icon: "plus", text: "Guardar copia", main: false) }
+                } label: { ShareLabel(icon: "play.fill", text: tr("Escuchar"), main: ref.key == nil) }
+                Button { open(Library.shared.create(name, songs: songs)); Toast.shared.show(tr("Guardada en tu biblioteca")) } label: { ShareLabel(icon: "plus", text: tr("Guardar copia"), main: false) }
             }
             .buttonStyle(Bounce()).disabled(joining || songs.isEmpty)
         }
@@ -183,7 +155,7 @@ struct SharedPlaylistView: View {
                 let id = try await sync.join(ref.id, key: key)
                 joining = false
                 open(id)
-                Toast.shared.show("Ya estás en «\(name)»")
+                Toast.shared.show(tr("Ya estás en «{0}»", name))
             } catch {
                 joining = false
                 problem = error.localizedDescription

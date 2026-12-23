@@ -16,11 +16,14 @@ class Listen(val song: Song, val at: Long, val ms: Long, val duration: Long = 0,
 class TasteMix(val artists: List<String>, val cover: Song, val songs: List<Song>)
 
 /** La parte del día: cambia lo que apetece oír. */
-enum class Moment(val title: String, val text: String) {
-    Night("Para la madrugada", "Lo que sueles poner a estas horas"),
-    Morning("Para empezar el día", "Lo que sueles poner por la mañana"),
-    Afternoon("Para esta tarde", "Lo que sueles poner por la tarde"),
-    Evening("Para esta noche", "Lo que sueles poner por la noche");
+enum class Moment(private val name1: String, private val text1: String) {
+    Night(es("Para la madrugada"), es("Lo que sueles poner a estas horas")),
+    Morning(es("Para empezar el día"), es("Lo que sueles poner por la mañana")),
+    Afternoon(es("Para esta tarde"), es("Lo que sueles poner por la tarde")),
+    Evening(es("Para esta noche"), es("Lo que sueles poner por la noche"));
+
+    val title: String get() = tr(name1)
+    val text: String get() = tr(text1)
 
     companion object { fun at(hour: Int) = when (hour) { in 0..5 -> Night; in 6..12 -> Morning; in 13..19 -> Afternoon; else -> Evening } }
 }
@@ -211,28 +214,34 @@ class Taste(
         return TasteMix(names(own), own.firstOrNull() ?: songs.first(), songs)
     }
 
-    /** Tus mezclas del día: cada una con artistas que van juntos. [yesterday]: lo que ya salió ayer. */
-    fun mixes(radios: List<Pair<Song, List<MusicTrack>>>, day: Long, yesterday: Set<String> = emptySet(), count: Int = 6): List<TasteMix> {
+    /**
+     * Tus mezclas del día: cada una con artistas que van juntos, y ninguna canción en dos. [yesterday]: lo que ya salió
+     * ayer. Con pocas escuchas salen menos de [count]: mejor eso que repetir.
+     */
+    fun mixes(radios: List<Pair<Song, List<MusicTrack>>>, day: Long, yesterday: Set<String> = emptySet(), count: Int = MIXES): List<TasteMix> {
         val by = radios.associateBy { artistKey(it.first.artist) }
         val near = by.mapValues { (_, r) -> r.second.groupingBy { artistKey(it.song.artist) }.eachCount() }
-        val used = HashSet<String>(); val out = ArrayList<TasteMix>()
+        val used = HashSet<String>(); val given = HashSet<String>(); val out = ArrayList<TasteMix>()
+        val heads = radios.map { artistKey(it.first.artist) }.distinct()
         val pool = ranked.take(40).map { it.first }
         for ((seed, _) in radios) {
             if (out.size >= count) break
             val anchor = artistKey(seed.artist); if (anchor in used) continue
+            // Los que tienen su propia mezcla pendiente solo se juntan aquí si sobran
+            val waiting = heads.filter { it != anchor && it !in used }; var spare = waiting.size - (count - out.size - 1)
             // Pegan si los pones juntos o si uno sale varias veces en la radio del otro (una suelta no dice nada)
             val mates = pool.filter { it != anchor && it !in used }
                 .map { o -> o to together(anchor, o) + 0.15 * ((near[anchor]?.get(o) ?: 0) + (near[o]?.get(anchor) ?: 0)).coerceAtMost(4) }
-                .filter { it.second >= 0.25 }.sortedByDescending { (o, v) -> v * (artists[o]?.score ?: 0.0).pow(0.35) }.take(3).map { it.first }
+                .filter { it.second >= 0.25 }.sortedByDescending { (o, v) -> v * (artists[o]?.score ?: 0.0).pow(0.35) }.map { it.first }.filter { it !in waiting || spare-- > 0 }.take(3)
             val group = listOf(anchor) + mates
             val r = Random(day * 31 + anchor.hashCode())
-            val own = tracks.values.filter { it.score > 0 && artistKey(it.song.artist) in group && allowed(it.song) }
+            val own = tracks.values.filter { it.score > 0 && artistKey(it.song.artist) in group && allowed(it.song) && trackKey(it.song) !in given }
                 .map { it.song to it.score.pow(0.6) * 0.75.pow(it.recent) * (if (it.song.id in yesterday) 0.4 else 1.0) * (0.35 + r.nextDouble()) }
                 .sortedByDescending { it.second }.map { it.first }.take(22)
-            val fresh = rank(group.mapNotNull { by[it] }, random = r).sortedBy { it.id in yesterday }.spread(4).take(28)
+            val fresh = rank(group.mapNotNull { by[it] }, random = r).filter { trackKey(it) !in given }.sortedBy { it.id in yesterday }.spread(4).take(28)
             val songs = weave(own, fresh).spread(9).apart().take(50)
             if (songs.size < 8) continue
-            used += group
+            used += group; songs.mapTo(given) { trackKey(it) }
             // El que más te va da el nombre y la portada
             val order = group.sortedByDescending { artists[it]?.score ?: 0.0 }
             out += TasteMix(order.shortNames(), own.firstOrNull { artistKey(it.artist) == order.first() } ?: seed, songs)
@@ -269,6 +278,42 @@ class Taste(
         return order.filter { allowed(it.first) && !playedWithin(it.first, 3 * 60 * MIN) }.sortedByDescending { it.second }.map { it.first }.spread(5).apart().take(count)
     }
 
+    /** Lo elegido es una canción suelta o todo de un mismo artista: lo que siga tiene que ser su radio. */
+    fun isOneThing(chosen: List<Song>): Boolean {
+        val main = chosen.lastOrNull()?.let { artistKey(it.artist) } ?: return false
+        return chosen.size == 1 || chosen.count { s -> credits(s).any { it.first == main } } >= chosen.size * 0.8
+    }
+
+    /**
+     * La radio de lo que has puesto (al buscar una canción o un artista): una de cada tres es del mismo artista
+     * ([mine], las suyas) y las demás, de su radio. [radios]: la de lo elegido primero, y luego la de lo que suena, de
+     * la que solo valen artistas que también salen en la primera: así no se va alejando tanda a tanda.
+     */
+    fun follow(radios: List<Pair<Song, List<MusicTrack>>>, mine: List<Song>, queue: List<Song>, count: Int = 25): List<Song> {
+        val (anchor, radio) = radios.first(); val same = credits(anchor).map { it.first }.toSet()
+        val heard = queue.mapTo(HashSet()) { trackKey(it) }; val ids = queue.mapTo(HashSet()) { it.id }
+        fun ok(s: Song) = trackKey(s) !in heard && s.id !in ids && allowed(s) && !playedWithin(s, 3 * 60 * MIN)
+        fun his(s: Song) = credits(s).any { it.first in same }
+        fun songs(l: List<MusicTrack>) = l.filter { it.durationSec == 0 || it.durationSec in 60..900 }.map { it.song }
+        val near = songs(radio); val circle = near.flatMapTo(HashSet()) { s -> credits(s).map { it.first } }
+        val own = (near.filter(::his) + mine.filter(::his)).filter(::ok).distinctBy { trackKey(it) }
+        val points = LinkedHashMap<String, Pair<Song, Double>>()
+        radios.forEachIndexed { n, (_, l) ->
+            songs(l).forEachIndexed { i, s ->
+                if (his(s) || !ok(s) || (n > 0 && near.isNotEmpty() && credits(s).none { it.first in circle })) return@forEachIndexed
+                val a = artists[artistKey(s.artist)]
+                val v = (if (n == 0) 1.0 else 0.4) / (1 + i / 12.0) * (1 + 0.2 * affinity(s)) * 0.3.pow(a?.recentSkips ?: 0) * 0.6.pow(tracks[trackKey(s)]?.recent ?: 0)
+                points.merge(trackKey(s), s to v) { x, y -> x.first to x.second + y.second }
+            }
+        }
+        val close = points.values.sortedByDescending { it.second }.map { it.first }.spread(4).apart()
+        val out = ArrayList<Song>(); var o = 0; var c = 0
+        while (out.size < count && (o < own.size || c < close.size)) {
+            if (out.size % 3 == 0 && o < own.size || c >= close.size) out += own[o++] else out += close[c++]
+        }
+        return out
+    }
+
     /** Los artistas que proponen varios de los tuyos, primero. */
     fun <T> newArtists(suggested: List<List<T>>, name: (T) -> String): List<T> = suggested.flatMap { l -> l.mapIndexed { i, a -> a to 1.0 / (1 + i / 6.0) } }
         .groupBy { artistKey(name(it.first)) }.filterKeys { it !in hiddenA && (artists[it]?.plays ?: 0) < 3 }.values.sortedByDescending { l -> l.sumOf { it.second } }.map { it.first().first }
@@ -292,6 +337,9 @@ class Taste(
     companion object {
         private const val MIN = 60_000L
         const val DAY = 24 * 60 * MIN
+        /** Mezclas al día, y de cuántas canciones tuyas se parte para que salgan. */
+        const val MIXES = 10
+        const val MIX_SEEDS = 16
         private const val LONG = 60.0
         private const val SHORT = 5.0
         private const val PRIOR = 5.0

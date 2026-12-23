@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import android.content.Context
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -33,16 +34,16 @@ fun CarGuideDialog(onClose: () -> Unit) {
         onDismissRequest = onClose,
         containerColor = Color(0xFF282828),
         icon = { Icon(Ico.MusicNote, null, tint = SpotifyGreen) },
-        title = { Text("¿Escuchas música con AgommMusic en el coche?", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) },
+        title = { Text(tr("¿Escuchas música con AgommMusic en el coche?"), color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) },
         text = {
             Text(
-                "Para que salga en Android Auto hay que activar una opción en el móvil, una sola vez. Te enseñamos cómo, paso a paso.",
+                tr("Para que salga en Android Auto hay que activar una opción en el móvil, una sola vez. Te enseñamos cómo, paso a paso."),
                 color = SpotifyTextSecondary
             )
         },
         confirmButton = {
-            TextButton(onClick = { onClose(); CarGuide.open(context) }) { Text("Sí, enséñame", color = SpotifyGreen, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = { onClose(); CarGuide.open(context) }) { Text(tr("Sí, enséñame"), color = SpotifyGreen, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("No", color = Color.White) } }
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("No"), color = Color.White) } }
     )
 }

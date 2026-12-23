@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -33,7 +34,7 @@ object AlarmWidgetUpdater {
         val views = RemoteViews(app.packageName, R.layout.widget_alarm).apply {
             if (next == null) {
                 setTextViewText(R.id.walarm_time, "--:--")
-                setTextViewText(R.id.walarm_info, "Sin alarmas activadas · toca para crear una")
+                setTextViewText(R.id.walarm_info, tr("Sin alarmas activadas · toca para crear una"))
             } else {
                 val (alarm, at) = next
                 setTextViewText(R.id.walarm_time, "%02d:%02d".format(alarm.hour, alarm.minute))
@@ -58,9 +59,9 @@ object AlarmWidgetUpdater {
         val today = Calendar.getInstance()
         val days = (target.get(Calendar.DAY_OF_YEAR) - today.get(Calendar.DAY_OF_YEAR) + 366) % 366
         return when (days) {
-            0 -> "Hoy"
-            1 -> "Mañana"
-            else -> SimpleDateFormat("EEE d", Locale("es", "ES")).format(Date(at)).replaceFirstChar { it.uppercase() }
+            0 -> tr("Hoy")
+            1 -> tr("Mañana")
+            else -> SimpleDateFormat("EEE d", com.example.mussicbrave.Lang.locale).format(Date(at)).replaceFirstChar { it.uppercase() }
         }
     }
 }

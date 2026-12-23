@@ -1,5 +1,7 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.es
+import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
@@ -60,8 +62,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,10 +122,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    Home("Inicio", com.example.mussicbrave.ui.components.AppIcons.Home, com.example.mussicbrave.ui.components.AppIcons.HomeFilled),
-    Search("Buscar", com.example.mussicbrave.ui.components.AppIcons.Search, com.example.mussicbrave.ui.components.AppIcons.SearchFilled),
-    Library("Tu biblioteca", com.example.mussicbrave.ui.components.AppIcons.Library, com.example.mussicbrave.ui.components.AppIcons.LibraryFilled)
+enum class Tab(private val name1: String, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Home(es("Inicio"), com.example.mussicbrave.ui.components.AppIcons.Home, com.example.mussicbrave.ui.components.AppIcons.HomeFilled),
+    Search(es("Buscar"), com.example.mussicbrave.ui.components.AppIcons.Search, com.example.mussicbrave.ui.components.AppIcons.SearchFilled),
+    Library(es("Tu biblioteca"), com.example.mussicbrave.ui.components.AppIcons.Library, com.example.mussicbrave.ui.components.AppIcons.LibraryFilled);
+
+    val label: String get() = tr(name1)
 }
 
 private data class NavState(val tab: Tab, val stack: List<MusicCollection>)
@@ -181,16 +187,20 @@ fun MussicApp(
     var songOptions by remember { mutableStateOf<Pair<Song, MusicCollection?>?>(null) }
     var addToPlaylistSong by remember { mutableStateOf<Song?>(null) }
     var playlistOptions by remember { mutableStateOf<Playlist?>(null) }
+    var deletingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var pendingSongForNewPlaylist by remember { mutableStateOf<Song?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var showSpotifyAccount by remember { mutableStateOf(false) }
+    var showYtAccount by remember { mutableStateOf(false) }
     var showCarGuide by remember { mutableStateOf(false) }
     var showCreateMenu by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var showBlend by remember { mutableStateOf(false) }
+    var showJam by remember { mutableStateOf(false) }
+    var jamCode by remember { mutableStateOf<String?>(null) }
     var blendCode by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
     var askWriteSettings by remember { mutableStateOf(false) }
@@ -211,29 +221,32 @@ fun MussicApp(
     val sleepState by SleepTimer.state.collectAsState()
     remember { OfflineDownloads.init(context) }
     val downloadedMap by OfflineDownloads.downloaded.collectAsState()
+    val mixDownloads by OfflineDownloads.auto.collectAsState()
+    val castNotice by com.example.mussicbrave.playback.Casting.notice.collectAsState()
+    LaunchedEffect(castNotice) { castNotice?.let { toast.show(it); com.example.mussicbrave.playback.Casting.notice.value = null } }
 
     // Compartir como Spotify: tarjeta con la portada + enlace
     fun shareSong(song: Song) {
-        toast.show("Preparando la tarjeta…")
+        toast.show(tr("Preparando la tarjeta…"))
         appScope.launch { ShareCard.share(context, song) }
     }
 
     // Enlace compartido desde la app de YouTube ("Compartir → AgommMusic")
     // ---- Playlists compartidas desde AgommMusic (enlace "watch_videos" con las canciones)
     fun openSharedPlaylist(parsed: com.example.mussicbrave.SharedPlaylist.Parsed) {
-        toast.show("Abriendo «${parsed.name}»…")
+        toast.show(tr("Abriendo «{0}»…", parsed.name))
         appScope.launch {
             // Enlace de AgommMusic (music.gomezcloud.es/p/…): la playlist viene del servidor
             parsed.shareId?.let { id ->
                 val got = com.example.mussicbrave.AccountSync.fetchShared(id)
-                if (got == null) { toast.show("Esta playlist ya no está compartida o no hay conexión"); return@launch }
+                if (got == null) { toast.show(tr("Esta playlist ya no está compartida o no hay conexión")); return@launch }
                 val (name, list) = got
                 isPlayerOpen = false
                 tab = Tab.Home
                 backStack.clear()
                 backStack.add(MusicCollection.Curated(
                     key = "share-$id", title = name,
-                    subtitle = (if (parsed.key != null) "Te invitan a colaborar" else "Playlist compartida contigo") + " · ${songsLabel(list.size)}." + (if (parsed.key == null) " Pulsa + para guardarla." else ""),
+                    subtitle = (if (parsed.key != null) tr("Te invitan a colaborar") else tr("Playlist compartida contigo")) + " · ${songsLabel(list.size)}." + (if (parsed.key == null) tr(" Pulsa + para guardarla.") else ""),
                     songs = list
                 ))
                 if (parsed.key != null) joinAsk = Triple(id, parsed.key, name)
@@ -241,7 +254,7 @@ fun MussicApp(
             }
             val songs = YouTubeRepository.songsForIds(parsed.ids)
             if (songs.isEmpty()) {
-                toast.show("No se ha podido abrir la playlist. Comprueba tu conexión.")
+                toast.show(tr("No se ha podido abrir la playlist. Comprueba tu conexión."))
                 return@launch
             }
             isPlayerOpen = false
@@ -251,7 +264,7 @@ fun MussicApp(
                 MusicCollection.Curated(
                     key = "shared-${parsed.ids.hashCode()}",
                     title = parsed.name,
-                    subtitle = "Playlist compartida contigo · ${songsLabel(songs.size)}. Pulsa + para guardarla.",
+                    subtitle = tr("Playlist compartida contigo · {0}. Pulsa + para guardarla.", songsLabel(songs.size)),
                     songs = songs
                 )
             )
@@ -265,8 +278,8 @@ fun MussicApp(
     // El PC nos pasa lo que sonaba para seguir aquí en el mismo segundo
     DisposableEffect(Unit) {
         com.example.mussicbrave.PcLink.onHandoff = { songs, pos, source ->
-            controller.playFrom(songs, 0, source.ifBlank { "Desde el PC" }, pos)
-            toast.show("Sigues escuchando en el móvil")
+            controller.playFrom(songs, 0, source.ifBlank { tr("Desde el PC") }, pos)
+            toast.show(tr("Sigues escuchando en el móvil"))
         }
         onDispose { com.example.mussicbrave.PcLink.onHandoff = null }
     }
@@ -299,17 +312,17 @@ fun MussicApp(
 
     // Vincular con el PC: se hace solo con tu cuenta (sin QR); aquí solo se busca ya
     val linkByAccount: () -> Unit = {
-        toast.show("Buscando tu PC…")
+        toast.show(tr("Buscando tu PC…"))
         appScope.launch {
             com.example.mussicbrave.PcLink.linkWithAccount(context, force = true)
-            toast.show(com.example.mussicbrave.PcLink.linkedName?.let { "Vinculado con $it" } ?: "No encuentro tu PC: ábrelo con la misma cuenta y en la misma Wi-Fi")
+            toast.show(com.example.mussicbrave.PcLink.linkedName?.let { tr("Vinculado con {0}", it) } ?: tr("No encuentro tu PC: ábrelo con la misma cuenta y en la misma Wi-Fi"))
         }
     }
     // Android 17+: permiso para hablar con aparatos de tu red (el PC). Se pide antes de vincular.
     val localNetworkPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (!granted) toast.show("Sin el permiso de «dispositivos cercanos» el móvil no puede hablar con el PC") else linkByAccount()
+        if (!granted) toast.show(tr("Sin el permiso de «dispositivos cercanos» el móvil no puede hablar con el PC")) else linkByAccount()
     }
     val needsLocalNetwork: () -> Boolean = {
         val perm = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -346,53 +359,53 @@ fun MussicApp(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { if (!up.installing) up.dismissed = true },
             containerColor = Color(0xFF282828),
-            title = { Text("AgommMusic $newVersion ya está aquí", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text(tr("AgommMusic {0} ya está aquí", newVersion), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(up.notes.ifBlank { "Mejoras y arreglos." }, color = SpotifyTextSecondary)
+                    Text(up.notes.ifBlank { tr("Mejoras y arreglos.") }, color = SpotifyTextSecondary)
                     when {
                         up.installing && p != null -> {
-                            Text("Descargando… ${(p * 100).toInt()} %", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontSize = 13.sp)
+                            Text(tr("Descargando… {0} %", (p * 100).toInt()), color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontSize = 13.sp)
                             androidx.compose.material3.LinearProgressIndicator(
                                 progress = { p }, modifier = Modifier.fillMaxWidth(),
                                 color = com.example.mussicbrave.ui.theme.SpotifyGreen, trackColor = Color.White.copy(alpha = 0.12f)
                             )
                         }
-                        up.installing -> Text("Instalando…", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontSize = 13.sp)
-                        up.needsPermission(context) -> Text("Android te pedirá una vez permiso para que AgommMusic se actualice: actívalo, vuelve aquí y pulsa Actualizar.", color = SpotifyTextSecondary, fontSize = 13.sp)
-                        else -> Text("No se pierde nada: tus playlists y descargas siguen igual.", color = SpotifyTextSecondary, fontSize = 13.sp)
+                        up.installing -> Text(tr("Instalando…"), color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontSize = 13.sp)
+                        up.needsPermission(context) -> Text(tr("Android te pedirá una vez permiso para que AgommMusic se actualice: actívalo, vuelve aquí y pulsa Actualizar."), color = SpotifyTextSecondary, fontSize = 13.sp)
+                        else -> Text(tr("No se pierde nada: tus playlists y descargas siguen igual."), color = SpotifyTextSecondary, fontSize = 13.sp)
                     }
                 }
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(enabled = !up.installing, onClick = {
                     if (up.needsPermission(context)) up.askPermission(context) else up.updateNow(context)
-                }) { Text(if (up.installing) "Actualizando…" else "Actualizar", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
+                }) { Text(if (up.installing) tr("Actualizando…") else tr("Actualizar"), color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { if (!up.installing) androidx.compose.material3.TextButton(onClick = { up.dismissed = true }) { Text("Luego", color = Color.White) } }
+            dismissButton = { if (!up.installing) androidx.compose.material3.TextButton(onClick = { up.dismissed = true }) { Text(tr("Luego"), color = Color.White) } }
         )
     }
     joinAsk?.let { (id, key, name) ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { joinAsk = null },
             containerColor = Color(0xFF282828),
-            title = { Text("¿Colaborar en «$name»?", color = Color.White, fontWeight = FontWeight.Bold) },
-            text = { Text("Se añadirá a tu biblioteca y podrás añadir y quitar canciones. Los cambios los verán todos los que la tengan.", color = Color.White.copy(alpha = 0.8f)) },
+            title = { Text(tr("¿Colaborar en «{0}»?", name), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text(tr("Se añadirá a tu biblioteca y podrás añadir y quitar canciones. Los cambios los verán todos los que la tengan."), color = Color.White.copy(alpha = 0.8f)) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     joinAsk = null
-                    toast.show("Uniéndote…")
+                    toast.show(tr("Uniéndote…"))
                     appScope.launch {
                         val err = com.example.mussicbrave.AccountSync.joinShared(context, id, key)
                         if (err != null) toast.show(err) else {
                             library.refresh()
                             backStack.removeAll { it is MusicCollection.Curated && it.key == "share-$id" }
-                            toast.show("«$name» ya está en tu biblioteca: añade lo que quieras")
+                            toast.show(tr("«{0}» ya está en tu biblioteca: añade lo que quieras", name))
                         }
                     }
-                }) { Text("Unirme", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
+                }) { Text(tr("Unirme"), color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { joinAsk = null }) { Text("Solo mirar", color = Color.White) } }
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { joinAsk = null }) { Text(tr("Solo mirar"), color = Color.White) } }
         )
     }
 
@@ -411,14 +424,20 @@ fun MussicApp(
         } else if (com.example.mussicbrave.Blend.codeFromLink(link) != null) {
             blendCode = com.example.mussicbrave.Blend.codeFromLink(link)
             showBlend = true
+        } else if (com.example.mussicbrave.Jam.codeFrom(link) != null) {
+            jamCode = com.example.mussicbrave.Jam.codeFrom(link)
+            showJam = true
+        } else if (com.example.mussicbrave.SongLink.parse(link) != null) {
+            val song = com.example.mussicbrave.SongLink.fetch(context, com.example.mussicbrave.SongLink.parse(link)!!)
+            if (song != null) controller.playFrom(listOf(song), 0, tr("Compartida contigo")) else toast.show(tr("No se ha podido abrir la canción"))
         } else if (link.startsWith("agomm://link")) {
-            toast.show("Ya no hace falta el código QR: el móvil se vincula solo con tu cuenta")
+            toast.show(tr("Ya no hace falta el código QR: el móvil se vincula solo con tu cuenta"))
         } else if (shared != null) {
             openSharedPlaylist(shared)
         } else if (YouTubeRepository.extractPlaylistId(link) != null || SpotifyImporter.isSpotifyLink(link)) {
             importState.open(link)
         } else {
-            toast.show("Comparte el enlace de una playlist para importarla")
+            toast.show(tr("Comparte el enlace de una playlist para importarla"))
         }
         onSharedLinkConsumed()
     }
@@ -460,7 +479,7 @@ fun MussicApp(
                         val id = library.importPlaylist(result.title, result.songs)
                         importState.visible = false
                         toast.show(
-                            "Importadas ${songsLabel(result.songs.size)}" + (result.note?.let { " ($it)" } ?: "")
+                            tr("Importadas {0}", songsLabel(result.songs.size)) + (result.note?.let { " ($it)" } ?: "")
                         )
                         isPlayerOpen = false
                         backStack.clear()
@@ -494,13 +513,13 @@ fun MussicApp(
         appScope.launch {
             runCatching { com.example.mussicbrave.Backup.restore(context, uri) }
                 .onSuccess {
-                    toast.show("Biblioteca restaurada: ${it.playlists} playlists y ${it.liked} me gusta")
+                    toast.show(tr("Biblioteca restaurada: {0} playlists y {1} me gusta", it.playlists, it.liked))
                     PlaybackEvents.notifyCarLibraryChanged()
                     // Recargamos la pantalla para que todo (biblioteca, artistas, recomendaciones) salga de la copia
                     kotlinx.coroutines.delay(600)
                     (context as? android.app.Activity)?.recreate()
                 }
-                .onFailure { toast.show(it.message?.takeIf { m -> m.contains("copia") } ?: "No se ha podido restaurar la copia") }
+                .onFailure { toast.show(it.message?.takeIf { m -> m.contains("copia") } ?: tr("No se ha podido restaurar la copia")) }
         }
     }
     val restoreBackup = androidx.activity.compose.rememberLauncherForActivityResult(com.example.mussicbrave.Backup.PickBackup()) { uri ->
@@ -511,10 +530,10 @@ fun MussicApp(
         appScope.launch {
             val found = withContext(Dispatchers.IO) { com.example.mussicbrave.Backup.findDefault(context) }
             if (found != null) {
-                toast.show("Restaurando la copia de Descargas/AgommMusic…")
+                toast.show(tr("Restaurando la copia de Descargas/AgommMusic…"))
                 restoreFrom(found)
             } else {
-                toast.show("No hay copia en Descargas/AgommMusic: selecciona el archivo")
+                toast.show(tr("No hay copia en Descargas/AgommMusic: selecciona el archivo"))
                 restoreBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
             }
         }
@@ -523,20 +542,20 @@ fun MussicApp(
     // Playlist como melodía del Reloj del móvil (Samsung…): un sonido de ~30 min que cambia cada día
     val useInClock: (com.example.mussicbrave.playback.NativeAlarmMix.Source) -> Unit = { source ->
         alarmSheet = null // cerramos Alarmas para que se vean los avisos de progreso
-        toast.show("Preparando «" + source.title + "» para el Reloj… (1-2 min)")
+        toast.show(tr("Preparando «") + source.title + tr("» para el Reloj… (1-2 min)"))
         appScope.launch {
             var lastShown = -1
             val uri = com.example.mussicbrave.playback.NativeAlarmMix.build(context, source) { done, total ->
                 val step = if (total > 0) done * 100 / total / 25 else 0
                 if (step != lastShown && done in 1 until total) {
                     lastShown = step
-                    appScope.launch { toast.show("Preparando el sonido… " + (done * 100 / total) + " %") }
+                    appScope.launch { toast.show(tr("Preparando el sonido… ") + (done * 100 / total) + " %") }
                 }
             }
             if (uri == null) {
-                toast.show("No se ha podido preparar (¿sin conexión o playlist vacía?)")
+                toast.show(tr("No se ha podido preparar (¿sin conexión o playlist vacía?)"))
             } else if (com.example.mussicbrave.playback.NativeAlarmMix.makeDefault(context, uri)) {
-                toast.show("Listo: «AgommMusic · " + source.title + "» es ya el sonido de alarma del móvil")
+                toast.show(tr("Listo: «AgommMusic · ") + source.title + tr("» es ya el sonido de alarma del móvil"))
                 com.example.mussicbrave.playback.NativeAlarm.openClockWithSound(context, uri, source.title)
             } else {
                 // Falta el permiso: lo pedimos y, al volver, se aplica solo (MainActivity.onResume)
@@ -579,10 +598,10 @@ fun MussicApp(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { askWriteSettings = false },
             containerColor = Color(0xFF282828),
-            title = { Text("Que se elija sola", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Que se elija sola"), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Para poner tu música como sonido de alarma del móvil, activa «Permitir modificar ajustes del sistema» para AgommMusic en la siguiente pantalla y vuelve atrás.",
+                    tr("Para poner tu música como sonido de alarma del móvil, activa «Permitir modificar ajustes del sistema» para AgommMusic en la siguiente pantalla y vuelve atrás."),
                     color = SpotifyTextSecondary
                 )
             },
@@ -594,7 +613,7 @@ fun MussicApp(
                             Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
                         )
                     }
-                }) { Text("Permitir", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
+                }) { Text(tr("Permitir"), color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = {
@@ -604,7 +623,7 @@ fun MussicApp(
                         com.example.mussicbrave.playback.NativeAlarmMix.setPendingDefault(context, null, null)
                         com.example.mussicbrave.playback.NativeAlarm.openClockWithSound(context, u, t)
                     }
-                }) { Text("Ahora no", color = Color.White) }
+                }) { Text(tr("Ahora no"), color = Color.White) }
             }
         )
     }
@@ -622,10 +641,10 @@ fun MussicApp(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = close,
             containerColor = Color(0xFF282828),
-            title = { Text("¿Vienes de otro móvil?", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text(tr("¿Vienes de otro móvil?"), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Si tienes una copia de AgommMusic (Descargas/AgommMusic/AgommMusic-copia.json), recupera tus playlists, me gusta y gustos en un momento.",
+                    tr("Si tienes una copia de AgommMusic (Descargas/AgommMusic/AgommMusic-copia.json), recupera tus playlists, me gusta y gustos en un momento."),
                     color = SpotifyTextSecondary
                 )
             },
@@ -633,9 +652,9 @@ fun MussicApp(
                 androidx.compose.material3.TextButton(onClick = {
                     close()
                     startRestore()
-                }) { Text("Restaurar copia", color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
+                }) { Text(tr("Restaurar copia"), color = com.example.mussicbrave.ui.theme.SpotifyGreen, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = close) { Text("Empezar de cero", color = Color.White) } }
+            dismissButton = { androidx.compose.material3.TextButton(onClick = close) { Text(tr("Empezar de cero"), color = Color.White) } }
         )
     }
 
@@ -697,20 +716,20 @@ fun MussicApp(
             showPlaylistOptions = { playlistOptions = it },
             toggleLike = { song ->
                 val liked = library.toggleLike(song)
-                toast.show(if (liked) "Añadida a Tus me gusta" else "Eliminada de Tus me gusta")
+                toast.show(if (liked) tr("Añadida a Tus me gusta") else tr("Eliminada de Tus me gusta"))
             },
             createPlaylist = { showCreateMenu = true },
             openSettings = { showSettings = true },
             download = { songs ->
                 OfflineDownloads.enqueue(songs)
                 toast.show(
-                    if (OfflineDownloads.wifiOnly && !OfflineDownloads.isOnWifi()) "Se descargará cuando tengas Wi-Fi (sin gastar datos)"
-                    else if (songs.size == 1) "Descargando…" else "Descargando ${songsLabel(songs.size)}"
+                    if (OfflineDownloads.wifiOnly && !OfflineDownloads.isOnWifi()) tr("Se descargará cuando tengas Wi-Fi (sin gastar datos)")
+                    else if (songs.size == 1) tr("Descargando…") else tr("Descargando {0}", songsLabel(songs.size))
                 )
             },
             removeDownload = { songs ->
                 OfflineDownloads.remove(songs)
-                toast.show("Descarga eliminada")
+                toast.show(tr("Descarga eliminada"))
             },
             saveSongs = { title, songs -> savingSongs = title to songs },
             goToSearch = {
@@ -721,7 +740,8 @@ fun MussicApp(
             openStats = { showStats = true },
             openAlarms = { alarmSheet = AlarmSheetRequest() },
             openPcRemote = { showPcRemote = true },
-            openBlend = { showBlend = true }
+            openBlend = { showBlend = true },
+            openJam = { showJam = true }
         )
     }
 
@@ -730,10 +750,10 @@ fun MussicApp(
 
     CompositionLocalProvider(
         LocalDownloadedIds provides downloadedMap.keys,
-        LocalDownloadedSongs provides downloadedMap.values.toList().asReversed(),
+        LocalDownloadedSongs provides downloadedMap.values.filter { it.id !in mixDownloads }.asReversed(),
         com.example.mussicbrave.ui.components.LocalAddToQueue provides { song ->
             controller.addToQueue(song)
-            toast.show("Añadida a la cola")
+            toast.show(tr("Añadida a la cola"))
         }
     ) {
     Box(
@@ -837,7 +857,7 @@ fun MussicApp(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Playlist copiada", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Playlist copiada"), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             parsed?.name.orEmpty(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -846,9 +866,9 @@ fun MussicApp(
                     androidx.compose.material3.TextButton(onClick = {
                         parsed?.let { openSharedPlaylist(it) }
                         clipboardPlaylist = null
-                    }) { Text("Abrir", color = Color.White, fontWeight = FontWeight.Black) }
+                    }) { Text(tr("Abrir"), color = Color.White, fontWeight = FontWeight.Black) }
                     IconButton(onClick = { clipboardPlaylist = null }) {
-                        Icon(Ico.Close, "Cerrar", tint = Color.White)
+                        Icon(Ico.Close, tr("Cerrar"), tint = Color.White)
                     }
                 }
             }
@@ -948,25 +968,25 @@ fun MussicApp(
             onToggleLike = { actions.toggleLike(song) },
             onPlayOnPc = if (com.example.mussicbrave.PcLink.linkedName == null) null else ({
                 appScope.launch {
-                    toast.show(if (com.example.mussicbrave.PcLink.playOnPc(context, listOf(song), 0, song.title)) "Sonando en el PC" else "No llego al PC: ¿está AgommMusic abierta en el PC?")
+                    toast.show(if (com.example.mussicbrave.PcLink.playOnPc(context, listOf(song), 0, song.title)) tr("Sonando en el PC") else tr("No llego al PC: ¿está AgommMusic abierta en el PC?"))
                 }
             }),
             onUseAsAlarm = {
                 // Alarma NATIVA del móvil: guardamos la canción como sonido y abrimos el Reloj con ella
-                toast.show("Preparando «${song.title}» para tu alarma…")
+                toast.show(tr("Preparando «{0}» para tu alarma…", song.title))
                 appScope.launch {
                     val uri = com.example.mussicbrave.playback.NativeAlarmMix.buildSingle(context, song)
                     if (uri == null) {
-                        toast.show("No se ha podido preparar la canción (¿sin conexión?)")
+                        toast.show(tr("No se ha podido preparar la canción (¿sin conexión?)"))
                     } else if (!com.example.mussicbrave.playback.NativeAlarm.openClockWithSound(context, uri, song.title)) {
-                        toast.show("Guardada en los sonidos de alarma: elígela en el Reloj")
+                        toast.show(tr("Guardada en los sonidos de alarma: elígela en el Reloj"))
                     }
                 }
             },
             onAddToPlaylist = { addToPlaylistSong = song },
             onPlayNext = {
                 controller.playNext(song)
-                toast.show("Se reproducirá a continuación")
+                toast.show(tr("Se reproducirá a continuación"))
             },
             onGoToArtist = { name ->
                 isPlayerOpen = false
@@ -984,24 +1004,24 @@ fun MussicApp(
             onRemoveFromPlaylist = (from as? MusicCollection.UserPlaylist)?.let { pl ->
                 {
                     library.removeFromPlaylist(pl.id, song.id)
-                    toast.show("Eliminada de ${pl.name}")
+                    toast.show(tr("Eliminada de {0}", pl.name))
                 }
             },
             onAddToQueue = {
                 controller.addToQueue(song)
-                toast.show("Añadida a la cola")
+                toast.show(tr("Añadida a la cola"))
             },
             onNotInterested = {
                 appScope.launch {
                     withContext(Dispatchers.IO) { library.hideSong(song) }
-                    toast.show("Vale, no te recomendaremos esta canción")
+                    toast.show(tr("Vale, no te recomendaremos esta canción"))
                     recommendations.refresh(force = true)
                 }
             },
             onHideArtist = {
                 appScope.launch {
                     withContext(Dispatchers.IO) { library.hideArtist(song.artist) }
-                    toast.show("Vale, no te recomendaremos a ${primaryArtist(song.artist)}")
+                    toast.show(tr("Vale, no te recomendaremos a {0}", primaryArtist(song.artist)))
                     recommendations.refresh(force = true)
                 }
             }
@@ -1016,7 +1036,7 @@ fun MussicApp(
             onDismiss = { addToPlaylistSong = null },
             onSelect = { playlist ->
                 library.addToPlaylist(playlist.id, song)
-                toast.show("Añadida a ${playlist.name}")
+                toast.show(tr("Añadida a {0}", playlist.name))
             },
             onNewPlaylist = {
                 pendingSongForNewPlaylist = song
@@ -1038,7 +1058,7 @@ fun MussicApp(
             onPlayOnPc = if (com.example.mussicbrave.PcLink.linkedName == null) null else ({
                 appScope.launch {
                     val songs = library.songsOf(playlist.id)
-                    toast.show(if (com.example.mussicbrave.PcLink.playOnPc(context, songs, 0, playlist.name)) "«" + playlist.name + "» suena en el PC" else "No llego al PC: ¿está AgommMusic abierta en el PC?")
+                    toast.show(if (com.example.mussicbrave.PcLink.playOnPc(context, songs, 0, playlist.name)) "«" + playlist.name + tr("» suena en el PC") else tr("No llego al PC: ¿está AgommMusic abierta en el PC?"))
                     if (songs.isNotEmpty()) showPcRemote = true
                 }
             }),
@@ -1049,19 +1069,33 @@ fun MussicApp(
             onRename = { renamingPlaylist = playlist },
             onAddToOther = {
                 val songs = library.songsOf(playlist.id)
-                if (songs.isEmpty()) toast.show("La playlist está vacía") else savingSongs = playlist.name to songs
+                if (songs.isEmpty()) toast.show(tr("La playlist está vacía")) else savingSongs = playlist.name to songs
             },
             onAddFromOther = { addingInto = playlist },
             onShare = {
                 val songs = library.songsOf(playlist.id)
-                if (songs.isEmpty()) toast.show("La playlist está vacía")
+                if (songs.isEmpty()) toast.show(tr("La playlist está vacía"))
                 else { sharingPlaylistId = playlist.id; sharingPlaylist = playlist.name to songs }
             },
-            onDelete = {
-                backStack.removeAll { it is MusicCollection.UserPlaylist && it.id == playlist.id }
-                library.deletePlaylist(playlist.id)
-                toast.show("Playlist eliminada")
-            }
+            onDelete = { deletingPlaylist = playlist }
+        )
+    }
+
+    deletingPlaylist?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { deletingPlaylist = null },
+            containerColor = Color(0xFF282828),
+            title = { Text(tr("¿Eliminar «{0}»?", playlist.name), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text(tr("Se elimina en todos tus dispositivos y no se puede deshacer."), color = SpotifyTextSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingPlaylist = null
+                    backStack.removeAll { it is MusicCollection.UserPlaylist && it.id == playlist.id }
+                    library.deletePlaylist(playlist.id)
+                    toast.show(tr("Playlist eliminada"))
+                }) { Text(tr("Eliminar"), color = Color(0xFFFF6B6B), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { deletingPlaylist = null }) { Text(tr("Cancelar"), color = Color.White) } }
         )
     }
 
@@ -1071,13 +1105,13 @@ fun MussicApp(
 
     addingInto?.let { target ->
         PickPlaylistSheet(
-            title = "¿Qué playlist quieres añadir a «${target.name}»?",
+            title = tr("¿Qué playlist quieres añadir a «{0}»?", target.name),
             playlists = library.playlists.filter { it.id != target.id },
             covers = library.covers,
             onDismiss = { addingInto = null },
             onPick = { src ->
                 val added = library.addSongsToPlaylist(target.id, library.songsOf(src.id))
-                toast.show(if (added == 0) "Ya estaban todas en ${target.name}" else "Añadidas ${songsLabel(added)} de ${src.name} a ${target.name}")
+                toast.show(if (added == 0) tr("Ya estaban todas en {0}", target.name) else tr("Añadidas {0} de {1} a {2}", songsLabel(added), src.name, target.name))
             }
         )
     }
@@ -1093,8 +1127,8 @@ fun MussicApp(
             onAddTo = { playlist ->
                 val added = library.addSongsToPlaylist(playlist.id, songs)
                 toast.show(
-                    if (added == 0) "Ya estaban todas en ${playlist.name}"
-                    else "Añadidas ${songsLabel(added)} a ${playlist.name}"
+                    if (added == 0) tr("Ya estaban todas en {0}", playlist.name)
+                    else tr("Añadidas {0} a {1}", songsLabel(added), playlist.name)
                 )
             }
         )
@@ -1106,13 +1140,13 @@ fun MussicApp(
             onCreate = { name ->
                 val id = library.importPlaylist(name, songs)
                 creatingFromSongs = null
-                toast.show("Playlist \"$name\" creada con ${songsLabel(songs.distinctBy { it.id }.size)}")
+                toast.show(tr("Playlist \"{0}\" creada con {1}", name, songsLabel(songs.distinctBy { it.id }.size)))
                 isPlayerOpen = false
                 backStack.add(MusicCollection.UserPlaylist(id, name))
             },
-            title = "Nueva playlist",
+            title = tr("Nueva playlist"),
             initialName = title.take(60),
-            confirmLabel = "Crear"
+            confirmLabel = tr("Crear")
         )
     }
 
@@ -1125,11 +1159,11 @@ fun MussicApp(
                 val index = backStack.indexOfFirst { it is MusicCollection.UserPlaylist && it.id == playlist.id }
                 if (index >= 0) backStack[index] = MusicCollection.UserPlaylist(playlist.id, name)
                 renamingPlaylist = null
-                toast.show("Playlist renombrada")
+                toast.show(tr("Playlist renombrada"))
             },
-            title = "Cambiar nombre",
+            title = tr("Cambiar nombre"),
             initialName = playlist.name,
-            confirmLabel = "Guardar"
+            confirmLabel = tr("Guardar")
         )
     }
 
@@ -1147,6 +1181,8 @@ fun MussicApp(
     alarmSheet?.let { request ->
         AlarmSheet(library = library, request = request, onDismiss = { alarmSheet = null; library.refresh() }, onUseInClock = useInClock)
     }
+
+    if (showJam) JamScreen(jamCode, controller.currentSong) { showJam = false; jamCode = null }
 
     if (showBlend) {
         BlendSheet(
@@ -1177,18 +1213,18 @@ fun MussicApp(
             cacheBytes = cacheBytes,
             downloadBytes = downloadBytes,
             onClearDownloads = {
-                OfflineDownloads.remove(downloadedMap.values.toList())
-                toast.show("Descargas borradas")
+                OfflineDownloads.remove(downloadedMap.values.filter { it.id !in mixDownloads })
+                toast.show(tr("Descargas borradas"))
             },
             onClearCache = {
                 appScope.launch {
                     withContext(Dispatchers.IO) { AudioCache.clear(context) }
-                    toast.show("Caché borrada")
+                    toast.show(tr("Caché borrada"))
                 }
             },
             onClearHistory = {
                 library.clearHistory()
-                toast.show("Historial borrado")
+                toast.show(tr("Historial borrado"))
             },
             onOpenEqualizer = { showEqualizer = true },
             onOpenStats = { showStats = true },
@@ -1196,16 +1232,17 @@ fun MussicApp(
             onExportBackup = {
                 appScope.launch {
                     withContext(Dispatchers.IO) { com.example.mussicbrave.Backup.autoBackupIfDue(context, force = true) }
-                    toast.show("Copia guardada en Descargas/AgommMusic")
+                    toast.show(tr("Copia guardada en Descargas/AgommMusic"))
                 }
             },
             onRestoreBackup = { startRestore() },
             onLinkPc = startPcLink,
             onSpotifyAccount = { showSpotifyAccount = true },
+            onYtAccount = { showYtAccount = true },
             onPcRemote = { showPcRemote = true },
             onSyncPc = {
                 appScope.launch {
-                    toast.show(if (com.example.mussicbrave.PcLink.sync(context, library)) "Sincronizado con el PC" else "No llego al PC: ¿está AgommMusic abierta en el PC?")
+                    toast.show(if (com.example.mussicbrave.PcLink.sync(context, library)) tr("Sincronizado con el PC") else tr("No llego al PC: ¿está AgommMusic abierta en el PC?"))
                 }
             },
             onDismiss = { showSettings = false }
@@ -1216,7 +1253,7 @@ fun MussicApp(
         CloudSheet(
             onDismiss = { com.example.mussicbrave.CloudAccount.showSheet = false },
             onRestored = { s ->
-                toast.show("Biblioteca restaurada de la nube: ${s.playlists} playlists y ${s.liked} me gusta")
+                toast.show(tr("Biblioteca restaurada de la nube: {0} playlists y {1} me gusta", s.playlists, s.liked))
                 PlaybackEvents.notifyCarLibraryChanged()
                 appScope.launch {
                     // Recargamos la pantalla para que todo salga de la copia
@@ -1238,7 +1275,7 @@ fun MussicApp(
                         .putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
                         .putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
                     runCatching { (context as? android.app.Activity)?.startActivityForResult(intent, 0) ?: context.startActivity(intent) }
-                        .onFailure { toast.show("Tu móvil no tiene ecualizador del sistema") }
+                        .onFailure { toast.show(tr("Tu móvil no tiene ecualizador del sistema")) }
                 }
             },
         )
@@ -1260,21 +1297,26 @@ fun MussicApp(
             onSpotifyAccount = {
                 importState.visible = false
                 showSpotifyAccount = true
+            },
+            onYtAccount = {
+                importState.visible = false
+                showYtAccount = true
             }
         )
     }
 
-    if (showSpotifyAccount) {
+    if (showSpotifyAccount || showYtAccount) {
         SpotifyAccountSheet(
+            yt = showYtAccount,
             importedNames = library.playlists.map { it.name }.toSet(),
-            onDismiss = { showSpotifyAccount = false },
+            onDismiss = { showSpotifyAccount = false; showYtAccount = false },
             onImported = { title, songs -> library.importPlaylist(title, songs) },
             onLiked = { songs -> library.likeAll(songs) },
             onFinished = { lists, songs, failed ->
-                showSpotifyAccount = false
+                showSpotifyAccount = false; showYtAccount = false
                 toast.show(
-                    if (lists == 0) "No se ha podido importar nada de Spotify"
-                    else "Importadas $lists listas (${songsLabel(songs)})" + if (failed > 0) " · $failed han fallado" else ""
+                    if (lists == 0) tr("No se ha podido importar nada")
+                    else tr("Importadas {0} listas ({1})", lists, songsLabel(songs)) + if (failed > 0) tr(" · {0} han fallado", failed) else ""
                 )
                 if (lists > 0) {
                     isPlayerOpen = false
@@ -1300,7 +1342,7 @@ fun MussicApp(
                 pendingSongForNewPlaylist?.let { library.addToPlaylist(id, it) }
                 showCreatePlaylist = false
                 pendingSongForNewPlaylist = null
-                toast.show("Playlist \"$name\" creada")
+                toast.show(tr("Playlist \"{0}\" creada", name))
                 backStack.add(MusicCollection.UserPlaylist(id, name))
             }
         )

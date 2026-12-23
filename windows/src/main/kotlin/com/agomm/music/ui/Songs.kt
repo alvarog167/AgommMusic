@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import kotlinx.coroutines.launch
@@ -78,7 +79,7 @@ fun SongRow(
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
                 if (hovered) {
-                    Icon(Ico.PlayArrow, "Reproducir", tint = Color.White, modifier = Modifier.size(20.dp).clickable(onClick = onPlay))
+                    Icon(Ico.PlayArrow, tr("Reproducir"), tint = Color.White, modifier = Modifier.size(20.dp).clickable(onClick = onPlay))
                 } else if (isCurrent && Player.isPlaying) {
                     Equalizer()
                 } else {
@@ -92,7 +93,7 @@ fun SongRow(
                 Text(song.title, color = if (isCurrent) Green else TextMain, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (com.agomm.music.Downloads.isDownloaded(song.id)) {
-                        Icon(Ico.DownloadForOffline, "Descargada", tint = Green, modifier = Modifier.size(14.dp))
+                        Icon(Ico.DownloadForOffline, tr("Descargada"), tint = Green, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     ArtistLink(song.artist)
@@ -103,7 +104,7 @@ fun SongRow(
                 LikeButton(liked, 18.dp) { toggleLike(song) }
             } else Spacer(Modifier.width(32.dp))
             Box {
-                HoverIcon(Ico.MoreHoriz, "Más", tint = if (hovered) TextSub else Color.Transparent, size = 20.dp) { menu = true }
+                HoverIcon(Ico.MoreHoriz, tr("Más"), tint = if (hovered) TextSub else Color.Transparent, size = 20.dp) { menu = true }
                 SongMenu(song, menu, playlistId) { menu = false }
             }
         }
@@ -112,31 +113,33 @@ fun SongRow(
 
 fun toggleLike(song: Song) {
     val now = LibraryStore.toggleLike(song)
-    Nav.toast(if (now) "Añadida a Tus me gusta" else "Quitada de Tus me gusta")
+    Nav.toast(if (now) tr("Añadida a Tus me gusta") else tr("Quitada de Tus me gusta"))
 }
 
 @Composable
 fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onDismiss: () -> Unit) {
     DropdownMenu(expanded, onDismiss, containerColor = Elevated, shape = RoundedCornerShape(6.dp)) {
-        MenuItem(Ico.SkipNext, "Reproducir a continuación") { Player.playNext(song); Nav.toast("Sonará a continuación"); onDismiss() }
-        MenuItem(Ico.QueueMusic, "Añadir a la cola") { Player.addToQueue(song); Nav.toast("Añadida a la cola"); onDismiss() }
-        MenuItem(Ico.PlaylistAdd, "Añadir a playlist") { Nav.addToPlaylist = song; onDismiss() }
+        MenuItem(Ico.SkipNext, tr("Reproducir a continuación")) { Player.playNext(song); Nav.toast(tr("Sonará a continuación")); onDismiss() }
+        MenuItem(Ico.QueueMusic, tr("Añadir a la cola")) { Player.addToQueue(song); Nav.toast(tr("Añadida a la cola")); onDismiss() }
+        if (com.agomm.music.Jam.room != null) MenuItem(Ico.Group, tr("Añadir al Jam")) { com.agomm.music.Jam.add(song); Nav.toast(tr("Añadida al Jam")); onDismiss() }
+        MenuItem(Ico.Share, tr("Compartir")) { Nav.share = ToShare(song.title, listOf(song), song = song); onDismiss() }
+        MenuItem(Ico.PlaylistAdd, tr("Añadir a playlist")) { Nav.addToPlaylist = song; onDismiss() }
         val liked = LibraryStore.isLiked(song.id)
-        MenuItem(if (liked) Ico.Favorite else Ico.FavoriteBorder, if (liked) "Quitar de Tus me gusta" else "Guardar en Tus me gusta") {
+        MenuItem(if (liked) Ico.Favorite else Ico.FavoriteBorder, if (liked) tr("Quitar de Tus me gusta") else tr("Guardar en Tus me gusta")) {
             toggleLike(song); onDismiss()
         }
-        MenuItem(Ico.Radio, "Ir a la radio de la canción") { Player.startRadio(song); onDismiss() }
+        MenuItem(Ico.Radio, tr("Ir a la radio de la canción")) { Player.startRadio(song); onDismiss() }
         // Un «Ir a …» por cada artista de la canción
         val artists = com.agomm.music.splitArtists(song.artist)
-        if (artists.size <= 1) MenuItem(Ico.Person, "Ir al artista") { openArtist(com.agomm.music.primaryArtist(song.artist)); onDismiss() }
-        else artists.forEach { name -> MenuItem(Ico.Person, "Ir a $name") { openArtist(name); onDismiss() } }
+        if (artists.size <= 1) MenuItem(Ico.Person, tr("Ir al artista")) { openArtist(com.agomm.music.primaryArtist(song.artist)); onDismiss() }
+        else artists.forEach { name -> MenuItem(Ico.Person, tr("Ir a {0}", name)) { openArtist(name); onDismiss() } }
         if (com.agomm.music.Downloads.isDownloaded(song.id)) {
-            MenuItem(Ico.FolderOpen, "Mostrar en la carpeta") { com.agomm.music.Downloads.reveal(song.id); onDismiss() }
+            MenuItem(Ico.FolderOpen, tr("Mostrar en la carpeta")) { com.agomm.music.Downloads.reveal(song.id); onDismiss() }
         }
         if (playlistId != null) {
-            MenuItem(Ico.RemoveCircleOutline, "Quitar de esta playlist") {
+            MenuItem(Ico.RemoveCircleOutline, tr("Quitar de esta playlist")) {
                 LibraryStore.removeFromPlaylist(playlistId, song.id)
-                Nav.toast("Quitada de la playlist")
+                Nav.toast(tr("Quitada de la playlist"))
                 onDismiss()
             }
         }
@@ -176,12 +179,12 @@ fun AddToPlaylistDialog() {
     AlertDialog(
         onDismissRequest = { Nav.addToPlaylist = null },
         containerColor = Elevated,
-        title = { Text("Añadir a playlist", color = TextMain, fontWeight = FontWeight.Bold) },
+        title = { Text(tr("Añadir a playlist"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 420.dp)) {
                 if (creating) {
                     OutlinedTextField(
-                        name, { name = it }, singleLine = true, placeholder = { Text("Nombre de la playlist") },
+                        name, { name = it }, singleLine = true, placeholder = { Text(tr("Nombre de la playlist")) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = TextMain, unfocusedTextColor = TextMain,
                             focusedBorderColor = Green, cursorColor = Green
@@ -195,14 +198,14 @@ fun AddToPlaylistDialog() {
                                 Icon(Ico.Add, null, tint = TextMain)
                             }
                             Spacer(Modifier.width(12.dp))
-                            Text("Nueva playlist", color = TextMain, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Nueva playlist"), color = TextMain, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     LazyColumn {
                         items(LibraryStore.playlists, key = { it.id }) { p ->
                             HoverRow(Modifier.fillMaxWidth(), onClick = {
                                 val added = LibraryStore.addToPlaylist(p.id, song)
-                                Nav.toast(if (added) "Añadida a " + p.name else "Ya estaba en " + p.name)
+                                Nav.toast(if (added) tr("Añadida a ") + p.name else tr("Ya estaba en ") + p.name)
                                 Nav.addToPlaylist = null
                             }) {
                                 Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,12 +227,12 @@ fun AddToPlaylistDialog() {
                 if (name.isNotBlank()) {
                     val id = LibraryStore.createPlaylist(name.trim())
                     LibraryStore.addToPlaylist(id, song)
-                    Nav.toast("Creada «" + name.trim() + "»")
+                    Nav.toast(tr("Creada «") + name.trim() + "»")
                     Nav.addToPlaylist = null
                 }
-            }) { Text("Crear", color = Green, fontWeight = FontWeight.Bold) }
+            }) { Text(tr("Crear"), color = Green, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = { Nav.addToPlaylist = null }) { Text("Cancelar", color = TextMain) } }
+        dismissButton = { TextButton(onClick = { Nav.addToPlaylist = null }) { Text(tr("Cancelar"), color = TextMain) } }
     )
 }
 
@@ -273,6 +276,6 @@ fun openArtist(name: String) {
     artistScope.launch {
         val a = com.agomm.music.YouTubeMusic.artistNamed(name)
         if (a != null) Nav.go(Screen.ArtistView(a.first, a.second))
-        else Nav.toast(if (com.agomm.music.YouTubeMusic.resting) "YouTube Music no responde ahora. Prueba en un minuto" else "No se ha encontrado a $name")
+        else Nav.toast(if (com.agomm.music.YouTubeMusic.resting) tr("YouTube Music no responde ahora. Prueba en un minuto") else tr("No se ha encontrado a {0}", name))
     }
 }

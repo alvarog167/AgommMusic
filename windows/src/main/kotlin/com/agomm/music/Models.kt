@@ -53,7 +53,7 @@ private val artistSeparators = Regex("""\s*(?:,|&|·|•|\s(?:ft\.?|feat\.?|feat
 fun splitArtists(artist: String): List<String> =
     artist.split(artistSeparators).map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf(artist.trim()) }
 
-fun songsLabel(count: Int) = if (count == 1) "1 canción" else "$count canciones"
+fun songsLabel(count: Int) = if (count == 1) tr("1 canción") else tr("{0} canciones", count)
 
 fun formatTime(ms: Long): String {
     if (ms < 0) return "0:00"

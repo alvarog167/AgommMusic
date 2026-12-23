@@ -152,16 +152,16 @@ final class PcLink: ObservableObject {
 
     func pair(_ text: String) async -> String {
         guard let qr = PcLink.parse(text) else {
-            return text.hasPrefix("agomm://link") ? "Actualiza AgommMusic en el PC y escanea el código nuevo" : "Ese QR no es de AgommMusic para Windows"
+            return text.hasPrefix("agomm://link") ? tr("Actualiza AgommMusic en el PC y escanea el código nuevo") : tr("Ese QR no es de AgommMusic para Windows")
         }
         let priv = P256.KeyAgreement.PrivateKey()
         let mine = priv.publicKey.derRepresentation.base64EncodedString()
         let id = UUID().uuidString
-        guard let sealed = Seal.seal(qr.token, ["id": id, "ts": nowMs(), "path": "/pair", "body": ["v": 3, "pub": mine, "device": UIDevice.current.name] as [String: Any]]) else { return "No se ha podido vincular" }
+        guard let sealed = Seal.seal(qr.token, ["id": id, "ts": nowMs(), "path": "/pair", "body": ["v": 3, "pub": mine, "device": UIDevice.current.name] as [String: Any]]) else { return tr("No se ha podido vincular") }
         for port in qr.port...(qr.port + 2) {
             for host in qr.hosts {
                 guard let body = await PcLink.direct(host, port, sealed, qr.token, id, 12) else { continue }
-                guard let secret = Seal.pairSecret(priv, mine: mine, qr: qr.token, pc: body["pub"].str ?? ""), Keychain.set(secret) else { return "No se ha podido vincular" }
+                guard let secret = Seal.pairSecret(priv, mine: mine, qr: qr.token, pc: body["pub"].str ?? ""), Keychain.set(secret) else { return tr("No se ha podido vincular") }
                 stop()
                 link = Link(hosts: qr.hosts, port: port, token: secret, name: qr.name)
                 d.set(qr.hosts, forKey: "pc_hosts")
@@ -171,10 +171,10 @@ final class PcLink: ObservableObject {
                 d.removeObject(forKey: "pc_temp")
                 name = qr.name
                 start()
-                return await sync(gap: 0) ? "Vinculado con \(qr.name): tus playlists ya están en el PC" : "Vinculado con \(qr.name). Se sincronizará enseguida"
+                return await sync(gap: 0) ? tr("Vinculado con {0}: tus playlists ya están en el PC", qr.name) : tr("Vinculado con {0}. Se sincronizará enseguida", qr.name)
             }
         }
-        return "No llego al PC. Comprueba que estáis en la misma Wi-Fi, que el código no ha caducado y que AgommMusic tiene permiso de «Red local»"
+        return tr("No llego al PC. Comprueba que estáis en la misma Wi-Fi, que el código no ha caducado y que AgommMusic tiene permiso de «Red local»")
     }
 
     // MARK: Vincular con la cuenta (sin QR)
@@ -417,8 +417,8 @@ final class PcLink: ObservableObject {
         if handoff.exists {
             let songs = handoff["songs"].arr.compactMap { Song(json: $0) }
             if !songs.isEmpty {
-                Player.shared.play(songs, source: handoff["source"].str ?? "Desde el PC", startAt: (handoff["pos"].double ?? 0) / 1000)
-                Toast.shared.show("Sigues escuchando en el iPhone")
+                Player.shared.play(songs, source: handoff["source"].str ?? tr("Desde el PC"), startAt: (handoff["pos"].double ?? 0) / 1000)
+                Toast.shared.show(tr("Sigues escuchando en el iPhone"))
             }
         }
         let hosts = Array(r["hosts"].arr.compactMap { $0.str }.filter(PcLink.isPrivate).prefix(8))
@@ -443,8 +443,8 @@ final class PcLink: ObservableObject {
         if handoff.exists {
             let songs = handoff["songs"].arr.compactMap { Song(json: $0) }
             if !songs.isEmpty {
-                Player.shared.play(songs, source: handoff["source"].str ?? "Desde el PC", startAt: (handoff["pos"].double ?? 0) / 1000)
-                Toast.shared.show("Sigues escuchando en el iPhone")
+                Player.shared.play(songs, source: handoff["source"].str ?? tr("Desde el PC"), startAt: (handoff["pos"].double ?? 0) / 1000)
+                Toast.shared.show(tr("Sigues escuchando en el iPhone"))
             }
         }
         let hosts = Array(r["hosts"].arr.compactMap { $0.str }.filter(PcLink.isPrivate).prefix(8))
@@ -472,7 +472,7 @@ final class PcLink: ObservableObject {
             case "remove": if let pid { lib.remove(op["songId"].str ?? "", from: pid, fromPc: true) }
             case "create":
                 let n = op["name"].str ?? ""
-                let id = lib.create(n.isEmpty ? "Playlist del PC" : n, fromPc: true)
+                let id = lib.create(n.isEmpty ? tr("Playlist del PC") : n, fromPc: true)
                 if let t = op["playlist"].int64 { temp[String(t)] = Int(id) }
             case "rename": if let pid { lib.rename(pid, op["name"].str ?? "", fromPc: true) }
             case "delete": if let pid { lib.delete(pid, fromPc: true) }

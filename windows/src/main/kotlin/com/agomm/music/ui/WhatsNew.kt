@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,71 +29,79 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 30
+private const val VERSION = 32
 
-private val news = listOf(
-    Ico.Lyrics to "Las letras van mucho más a la par de la voz: la app escucha la canción, elige la letra que mejor encaja y la cuadra, también si el vídeo trae una intro",
-    Ico.MusicNote to "La letra se mueve suave, sin tirones",
-    Ico.AutoAwesome to "Iconos nuevos en toda la app: más limpios, finos y redondeados",
-    Ico.OndemandVideo to "Arreglado: a veces salían franjas verdes a los lados del videoclip",
-    Ico.Person to "Arreglado: pulsar el nombre de un artista lleva siempre a su perfil, también desde la barra de abajo, la cola y la búsqueda",
-    Ico.Lyrics to "Letra nueva: más grande, con cada palabra encendiéndose justo cuando se canta, también con el videoclip puesto",
-    Ico.MusicNote to "La canción ampliada estrena diseño: portada grande y la letra al lado",
-    Ico.AutoAwesome to "Las sugerencias aciertan mucho más: tienen en cuenta a qué hora escuchas cada cosa, lo que repites, lo que saltas y lo que has dejado de poner",
-    Ico.Bedtime to "«Para esta tarde», «Para esta noche»…: una lista en Inicio con lo que sueles poner a esa hora y canciones nuevas del estilo",
-    Ico.OndemandVideo to "Videoclips en Windows con mejor calidad, sin el borde feo y sin quedarse colgados",
-    Ico.OndemandVideo to "Los videoclips cargan casi al momento y aparecen en más canciones. Si el videoclip dura distinto que la canción, al pulsar «Vídeo» suena con su propio audio",
-    Ico.Insights to "AgommMusic gasta mucho menos procesador en Windows, sobre todo en pausa",
-    Ico.CheckCircle to "Menos canciones «no disponibles»: si YouTube corta el audio, la app lo intenta por otro camino",
-    Ico.LibraryMusic to "Spotify en Ajustes: vincula tu cuenta, importa cuando quieras o desvincúlala",
-    Ico.CheckCircle to "Arreglado: las actualizaciones a veces se repetían una y otra vez",
-    Ico.Autorenew to "El modo vídeo empieza en un par de segundos y el de la siguiente canción ya está preparado",
-    Ico.Lyrics to "Las letras salen mucho antes y se guardan; si no hay letra sincronizada, se muestra la de YouTube Music",
-    Ico.Insights to "AgommMusic usa la mitad de memoria en Windows",
-    Ico.PictureInPictureAlt to "El reproductor flotante ya no lleva la barra de Windows: tiene sus propios botones y se mueve arrastrándolo",
-    Ico.Person to "Si una canción tiene varios artistas, pulsa el nombre de cualquiera para ir a su perfil",
-    Ico.LibraryMusic to "Importa desde tu cuenta de Spotify: entra con tu cuenta y elige qué traer: tus Me gusta y todas tus listas, también las privadas. Botón + → Importar de Spotify / YouTube",
-    Ico.Favorite to "Tus Me gusta de Spotify pueden ir directos a tus Me gusta de AgommMusic, sin repetir las que ya tienes",
-    Ico.Mic to "Letras en modo karaoke: la línea se ilumina palabra a palabra mientras suena",
-    Ico.OndemandVideo to "Modo vídeo: en la pantalla completa del reproductor, pulsa el botón de vídeo y ves el videoclip de la canción sin que se corte la música",
-    Ico.AutoAwesome to "Aleatorio inteligente: pulsa aleatorio dos veces y se mezclan en la cola canciones recomendadas parecidas (salen con un destello)",
-    Ico.Favorite to "Dar me gusta tiene animación: el corazón salta y suelta un anillo de puntitos, como en el móvil",
-    Ico.Wifi to "Nueva web: music.gomezcloud.es, para descargar AgommMusic en Android, Windows y iPhone",
-    Ico.Gavel to "AgommMusic es software libre (GPLv3). En Ajustes tienes la privacidad, las condiciones de uso y las licencias",
-    Ico.Delete to "Puedes borrar tu cuenta también desde la web: music.gomezcloud.es/ayuda/borrar-cuenta",
-    Ico.ContentPaste to "Importar de Spotify: además del enlace (listas enteras, sin límite), ahora puedes importar el archivo .csv que descargas en exportify.app",
-    Ico.Link to "Comparte tus playlists con un enlace: quien lo abra la ve en AgommMusic (o en una web si no tiene la app) y puede guardarla. Botón de compartir en la cabecera de la playlist",
-    Ico.GroupAdd to "Playlists colaborativas: con «Invitar a colaborar», tus amigos pueden añadir y quitar canciones; lo que cambia uno lo veis todos en segundos",
-    Ico.LibraryAdd to "Mete una playlist entera en otra: iconos «Añadir a otra playlist» y «Añadir canciones de otra playlist» en la cabecera",
-    Ico.Album to "Llega «Tu 2026»: tu artista y tu canción del año, tus minutos, tu mes más musical y más. Entra en Tu resumen",
-    Ico.SwapVert to "El scroll ahora es suave: la rueda desliza con inercia y las filas aparecen con una animación",
-    Ico.VolumeUp to "Igualar volumen: todas las canciones suenan parecido, sin saltos de una a otra (Ajustes)",
-    Ico.MusicNote to "Tus mixes de «Hecho para ti» cambian cada día: otras canciones de tus artistas y nuevas recomendaciones, sin repetir lo de ayer",
-    Ico.Insights to "«Tu resumen» ya no cuenta dos veces las escuchas que llegan del móvil y de tu cuenta",
-    Ico.Person to "Ahora entras con tu cuenta: tus playlists, me gusta, artistas y estadísticas son los mismos en el PC, el móvil y el iPhone",
-    Ico.PhoneAndroid to "El móvil y el iPhone se vinculan solos con el PC al entrar con tu cuenta: ya no hace falta escanear el QR",
-    Ico.Autorenew to "Tu biblioteca se sincroniza sola una vez al día, y cuando quieras desde Ajustes → Tu cuenta → «Sincronizar ahora»",
-    Ico.SystemUpdate to "Cada vez que abres la app te avisa si hay versión nueva: pulsas «Actualizar» y se pone sola (si la app está en segundo plano, sale un aviso junto al reloj)",
-    Ico.PictureInPictureAlt to "En el Administrador de tareas ahora sale «AgommMusic» con su icono, en vez de Java",
-    Ico.Wifi to "AgommMusic tiene dirección propia: las actualizaciones llegan ahora desde music.gomezcloud.es",
-    Ico.FolderOpen to "Elige dónde guardar las descargas: Ajustes → Carpeta de descargas (las que ya tenías se mueven solas)",
-    Ico.Autorenew to "Se actualiza sola: descarga la versión nueva y la pone al volver a abrir",
-    Ico.Folder to "Las descargas están en Música\\AgommMusic con el nombre de la canción, y puedes abrir la carpeta desde la app",
-    Ico.Insights to "Tu resumen cuenta lo que escuchas en el PC y en el móvil",
-    Ico.Search to "Busca dentro de tu biblioteca (también por las canciones de cada playlist), flechas en las estanterías y barras de desplazamiento",
-    Ico.AutoAwesome to "Aspecto nuevo: la letra del móvil, luz del color de la portada, paneles redondeados y más sitio para la música",
-    Ico.Lock to "Vincular es más seguro: código de un solo uso y claves protegidas",
-    Ico.PictureInPictureAlt to "Nueva barra de la ventana integrada en la app, con inicio y buscador arriba como en Spotify",
-    Ico.PlayArrow to "Los mismos botones que en el móvil: play redondo animado, rebote al pulsar y el aleatorio del móvil",
-    Ico.Cloud to "El móvil se conecta también fuera de casa, sin instalar nada, y ahora todo va cifrado (también en casa)",
-    Ico.Tune to "Pantalla completa con visualizador, letra, cola y artista (pulsa la portada o Ctrl+F)",
-    Ico.Keyboard to "Ctrl+K para ir rápido a cualquier playlist, canción o artista · F1 para ver todos los atajos",
-    Ico.MusicNote to "Las teclas multimedia del teclado funcionan aunque la ventana no esté delante",
-    Ico.PhoneAndroid to "Desde el móvil: mando del PC, «Escuchar en el PC» en el mismo segundo y temporizador",
-    Ico.SwapVert to "Ordena tus playlists y la cola arrastrando (se aplica también en el móvil)",
-    Ico.Palette to "Elige el color de la app y pliega la barra lateral para tener más espacio",
-    Ico.Search to "Búsqueda con artistas, álbumes, sugerencias y portadas en «Explorar todo»",
-    Ico.Download to "Importa de Spotify o YouTube, descarga para escuchar sin conexión y comparte"
+private val news: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+    Ico.Group to tr("Jam: una cola entre todos. Crea uno en Biblioteca → Jam, tus amigos entran con el QR, el código o el enlace, añaden canciones y votan cuál suena después"),
+    Ico.LibraryMusic to tr("Trae tus playlists y tus Me gusta de YouTube Music con tu cuenta de Google. AgommMusic no guarda esa sesión. Ajustes → YouTube Music"),
+    Ico.PhoneAndroid to tr("Chromecast: manda la música a la tele o al altavoz desde el botón de aparatos del reproductor"),
+    Ico.AutoAwesome to tr("Diez mixes diarios según tus gustos. Con «Mixes sin conexión», en Ajustes, los 5 primeros se bajan solos cada día con Wi-Fi"),
+    Ico.Search to tr("Al poner una canción desde la búsqueda, lo que sigue es su radio: el mismo artista y otros del estilo"),
+    Ico.Person to tr("AgommMusic en inglés: se pone sola en el idioma de tu aparato, y puedes cambiarlo en Ajustes"),
+    Ico.Link to tr("Los enlaces y las imágenes que compartes llevan ahora la portada de la playlist y el logo de AgommMusic"),
+    Ico.Lock to tr("Si la app falla, nos llega un aviso anónimo para arreglarlo. Lo contamos en la política de privacidad, que hemos puesto al día"),
+    Ico.Lyrics to tr("Las letras van mucho más a la par de la voz: la app escucha la canción, elige la letra que mejor encaja y la cuadra, también si el vídeo trae una intro"),
+    Ico.MusicNote to tr("La letra se mueve suave, sin tirones"),
+    Ico.AutoAwesome to tr("Iconos nuevos en toda la app: más limpios, finos y redondeados"),
+    Ico.OndemandVideo to tr("Arreglado: a veces salían franjas verdes a los lados del videoclip"),
+    Ico.Person to tr("Arreglado: pulsar el nombre de un artista lleva siempre a su perfil, también desde la barra de abajo, la cola y la búsqueda"),
+    Ico.Lyrics to tr("Letra nueva: más grande, con cada palabra encendiéndose justo cuando se canta, también con el videoclip puesto"),
+    Ico.MusicNote to tr("La canción ampliada estrena diseño: portada grande y la letra al lado"),
+    Ico.AutoAwesome to tr("Las sugerencias aciertan mucho más: tienen en cuenta a qué hora escuchas cada cosa, lo que repites, lo que saltas y lo que has dejado de poner"),
+    Ico.Bedtime to tr("«Para esta tarde», «Para esta noche»…: una lista en Inicio con lo que sueles poner a esa hora y canciones nuevas del estilo"),
+    Ico.OndemandVideo to tr("Videoclips en Windows con mejor calidad, sin el borde feo y sin quedarse colgados"),
+    Ico.OndemandVideo to tr("Los videoclips cargan casi al momento y aparecen en más canciones. Si el videoclip dura distinto que la canción, al pulsar «Vídeo» suena con su propio audio"),
+    Ico.Insights to tr("AgommMusic gasta mucho menos procesador en Windows, sobre todo en pausa"),
+    Ico.CheckCircle to tr("Menos canciones «no disponibles»: si YouTube corta el audio, la app lo intenta por otro camino"),
+    Ico.LibraryMusic to tr("Spotify en Ajustes: vincula tu cuenta, importa cuando quieras o desvincúlala"),
+    Ico.CheckCircle to tr("Arreglado: las actualizaciones a veces se repetían una y otra vez"),
+    Ico.Autorenew to tr("El modo vídeo empieza en un par de segundos y el de la siguiente canción ya está preparado"),
+    Ico.Lyrics to tr("Las letras salen mucho antes y se guardan; si no hay letra sincronizada, se muestra la de YouTube Music"),
+    Ico.Insights to tr("AgommMusic usa la mitad de memoria en Windows"),
+    Ico.PictureInPictureAlt to tr("El reproductor flotante ya no lleva la barra de Windows: tiene sus propios botones y se mueve arrastrándolo"),
+    Ico.Person to tr("Si una canción tiene varios artistas, pulsa el nombre de cualquiera para ir a su perfil"),
+    Ico.LibraryMusic to tr("Importa desde tu cuenta de Spotify: entra con tu cuenta y elige qué traer: tus Me gusta y todas tus listas, también las privadas. Botón + → Importar de Spotify / YouTube"),
+    Ico.Favorite to tr("Tus Me gusta de Spotify pueden ir directos a tus Me gusta de AgommMusic, sin repetir las que ya tienes"),
+    Ico.Mic to tr("Letras en modo karaoke: la línea se ilumina palabra a palabra mientras suena"),
+    Ico.OndemandVideo to tr("Modo vídeo: en la pantalla completa del reproductor, pulsa el botón de vídeo y ves el videoclip de la canción sin que se corte la música"),
+    Ico.AutoAwesome to tr("Aleatorio inteligente: pulsa aleatorio dos veces y se mezclan en la cola canciones recomendadas parecidas (salen con un destello)"),
+    Ico.Favorite to tr("Dar me gusta tiene animación: el corazón salta y suelta un anillo de puntitos, como en el móvil"),
+    Ico.Wifi to tr("Nueva web: music.gomezcloud.es, para descargar AgommMusic en Android, Windows y iPhone"),
+    Ico.Gavel to tr("AgommMusic es software libre (GPLv3). En Ajustes tienes la privacidad, las condiciones de uso y las licencias"),
+    Ico.Delete to tr("Puedes borrar tu cuenta también desde la web: music.gomezcloud.es/ayuda/borrar-cuenta"),
+    Ico.ContentPaste to tr("Importar de Spotify: además del enlace (listas enteras, sin límite), ahora puedes importar el archivo .csv que descargas en exportify.app"),
+    Ico.Link to tr("Comparte tus playlists con un enlace: quien lo abra la ve en AgommMusic (o en una web si no tiene la app) y puede guardarla. Botón de compartir en la cabecera de la playlist"),
+    Ico.GroupAdd to tr("Playlists colaborativas: con «Invitar a colaborar», tus amigos pueden añadir y quitar canciones; lo que cambia uno lo veis todos en segundos"),
+    Ico.LibraryAdd to tr("Mete una playlist entera en otra: iconos «Añadir a otra playlist» y «Añadir canciones de otra playlist» en la cabecera"),
+    Ico.Album to tr("Llega «Tu 2026»: tu artista y tu canción del año, tus minutos, tu mes más musical y más. Entra en Tu resumen"),
+    Ico.SwapVert to tr("El scroll ahora es suave: la rueda desliza con inercia y las filas aparecen con una animación"),
+    Ico.VolumeUp to tr("Igualar volumen: todas las canciones suenan parecido, sin saltos de una a otra (Ajustes)"),
+    Ico.MusicNote to tr("Tus mixes de «Hecho para ti» cambian cada día: otras canciones de tus artistas y nuevas recomendaciones, sin repetir lo de ayer"),
+    Ico.Insights to tr("«Tu resumen» ya no cuenta dos veces las escuchas que llegan del móvil y de tu cuenta"),
+    Ico.Person to tr("Ahora entras con tu cuenta: tus playlists, me gusta, artistas y estadísticas son los mismos en el PC, el móvil y el iPhone"),
+    Ico.PhoneAndroid to tr("El móvil y el iPhone se vinculan solos con el PC al entrar con tu cuenta: ya no hace falta escanear el QR"),
+    Ico.Autorenew to tr("Tu biblioteca se sincroniza sola una vez al día, y cuando quieras desde Ajustes → Tu cuenta → «Sincronizar ahora»"),
+    Ico.SystemUpdate to tr("Cada vez que abres la app te avisa si hay versión nueva: pulsas «Actualizar» y se pone sola (si la app está en segundo plano, sale un aviso junto al reloj)"),
+    Ico.PictureInPictureAlt to tr("En el Administrador de tareas ahora sale «AgommMusic» con su icono, en vez de Java"),
+    Ico.Wifi to tr("AgommMusic tiene dirección propia: las actualizaciones llegan ahora desde music.gomezcloud.es"),
+    Ico.FolderOpen to tr("Elige dónde guardar las descargas: Ajustes → Carpeta de descargas (las que ya tenías se mueven solas)"),
+    Ico.Autorenew to tr("Se actualiza sola: descarga la versión nueva y la pone al volver a abrir"),
+    Ico.Folder to tr("Las descargas están en Música\\AgommMusic con el nombre de la canción, y puedes abrir la carpeta desde la app"),
+    Ico.Insights to tr("Tu resumen cuenta lo que escuchas en el PC y en el móvil"),
+    Ico.Search to tr("Busca dentro de tu biblioteca (también por las canciones de cada playlist), flechas en las estanterías y barras de desplazamiento"),
+    Ico.AutoAwesome to tr("Aspecto nuevo: la letra del móvil, luz del color de la portada, paneles redondeados y más sitio para la música"),
+    Ico.Lock to tr("Vincular es más seguro: código de un solo uso y claves protegidas"),
+    Ico.PictureInPictureAlt to tr("Nueva barra de la ventana integrada en la app, con inicio y buscador arriba como en Spotify"),
+    Ico.PlayArrow to tr("Los mismos botones que en el móvil: play redondo animado, rebote al pulsar y el aleatorio del móvil"),
+    Ico.Cloud to tr("El móvil se conecta también fuera de casa, sin instalar nada, y ahora todo va cifrado (también en casa)"),
+    Ico.Tune to tr("Pantalla completa con visualizador, letra, cola y artista (pulsa la portada o Ctrl+F)"),
+    Ico.Keyboard to tr("Ctrl+K para ir rápido a cualquier playlist, canción o artista · F1 para ver todos los atajos"),
+    Ico.MusicNote to tr("Las teclas multimedia del teclado funcionan aunque la ventana no esté delante"),
+    Ico.PhoneAndroid to tr("Desde el móvil: mando del PC, «Escuchar en el PC» en el mismo segundo y temporizador"),
+    Ico.SwapVert to tr("Ordena tus playlists y la cola arrastrando (se aplica también en el móvil)"),
+    Ico.Palette to tr("Elige el color de la app y pliega la barra lateral para tener más espacio"),
+    Ico.Search to tr("Búsqueda con artistas, álbumes, sugerencias y portadas en «Explorar todo»"),
+    Ico.Download to tr("Importa de Spotify o YouTube, descarga para escuchar sin conexión y comparte")
 )
 
 /** "Novedades": se enseña una vez después de cada actualización grande. */
@@ -114,7 +123,7 @@ fun WhatsNewDialog() {
     AlertDialog(
         onDismissRequest = close,
         containerColor = Elevated,
-        title = { Text("Novedades de AgommMusic", color = TextMain, fontWeight = FontWeight.Black, fontSize = 24.sp) },
+        title = { Text(tr("Novedades de AgommMusic"), color = TextMain, fontWeight = FontWeight.Black, fontSize = 24.sp) },
         text = {
             Column(Modifier.width(560.dp).heightIn(max = 480.dp).smoothVerticalScroll(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 news.forEach { (icon, text) ->
@@ -128,7 +137,7 @@ fun WhatsNewDialog() {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text("¡A escuchar!", color = Green, fontWeight = FontWeight.Bold) } }
+        confirmButton = { TextButton(onClick = close) { Text(tr("¡A escuchar!"), color = Green, fontWeight = FontWeight.Bold) } }
     )
 }
 
@@ -140,34 +149,34 @@ private var whatsNewOpen by mutableStateOf(false)
 fun UpdateDialog() {
     val up = com.agomm.music.Updater
     val name = up.available ?: return
-    if (up.dismissed || !up.canInstall || whatsNewOpen || Nav.showSpotifyAccount) return
+    if (up.dismissed || !up.canInstall || whatsNewOpen || Nav.showSpotifyAccount || Nav.showYtAccount) return
     val p = up.progress
     AlertDialog(
         onDismissRequest = { if (!up.installing) up.dismissed = true },
         containerColor = Elevated,
-        title = { Text("AgommMusic $name ya está aquí", color = TextMain, fontWeight = FontWeight.Black, fontSize = 22.sp) },
+        title = { Text(tr("AgommMusic {0} ya está aquí", name), color = TextMain, fontWeight = FontWeight.Black, fontSize = 22.sp) },
         text = {
             Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(up.notes.ifBlank { "Mejoras y arreglos." }, color = TextMain, fontSize = 15.sp)
+                Text(up.notes.ifBlank { tr("Mejoras y arreglos.") }, color = TextMain, fontSize = 15.sp)
                 when {
-                    up.installing && up.ready != null -> Text("Reiniciando para ponerla…", color = Green, fontSize = 14.sp)
+                    up.installing && up.ready != null -> Text(tr("Reiniciando para ponerla…"), color = Green, fontSize = 14.sp)
                     up.installing -> {
-                        Text("Descargando… " + ((p ?: 0f) * 100).toInt() + " %", color = Green, fontSize = 14.sp)
+                        Text(tr("Descargando… ") + ((p ?: 0f) * 100).toInt() + " %", color = Green, fontSize = 14.sp)
                         androidx.compose.material3.LinearProgressIndicator(
                             progress = { p ?: 0f }, modifier = Modifier.width(480.dp), color = Green, trackColor = TextMain.copy(alpha = 0.12f)
                         )
                     }
-                    else -> Text("La app se cerrará un momento y se volverá a abrir. No se pierde nada.", color = TextSub, fontSize = 13.sp)
+                    else -> Text(tr("La app se cerrará un momento y se volverá a abrir. No se pierde nada."), color = TextSub, fontSize = 13.sp)
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = { up.updateNow() }, enabled = !up.installing) {
-                Text(if (up.installing) "Actualizando…" else "Actualizar", color = Green, fontWeight = FontWeight.Bold)
+                Text(if (up.installing) tr("Actualizando…") else tr("Actualizar"), color = Green, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            if (!up.installing) TextButton(onClick = { up.dismissed = true }) { Text("Luego", color = TextMain) }
+            if (!up.installing) TextButton(onClick = { up.dismissed = true }) { Text(tr("Luego"), color = TextMain) }
         }
     )
 }

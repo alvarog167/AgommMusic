@@ -39,8 +39,31 @@ object SpotifyBrowserLogin {
      * Abre la ventana y espera a que el usuario entre. Devuelve la cookie `sp_dc`, o null si cierra
      * la ventana sin entrar (o pasan 15 minutos).
      */
-    suspend fun signIn(): String? = withContext(Dispatchers.IO) {
-        val exe = browser() ?: throw Exception("Para entrar en Spotify hace falta Microsoft Edge o Google Chrome")
+    suspend fun signIn(): String? = open(LOGIN_URL, profileDir) { spDc(it) }
+
+    /**
+     * Lo mismo con la entrada de Google, para importar de YouTube Music: devuelve las cookies de music.youtube.com.
+     * Es la sesión de toda la cuenta, así que la ventana usa un perfil de usar y tirar que se borra al terminar.
+     */
+    suspend fun youtube(): String? {
+        val dir = File(profileDir.parentFile, "google-" + System.nanoTime())
+        try {
+            return open(YtMusicAccount.LOGIN_URL, dir) { ws ->
+                // Hasta que la ventana no ha vuelto a YouTube Music no están todas
+                val pages = cdp(ws, "Target.getTargets")?.optJSONArray("targetInfos")
+                val back = pages != null && (0 until pages.length()).any { pages.optJSONObject(it)?.optString("url").orEmpty().startsWith("https://music.youtube.com") }
+                if (!back) return@open null
+                val all = cdp(ws, "Storage.getCookies")?.optJSONArray("cookies") ?: return@open null
+                (0 until all.length()).mapNotNull { all.optJSONObject(it) }.filter { it.optString("domain") in setOf(".youtube.com", "music.youtube.com", ".music.youtube.com") }
+                    .joinToString("; ") { it.optString("name") + "=" + it.optString("value") }.takeIf { "SAPISID=" in it }
+            }
+        } finally {
+            withContext(Dispatchers.IO) { for (i in 0 until 10) { if (dir.deleteRecursively() || !dir.exists()) break; Thread.sleep(300) } }
+        }
+    }
+
+    private suspend fun open(url: String, profileDir: File, read: suspend (String) -> String?): String? = withContext(Dispatchers.IO) {
+        val exe = browser() ?: throw Exception(tr("Para entrar hace falta Microsoft Edge o Google Chrome"))
         profileDir.mkdirs()
         val portFile = File(profileDir, "DevToolsActivePort")
         portFile.delete()
@@ -52,7 +75,7 @@ object SpotifyBrowserLogin {
             "--no-default-browser-check",
             "--disable-features=msEdgeSidebarV2,EdgeCollections",
             "--window-size=520,780",
-            "--app=$LOGIN_URL"
+            "--app=$url"
         ).redirectErrorStream(true).start()
         try {
             // El navegador escribe aquí el puerto en el que escucha
@@ -62,11 +85,11 @@ object SpotifyBrowserLogin {
                     delay(200)
                 }
                 @Suppress("UNREACHABLE_CODE") null
-            } ?: throw Exception("No se ha podido abrir la ventana de inicio de sesión")
-            val ws = webSocketUrl(port) ?: throw Exception("No se ha podido conectar con la ventana de inicio de sesión")
+            } ?: throw Exception(tr("No se ha podido abrir la ventana de inicio de sesión"))
+            val ws = webSocketUrl(port) ?: throw Exception(tr("No se ha podido conectar con la ventana de inicio de sesión"))
             withTimeoutOrNull(15 * 60_000L) {
                 while (process.isAlive) {
-                    spDc(ws)?.let { return@withTimeoutOrNull it }
+                    read(ws)?.let { return@withTimeoutOrNull it }
                     delay(1_500)
                 }
                 null

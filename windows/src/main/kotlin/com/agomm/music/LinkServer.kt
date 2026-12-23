@@ -85,7 +85,7 @@ object LinkServer {
                         focusRequests++
                         ex.requestURI.rawQuery?.split("&")?.firstOrNull { it.startsWith("open=") }
                             ?.let { runCatching { java.net.URLDecoder.decode(it.removePrefix("open="), "UTF-8") }.getOrNull() }
-                            ?.takeIf { com.agomm.music.PlaylistShare.parse(it) != null }?.let { openRequest = it }
+                            ?.takeIf { AppLinks.ours(it) }?.let { openRequest = it }
                     }
                     reply(ex, 200, JSONObject())
                 }
@@ -99,7 +99,7 @@ object LinkServer {
             } catch (_: Exception) {
             }
         }
-        error = "No se ha podido abrir la conexión con el móvil"
+        error = tr("No se ha podido abrir la conexión con el móvil")
     }
 
     fun stop() { server?.stop(0) }
@@ -146,13 +146,13 @@ object LinkServer {
         lastSync = 0
         save()
         Relay.start()
-        if (first) com.agomm.music.ui.Nav.toast("Vinculado con $deviceName")
+        if (first) com.agomm.music.ui.Nav.toast(tr("Vinculado con {0}", deviceName))
     }
 
     /** Respuesta a una sincronización (por la red de casa o por el relevo de internet). */
     internal fun syncReply(body: JSONObject): JSONObject {
             // La biblioteca y el resumen ya van por la cuenta (AccountSync): aquí solo mando y «seguir escuchando»
-            val newDevice = body.optString("device").take(60).ifBlank { "Tu móvil" }
+            val newDevice = body.optString("device").take(60).ifBlank { tr("Tu móvil") }
             if (deviceName != newDevice) {
                 deviceName = newDevice
                 save()
@@ -237,8 +237,8 @@ object LinkServer {
                     "play" -> {
                         val songs = body.optJSONArray("songs").songs()
                         if (songs.isNotEmpty()) {
-                            Player.play(songs, body.optInt("index", 0), source = body.optString("source", "Desde el móvil"), startMs = body.optLong("pos", 0))
-                            com.agomm.music.ui.Nav.toast("▶ Siguiendo desde " + (deviceName ?: "el móvil"))
+                            Player.play(songs, body.optInt("index", 0), source = body.optString("source", tr("Desde el móvil")), startMs = body.optLong("pos", 0))
+                            com.agomm.music.ui.Nav.toast(tr("▶ Siguiendo desde ") + (deviceName ?: tr("el móvil")))
                         }
                     }
                     "queue" -> body.optJSONArray("songs").songs().forEach { Player.addToQueue(it) }

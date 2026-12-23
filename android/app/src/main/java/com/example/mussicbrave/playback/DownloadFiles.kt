@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -56,7 +57,7 @@ object DownloadFiles {
     fun fileName(s: Song): String {
         val raw = if (s.artist.isBlank() || s.artist == "Desconocido") s.title else s.artist + " - " + s.title
         return raw.map { if (it in "\\/:*?\"<>|%" || it.isISOControl()) ' ' else it }.joinToString("")
-            .replace(Regex("\\s+"), " ").trim().trimEnd('.', ' ').take(120).trim().ifBlank { "Canción " + s.id }
+            .replace(Regex("\\s+"), " ").trim().trimEnd('.', ' ').take(120).trim().ifBlank { tr("Canción ") + s.id }
     }
 
     /** Crea el archivo de una canción ya descargada. Devuelve true si está. */
@@ -165,7 +166,7 @@ object DownloadFiles {
     }
 
     /** Canciones descargadas que aún no tienen archivo. */
-    fun missing(c: Context): List<Song> { val o = index(c); return OfflineDownloads.downloaded.value.values.filter { !o.has(it.id) } }
+    fun missing(c: Context): List<Song> { val o = index(c); return OfflineDownloads.downloaded.value.values.filter { !o.has(it.id) && it.id !in OfflineDownloads.auto.value } }
 
     fun exportAll(c: Context): Int {
         val list = missing(c)

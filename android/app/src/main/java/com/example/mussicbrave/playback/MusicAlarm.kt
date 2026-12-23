@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,7 +37,7 @@ object MusicAlarm {
         val days: Set<Int> = emptySet(),
         val kind: String = "liked",
         val playlistId: Long = 0L,
-        val title: String = "Tus me gusta",
+        val title: String = tr("Tus me gusta"),
         val songs: List<Song> = emptyList(),
         val shuffle: Boolean = true,
         val label: String = "",
@@ -209,7 +210,7 @@ object MusicAlarm {
             days = old.getStringSet("days", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet(),
             kind = old.getString("kind", "liked")!!,
             playlistId = old.getLong("playlist", 0L),
-            title = old.getString("title", "Tus me gusta")!!,
+            title = old.getString("title", tr("Tus me gusta"))!!,
             songs = decodeSongs(old.getString("songs", null)),
             shuffle = old.getBoolean("shuffle", true)
         )
@@ -323,14 +324,14 @@ object MusicAlarm {
     // ------------------------------------------------------------------ Texto
 
     fun daysSummary(days: Set<Int>): String = when {
-        days.isEmpty() -> "Una vez"
-        days.size == 7 -> "Todos los días"
-        days == setOf(Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY) -> "Entre semana"
-        days == setOf(Calendar.SATURDAY, Calendar.SUNDAY) -> "Fin de semana"
+        days.isEmpty() -> tr("Una vez")
+        days.size == 7 -> tr("Todos los días")
+        days == setOf(Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY) -> tr("Entre semana")
+        days == setOf(Calendar.SATURDAY, Calendar.SUNDAY) -> tr("Fin de semana")
         else -> listOf(
             Calendar.MONDAY to "L", Calendar.TUESDAY to "M", Calendar.WEDNESDAY to "X", Calendar.THURSDAY to "J",
             Calendar.FRIDAY to "V", Calendar.SATURDAY to "S", Calendar.SUNDAY to "D"
-        ).filter { it.first in days }.joinToString(" ") { it.second }
+        ).filter { it.first in days }.joinToString(" ") { com.example.mussicbrave.Lang.day(it.second) }
     }
 
     // ------------------------------------------------------------------ Aviso al sonar
@@ -341,8 +342,8 @@ object MusicAlarm {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Despertador", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "La alarma con tu música"
+                NotificationChannel(CHANNEL, tr("Despertador"), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = tr("La alarma con tu música")
                     setSound(null, null) // ya suena la música
                     enableVibration(false) // la vibración la decide cada alarma
                 }
@@ -359,7 +360,7 @@ object MusicAlarm {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif_logo)
-            .setContentTitle("Despertador")
+            .setContentTitle(tr("Despertador"))
             .setContentText(title)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -367,8 +368,8 @@ object MusicAlarm {
             .setOngoing(true)
             .setFullScreenIntent(full, true)
             .setContentIntent(full)
-            .apply { if (alarm.canSnooze) addAction(0, "Posponer ${alarm.snoozeMinutes} min", action(ACTION_SNOOZE, 3)) }
-            .addAction(0, "Detener", action(ACTION_STOP, 4))
+            .apply { if (alarm.canSnooze) addAction(0, tr("Posponer {0} min", alarm.snoozeMinutes), action(ACTION_SNOOZE, 3)) }
+            .addAction(0, tr("Detener"), action(ACTION_STOP, 4))
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, notification) }
     }
@@ -396,7 +397,7 @@ object MusicAlarm {
         days = o.optJSONArray("days")?.let { d -> (0 until d.length()).map { d.getInt(it) }.toSet() }.orEmpty(),
         kind = o.optString("kind", "liked"),
         playlistId = o.optLong("pl", 0L),
-        title = o.optString("title", "Tus me gusta"),
+        title = o.optString("title", tr("Tus me gusta")),
         songs = decodeSongs(o.optString("songs", "")),
         shuffle = o.optBoolean("shuffle", true),
         label = o.optString("label", ""),

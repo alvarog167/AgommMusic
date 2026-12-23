@@ -99,7 +99,7 @@ class Crossfade(
 
     private fun maybeBegin() {
         val fade = durationMs
-        if (fade <= 0 || !main.isPlaying || main.repeatMode == Player.REPEAT_MODE_ONE) return
+        if (fade <= 0 || Casting.active || !main.isPlaying || main.repeatMode == Player.REPEAT_MODE_ONE) return
         val duration = main.duration
         if (duration == C.TIME_UNSET || duration < fade * 2 + 10_000) return // canciones muy cortas: sin fundido
         val remaining = duration - main.currentPosition

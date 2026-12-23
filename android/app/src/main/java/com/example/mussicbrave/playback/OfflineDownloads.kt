@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.tr
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -52,6 +53,10 @@ object OfflineDownloads {
     private val _failed = MutableStateFlow<Map<String, Song>>(emptyMap())
     val failed: StateFlow<Map<String, Song>> = _failed
 
+    /** Las de los mixes del día (OfflineMixes): suenan sin conexión, pero no salen en Descargas ni como archivo. */
+    private val _auto = MutableStateFlow<Set<String>>(emptySet())
+    val auto: StateFlow<Set<String>> = _auto
+
     private val attempts = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -76,11 +81,14 @@ object OfflineDownloads {
         _downloaded.value = loadIndex()
         _pending.value = loadPending()
         _failed.value = loadFailed()
+        _auto.value = prefs().getStringSet("auto", emptySet()).orEmpty().toSet()
         migrateToSingleFile()
         worker = scope.launch {
             for (song in queue) {
                 if (!isActive) break
                 if (song.id !in _progress.value) continue // cancelada mientras esperaba
+                // Las de los mixes, nunca con datos móviles: se quedan pendientes y no hacen esperar a las tuyas
+                if (song.id in _auto.value && !isOnWifi()) { _progress.update { it - song.id }; continue }
                 // "Solo con Wi-Fi": con datos móviles esperamos (sin gastar) hasta que haya Wi-Fi
                 while (wifiOnly && !isOnWifi() && song.id in _progress.value) {
                     _waitingForWifi.value = true
@@ -92,7 +100,7 @@ object OfflineDownloads {
                 if (!ok && song.id in _pending.value) {
                     val n = (attempts[song.id] ?: 0) + 1
                     attempts[song.id] = n
-                    if (n >= MAX_SONG_ATTEMPTS) markFailed(song)
+                    if (n >= MAX_SONG_ATTEMPTS) { if (song.id in _auto.value) remove(listOf(song)) else markFailed(song) }
                 }
                 updateNotice()
             }
@@ -128,7 +136,7 @@ object OfflineDownloads {
     private fun migrateToSingleFile() {
         scope.launch {
             val cache = AudioCache.downloads(appContext)
-            _downloaded.value.values.forEach { song ->
+            _downloaded.value.values.filter { it.id !in _auto.value }.forEach { song ->
                 runCatching {
                     val hasFile = DownloadFiles.has(appContext, song.id) || DownloadFiles.export(appContext, song)
                     val hasCacheCopy = cache.getCachedBytes(song.id, 0, Long.MAX_VALUE) > 0
@@ -157,6 +165,28 @@ object OfflineDownloads {
     val hasPending: Boolean get() = _pending.value.isNotEmpty()
 
     fun enqueue(songs: List<Song>) {
+        // Si pides tú una de los mixes, pasa a ser una descarga normal
+        val kept = songs.filter { it.id in _auto.value }
+        if (kept.isNotEmpty()) {
+            setAuto(_auto.value - kept.map { it.id }.toSet())
+            kept.filter { isDownloaded(it.id) }.forEach { exportsInFlight.incrementAndGet(); exportQueue.trySend(it) }
+        }
+        add(songs)
+    }
+
+    private fun setAuto(ids: Set<String>) { _auto.value = ids; prefs().edit().putStringSet("auto", ids).apply() }
+
+    /** Deja bajadas justo estas (los mixes de hoy) y borra las de antes, sin tocar lo que descargaste tú. */
+    fun keepAuto(songs: List<Song>) {
+        val want = songs.map { it.id }.toSet()
+        val old = _auto.value - want
+        if (old.isNotEmpty()) remove((_downloaded.value + _pending.value).filterKeys { it in old }.values.toList())
+        val fresh = songs.filter { it.id !in _downloaded.value && it.id !in _pending.value }
+        setAuto((_auto.value intersect want) + fresh.map { it.id })
+        add(fresh)
+    }
+
+    private fun add(songs: List<Song>) {
         val nuevas = songs.filter { it.id !in _downloaded.value && it.id !in _pending.value }
         if (nuevas.isEmpty()) return
         nuevas.forEach { song ->
@@ -203,6 +233,7 @@ object OfflineDownloads {
         _downloaded.update { current -> current - ids }
         _pending.update { it - ids }
         _failed.update { it - ids }
+        if (_auto.value.any { it in ids }) setAuto(_auto.value - ids)
         saveIndex(); savePending(); saveFailed()
         updateNotice()
     }
@@ -218,7 +249,7 @@ object OfflineDownloads {
 
     private fun updateNotice() {
         if (!::appContext.isInitialized) return
-        DownloadNotice.update(appContext, _pending.value.size, _progress.value.values.maxOrNull() ?: 0f)
+        DownloadNotice.update(appContext, _pending.value.keys.count { it !in _auto.value }, _progress.value.filterKeys { it !in _auto.value }.values.maxOrNull() ?: 0f)
     }
 
     /** Devuelve true si la canción quedó descargada entera. */
@@ -277,8 +308,10 @@ object OfflineDownloads {
                 _pending.update { it - song.id }
                 saveIndex(); savePending()
                 // El archivo con su nombre se crea aparte (ver exportQueue) para no frenar la cola
-                exportsInFlight.incrementAndGet()
-                exportQueue.trySend(song)
+                if (song.id !in _auto.value) {
+                    exportsInFlight.incrementAndGet()
+                    exportQueue.trySend(song)
+                }
             }
             return complete
         } catch (e: Exception) {
@@ -350,7 +383,7 @@ class DownloadJob : android.app.job.JobService() {
         fun schedule(c: Context) {
             if (!OfflineDownloads.hasPending) return
             val js = c.getSystemService(android.app.job.JobScheduler::class.java) ?: return
-            val net = if (OfflineDownloads.wifiOnly) android.app.job.JobInfo.NETWORK_TYPE_UNMETERED
+            val net = if (OfflineDownloads.wifiOnly || OfflineDownloads.pending.value.keys.all { it in OfflineDownloads.auto.value }) android.app.job.JobInfo.NETWORK_TYPE_UNMETERED
                       else android.app.job.JobInfo.NETWORK_TYPE_ANY
             // Reprograma siempre con la red correcta (puede haber cambiado el ajuste "solo Wi-Fi")
             js.schedule(
@@ -383,8 +416,8 @@ private object DownloadNotice {
         val nm = c.getSystemService(android.app.NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                android.app.NotificationChannel(CHANNEL, "Descargas", android.app.NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Progreso de las canciones que descargas"
+                android.app.NotificationChannel(CHANNEL, tr("Descargas"), android.app.NotificationManager.IMPORTANCE_LOW).apply {
+                    description = tr("Progreso de las canciones que descargas")
                     setShowBadge(false)
                 }
             )
@@ -405,10 +438,10 @@ private object DownloadNotice {
         if (remaining <= 0) { runCatching { nm.cancel(PROGRESS_ID) }; return }
         if (!canNotify(c)) return
         ensureChannel(c)
-        val text = if (remaining == 1) "Queda 1 canción" else "Quedan $remaining canciones"
+        val text = if (remaining == 1) tr("Queda 1 canción") else tr("Quedan {0} canciones", remaining)
         val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(com.example.mussicbrave.R.drawable.ic_notif_logo)
-            .setContentTitle("Descargando música")
+            .setContentTitle(tr("Descargando música"))
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -427,12 +460,12 @@ private object DownloadNotice {
             c, 1, android.content.Intent(c, RetryDownloadsReceiver::class.java),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val text = if (count == 1) "1 canción no se pudo descargar" else "$count canciones no se pudieron descargar"
+        val text = if (count == 1) tr("1 canción no se pudo descargar") else tr("{0} canciones no se pudieron descargar", count)
         val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(com.example.mussicbrave.R.drawable.ic_notif_logo)
-            .setContentTitle("Descargas incompletas")
+            .setContentTitle(tr("Descargas incompletas"))
             .setContentText(text)
-            .addAction(0, "Reintentar", retry)
+            .addAction(0, tr("Reintentar"), retry)
             .setContentIntent(openAppIntent(c))
             .setAutoCancel(true)
             .build()

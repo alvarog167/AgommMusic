@@ -29,7 +29,7 @@ object SharedPlaylist {
         val m = shareLink.find(text) ?: return null
         val host = m.groupValues[1]
         if (host.isNotEmpty() && host != "music.gomezcloud.es" && host != serverHost) return null
-        return Parsed("Playlist compartida", emptyList(), m.groupValues[2], m.groupValues[3].ifBlank { null })
+        return Parsed(tr("Playlist compartida"), emptyList(), m.groupValues[2], m.groupValues[3].ifBlank { null })
     }
 
     fun buildLink(name: String, songs: List<Song>): String {
@@ -40,9 +40,9 @@ object SharedPlaylist {
     /** Mensaje que se envía: qué es, cómo abrirlo y el enlace. */
     fun shareText(name: String, songs: List<Song>): String {
         val count = songs.distinctBy { it.id }.size.coerceAtMost(MAX_SONGS)
-        return "🎵 Te comparto mi playlist «$name» (${songsLabel(count)})\n\n" +
-            "👉 Copia el enlace y abre la aplicación AgommMusic: te saldrá «Playlist copiada · Abrir».\n" +
-            "(Sin la app, toca el enlace y se abre en YouTube.)\n\n" +
+        return tr("🎵 Te comparto mi playlist «{0}» ({1})\n\n", name, songsLabel(count)) +
+            tr("👉 Copia el enlace y abre la aplicación AgommMusic: te saldrá «Playlist copiada · Abrir».\n") +
+            tr("(Sin la app, toca el enlace y se abre en YouTube.)\n\n") +
             buildLink(name, songs)
     }
 
@@ -58,7 +58,7 @@ object SharedPlaylist {
         if (ids.isEmpty()) return null
         val name = uri.encodedFragment?.substringAfter("agomm=", "")?.takeIf { it.isNotBlank() }
             ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
-            ?: "Playlist compartida"
+            ?: tr("Playlist compartida")
         return Parsed(name, ids)
     }
 }

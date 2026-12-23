@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.tr
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
@@ -138,7 +139,7 @@ class CarActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     val m = media
                     if (m != null) CarScreen(m, ::finish)
-                    else if (failed) Notice("Instala AgommMusic en el móvil y ábrela una vez")
+                    else if (failed) Notice(tr("Instala AgommMusic en el móvil y ábrela una vez"))
                 }
             }
         }
@@ -206,12 +207,12 @@ private fun CarScreen(media: MediaBrowser, onExit: () -> Unit) {
         val wide = maxWidth
         val menu: @Composable (Boolean) -> Unit = { tight ->
             Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tab(Ico.Lyrics, "Letra", tab == LYRICS, tight) { show(LYRICS) }
-                Tab(Ico.OndemandVideo, "Vídeo", tab == VIDEO, tight) { show(VIDEO) }
-                Tab(Ico.QueueMusic, "Cola", tab == QUEUE, tight) { show(QUEUE) }
-                Tab(Ico.LibraryMusic, "Tu música", tab == MUSIC, tight) { show(MUSIC) }
+                Tab(Ico.Lyrics, tr("Letra"), tab == LYRICS, tight) { show(LYRICS) }
+                Tab(Ico.OndemandVideo, tr("Vídeo"), tab == VIDEO, tight) { show(VIDEO) }
+                Tab(Ico.QueueMusic, tr("Cola"), tab == QUEUE, tight) { show(QUEUE) }
+                Tab(Ico.LibraryMusic, tr("Tu música"), tab == MUSIC, tight) { show(MUSIC) }
                 Spacer(Modifier.weight(1f))
-                Touch(Ico.Close, "Salir", 28.dp, onClick = onExit)
+                Touch(Ico.Close, tr("Salir"), 28.dp, onClick = onExit)
             }
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -219,7 +220,7 @@ private fun CarScreen(media: MediaBrowser, onExit: () -> Unit) {
                 Box(m) {
                     when {
                         tab == MUSIC -> Library(media) { tab = LYRICS }
-                        song == null -> Notice("Elige algo en «Tu música»")
+                        song == null -> Notice(tr("Elige algo en «Tu música»"))
                         tab == QUEUE -> Queue(controller, media)
                         tab == VIDEO -> Box(Modifier.fillMaxSize().padding(bottom = 16.dp), Alignment.Center) {
                             VideoSurface(song, controller, Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(20.dp)))
@@ -270,11 +271,11 @@ private fun Controls(c: PlayerController, song: Song, liked: Boolean, like: () -
     }
     PlaybackSeekBar(c, rememberDominantColor(song.thumbnailUrl, Color.White))
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Touch(Ico.Shuffle, "Aleatorio", 27.dp, if (c.shuffle) SpotifyGreen else Color.White) { c.shuffle = !c.shuffle }
-        Touch(Ico.SkipPrevious, "Anterior", 34.dp) { c.previous() }
+        Touch(Ico.Shuffle, tr("Aleatorio"), 27.dp, if (c.shuffle) SpotifyGreen else Color.White) { c.shuffle = !c.shuffle }
+        Touch(Ico.SkipPrevious, tr("Anterior"), 34.dp) { c.previous() }
         PlayCircleButton(c.isPlaying, { c.togglePlayPause() }, size = 64.dp, containerColor = Color.White, contentColor = Color.Black)
-        Touch(Ico.SkipNext, "Siguiente", 34.dp) { c.next() }
-        Touch(if (c.repeat) Ico.RepeatOne else Ico.Repeat, "Repetir", 27.dp, if (c.repeat) SpotifyGreen else Color.White) { c.repeat = !c.repeat }
+        Touch(Ico.SkipNext, tr("Siguiente"), 34.dp) { c.next() }
+        Touch(if (c.repeat) Ico.RepeatOne else Ico.Repeat, tr("Repetir"), 27.dp, if (c.repeat) SpotifyGreen else Color.White) { c.repeat = !c.repeat }
     }
 }
 
@@ -302,7 +303,7 @@ private fun Queue(c: PlayerController, player: MediaController) {
     }
 
     if (songs.isEmpty()) {
-        Notice(if (c.autoplay) "Cuando acabe, seguirán canciones parecidas" else "No hay más canciones en la cola")
+        Notice(if (c.autoplay) tr("Cuando acabe, seguirán canciones parecidas") else tr("No hay más canciones en la cola"))
         return
     }
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
@@ -319,9 +320,9 @@ private fun Queue(c: PlayerController, player: MediaController) {
                         Text(song.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(song.artist, color = Soft, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Touch(Ico.Close, "Quitar de la cola", 22.dp, Soft) { player.queue(PlaybackService.COMMAND_QUEUE_REMOVE, i); songs = songs.filter { it.first != key } }
+                    Touch(Ico.Close, tr("Quitar de la cola"), 22.dp, Soft) { player.queue(PlaybackService.COMMAND_QUEUE_REMOVE, i); songs = songs.filter { it.first != key } }
                     Box(Modifier.size(60.dp).draggableHandle(), Alignment.Center) {
-                        Icon(Ico.DragHandle, "Mover", tint = if (dragging) SpotifyGreen else Color.White, modifier = Modifier.size(28.dp))
+                        Icon(Ico.DragHandle, tr("Mover"), tint = if (dragging) SpotifyGreen else Color.White, modifier = Modifier.size(28.dp))
                     }
                 }
             }
@@ -358,7 +359,7 @@ private fun Library(browser: MediaBrowser, onPlay: () -> Unit) {
                 if (f.mediaId == AutoLibrary.LIKED) com.example.mussicbrave.ui.components.LikedCover(cover, shape, 44.dp)
                 else Artwork(f.mediaMetadata.artworkUri?.getQueryParameter("u"), cover, shape)
                 Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                if (empty == f.mediaId) Text("Está vacía", color = Soft, fontSize = 14.sp)
+                if (empty == f.mediaId) Text(tr("Está vacía"), color = Soft, fontSize = 14.sp)
             }
         }
     }

@@ -87,15 +87,15 @@ struct YearRecap {
     }
 }
 
-private let spanish = Locale(identifier: "es_ES")
+private var spanish: Locale { Lang.locale }
 private func num(_ n: Int) -> String { n.formatted(.number.locale(spanish).grouping(.automatic)) }
-private let momentNames = ["de mañanas", "de tardes", "de noches", "búho nocturno"]
-private let momentTexts = [
-    "Lo tuyo es empezar el día con música: tus horas fuertes son por la mañana.",
-    "Las tardes son tuyas: es cuando más le das al play.",
-    "Cuando cae el sol subes el volumen: escuchas sobre todo por la noche.",
-    "De madrugada, cuando todos duermen, tú sigues escuchando."
-]
+private var momentNames: [String] { [tr("de mañanas"), tr("de tardes"), tr("de noches"), tr("búho nocturno")] }
+private var momentTexts: [String] { [
+    tr("Lo tuyo es empezar el día con música: tus horas fuertes son por la mañana."),
+    tr("Las tardes son tuyas: es cuando más le das al play."),
+    tr("Cuando cae el sol subes el volumen: escuchas sobre todo por la noche."),
+    tr("De madrugada, cuando todos duermen, tú sigues escuchando.")
+] }
 private func monthName(_ i: Int) -> String {
     var c = Calendar(identifier: .gregorian)
     c.locale = spanish
@@ -111,12 +111,12 @@ struct YearBanner: View {
     var body: some View {
         Button {
             let r = YearRecap(Library.shared.plays, year: year)
-            if r.plays == 0 { Toast.shared.show("Aún no hay escuchas de \(String(year)) en este iPhone") } else { recap = r }
+            if r.plays == 0 { Toast.shared.show(tr("Aún no hay escuchas de {0} en este iPhone", String(year))) } else { recap = r }
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Tu \(String(year)) ya está aquí").font(.fig(22, .black)).foregroundColor(.white)
-                    Text("Tu artista y tu canción del año, tus minutos y más").font(.fig(13)).foregroundColor(.white.opacity(0.9)).multilineTextAlignment(.leading)
+                    Text(tr("Tu {0} ya está aquí", String(year))).font(.fig(22, .black)).foregroundColor(.white)
+                    Text(tr("Tu artista y tu canción del año, tus minutos y más")).font(.fig(13)).foregroundColor(.white.opacity(0.9)).multilineTextAlignment(.leading)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
@@ -177,17 +177,17 @@ struct YearStory: View {
                 }
                 .accessibilityHidden(true)
                 HStack {
-                    Text("Tu \(String(recap.year))").font(.fig(15, .bold)).foregroundColor(.white)
+                    Text(tr("Tu {0}", String(recap.year))).font(.fig(15, .bold)).foregroundColor(.white)
                     Spacer()
                     Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 40, height: 40).background(Circle().fill(Color.black.opacity(0.3))) }
-                        .accessibilityLabel("Cerrar")
+                        .accessibilityLabel(tr("Cerrar"))
                 }
                 Spacer()
             }
             .padding(.horizontal, 12).padding(.top, 8)
         }
-        .accessibilityAction(named: "Siguiente") { go(page + 1) }
-        .accessibilityAction(named: "Anterior") { go(page - 1) }
+        .accessibilityAction(named: tr("Siguiente")) { go(page + 1) }
+        .accessibilityAction(named: tr("Anterior")) { go(page - 1) }
         .onAppear { page = startAt; if startAt == YearStory.pages - 1 { progress = 1 } }
         .onReceive(clock) { _ in
             guard !frozen, pressed == nil, !last, !UIAccessibility.isVoiceOverRunning else { return }
@@ -219,29 +219,29 @@ struct YearStory: View {
         switch page {
         case 0:
             VStack(spacing: 14) {
-                sub("AgommMusic presenta").enter(0)
-                big("Tu\n\(String(recap.year))", 92).enter(0.25)
-                sub("Lo que más ha sonado en tu año, en el móvil y en el PC").enter(0.7)
+                sub(tr("AgommMusic presenta")).enter(0)
+                big(tr("Tu\n{0}", String(recap.year)), 92).enter(0.25)
+                sub(tr("Lo que más ha sonado en tu año, en el móvil y en el PC")).enter(0.7)
             }
         case 1:
             VStack(spacing: 12) {
-                sub("Este año has escuchado").enter(0)
+                sub(tr("Este año has escuchado")).enter(0)
                 CountUp(to: recap.minutes).enter(0.2)
-                big("minutos", 32).enter(0.4)
+                big(tr("minutos"), 32).enter(0.4)
                 sub(minutesText).enter(1.4)
             }
         case 2:
             if let a = recap.artists.first {
                 VStack(spacing: 16) {
-                    sub("Tu artista del año").enter(0)
+                    sub(tr("Tu artista del año")).enter(0)
                     Cover(url: a.song.thumb, corner: 115).frame(width: 230, height: 230).clipShape(Circle()).shadow(color: .black.opacity(0.4), radius: 20, y: 10).enter(0.2)
                     big(a.name, 42).enter(0.6)
-                    sub("\(num(a.minutes)) minutos juntos · \(times(a.plays))").enter(0.9)
+                    sub(tr("{0} minutos juntos · {1}", num(a.minutes), times(a.plays))).enter(0.9)
                 }
-            } else { sub("Sin artistas este año") }
+            } else { sub(tr("Sin artistas este año")) }
         case 3:
             VStack(alignment: .leading, spacing: 16) {
-                big("Tus artistas top", 36).frame(maxWidth: .infinity).enter(0)
+                big(tr("Tus artistas top"), 36).frame(maxWidth: .infinity).enter(0)
                 ForEach(Array(recap.artists.enumerated()), id: \.offset) { i, a in
                     row(i, a.song.thumb, round: true, a.name, "", "\(num(a.minutes)) min").enter(0.25 + Double(i) * 0.18)
                 }
@@ -249,30 +249,30 @@ struct YearStory: View {
         case 4:
             if let s = recap.songs.first {
                 VStack(spacing: 14) {
-                    sub("Tu canción del año").enter(0)
+                    sub(tr("Tu canción del año")).enter(0)
                     Cover(url: s.song.thumb, corner: 12).frame(width: 250, height: 250).shadow(color: .black.opacity(0.4), radius: 20, y: 10).enter(0.2)
                     big(s.song.title, 32).enter(0.6)
                     sub(s.song.artist).enter(0.8)
-                    sub("Sonó \(num(s.plays)) \(s.plays == 1 ? "vez" : "veces")").enter(1.1)
+                    sub(tr("Sonó {0} {1}", num(s.plays), s.plays == 1 ? tr("vez") : tr("veces"))).enter(1.1)
                 }
-            } else { sub("Sin canciones este año") }
+            } else { sub(tr("Sin canciones este año")) }
         case 5:
             VStack(alignment: .leading, spacing: 16) {
-                big("Tus canciones top", 36).frame(maxWidth: .infinity).enter(0)
+                big(tr("Tus canciones top"), 36).frame(maxWidth: .infinity).enter(0)
                 ForEach(Array(recap.songs.enumerated()), id: \.offset) { i, s in
                     row(i, s.song.thumb, round: false, s.song.title, s.song.artist, "\(num(s.plays))×").enter(0.25 + Double(i) * 0.18)
                 }
             }
         case 6:
             VStack(spacing: 14) {
-                sub("Tu mes más musical fue").enter(0)
+                sub(tr("Tu mes más musical fue")).enter(0)
                 big(monthName(recap.bestMonth).capitalized, 54).enter(0.2)
                 Columns(values: recap.months, bright: recap.bestMonth..<(recap.bestMonth + 1), labels: (0..<12).map { String(monthName($0).prefix(1)).uppercased() }).frame(height: 180).enter(0.5)
-                if let d = recap.bestDay { sub("Tu día récord: el \(d.formatted(.dateTime.day().month(.wide).locale(spanish))), con \(num(recap.bestDayMinutes)) minutos").enter(1.2) }
+                if let d = recap.bestDay { sub(tr("Tu día récord: el {0}, con {1} minutos", d.formatted(.dateTime.day().month(.wide).locale(spanish)), num(recap.bestDayMinutes))).enter(1.2) }
             }
         case 7:
             VStack(spacing: 14) {
-                sub("Por cómo escuchas, eres").enter(0)
+                sub(tr("Por cómo escuchas, eres")).enter(0)
                 big(momentNames[recap.moment].prefix(1).uppercased() + momentNames[recap.moment].dropFirst(), 48).enter(0.25)
                 sub(momentTexts[recap.moment]).enter(0.7)
                 Columns(values: recap.hours, bright: YearRecap.parts[recap.moment], labels: []).frame(height: 110).enter(0.9)
@@ -281,16 +281,16 @@ struct YearStory: View {
         default:
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 12) {
-                    big("Así ha sonado tu \(String(recap.year))", 32).enter(0)
+                    big(tr("Así ha sonado tu {0}", String(recap.year)), 32).enter(0)
                     YearSummary(recap: recap).padding(18).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.black.opacity(0.25))).enter(0.2)
                     Button {
                         dismiss()
-                        Player.shared.play(recap.playlist, source: "Tus canciones de \(String(recap.year))")
-                    } label: { pill("Escuchar Tus canciones de \(String(recap.year))", true) }.enter(0.5)
+                        Player.shared.play(recap.playlist, source: tr("Tus canciones de {0}", String(recap.year)))
+                    } label: { pill(tr("Escuchar Tus canciones de {0}", String(recap.year)), true) }.enter(0.5)
                     if let card {
-                        ShareLink(item: card, preview: SharePreview("Mi \(String(recap.year)) en AgommMusic", image: card)) { pill("Compartir", false) }.enter(0.65)
+                        ShareLink(item: card, preview: SharePreview(tr("Mi {0} en AgommMusic", String(recap.year)), image: card)) { pill(tr("Compartir"), false) }.enter(0.65)
                     }
-                    Button { go(0) } label: { pill("Volver a verlo", false) }.enter(0.8)
+                    Button { go(0) } label: { pill(tr("Volver a verlo"), false) }.enter(0.8)
                 }
                 .buttonStyle(Bounce()).padding(.top, 24)
             }
@@ -299,10 +299,10 @@ struct YearStory: View {
 
     private var minutesText: String {
         let days = Double(recap.minutes) / 1440
-        let d = days >= 1 ? "Eso son \(days.formatted(.number.precision(.fractionLength(1)).locale(spanish))) días seguidos de música. " : ""
-        return d + "\(times(recap.plays)) de \(songsLabel(recap.distinctSongs)) y \(recap.distinctArtists == 1 ? "1 artista" : num(recap.distinctArtists) + " artistas")."
+        let d = days >= 1 ? tr("Eso son {0} días seguidos de música. ", days.formatted(.number.precision(.fractionLength(1)).locale(spanish))) : ""
+        return d + "\(times(recap.plays)) de \(songsLabel(recap.distinctSongs)) y \(recap.distinctArtists == 1 ? tr("1 artista") : num(recap.distinctArtists) + tr(" artistas"))."
     }
-    private func times(_ n: Int) -> String { n == 1 ? "1 escucha" : num(n) + " escuchas" }
+    private func times(_ n: Int) -> String { n == 1 ? tr("1 escucha") : num(n) + tr(" escuchas") }
 
     private func big(_ t: String, _ size: CGFloat) -> some View {
         Text(t).font(.fig(size, .black)).foregroundColor(.white).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.5)
@@ -385,13 +385,13 @@ private struct YearSummary: View {
     let recap: YearRecap
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            head("Artistas top")
+            head(tr("Artistas top"))
             ForEach(Array(recap.artists.enumerated()), id: \.offset) { i, a in line(i, a.name) }
-            head("Canciones top").padding(.top, 8)
+            head(tr("Canciones top")).padding(.top, 8)
             ForEach(Array(recap.songs.enumerated()), id: \.offset) { i, s in line(i, s.song.title) }
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) { head("Minutos"); Text(num(recap.minutes)).font(.fig(24, .black)) }.frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: 3) { head("Eres"); Text(momentNames[recap.moment]).font(.fig(18, .black)) }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) { head(tr("Minutos")); Text(num(recap.minutes)).font(.fig(24, .black)) }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) { head(tr("Eres")); Text(momentNames[recap.moment]).font(.fig(18, .black)) }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 8)
         }
@@ -408,17 +408,17 @@ private struct YearCard: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Text("Mi \(String(recap.year))").font(.fig(44, .black)).foregroundColor(.white)
+            Text(tr("Mi {0}", String(recap.year))).font(.fig(44, .black)).foregroundColor(.white)
             Group {
                 if let cover { Image(uiImage: cover).resizable().scaledToFill() } else { Color.white.opacity(0.15) }
             }
             .frame(width: 170, height: 170).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             YearSummary(recap: recap).padding(18).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.black.opacity(0.28)))
-            Text("AgommMusic").font(.fig(17, .bold)).foregroundColor(.white)
+            ShareBrand()
         }
         .padding(.horizontal, 28)
         .frame(width: 360, height: 640)
-        .background(LinearGradient(colors: [Color(hex: 0xFF4632), Color(hex: 0xAF2896), Color(hex: 0x1E3264)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .background(ShareBack(cover: cover))
     }
 
     @MainActor

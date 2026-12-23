@@ -59,7 +59,7 @@ object AccountLink {
         val list = r?.optJSONArray("devices") ?: return
         phones = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
             .filter { it.optString("kind") in setOf("android", "iphone") && it.optString("pub").isNotBlank() }
-            .mapNotNull { d -> runCatching { k.secret(LABEL, d.getString("pub")) to d.optString("name").ifBlank { "Tu móvil" } }.getOrNull() }
+            .mapNotNull { d -> runCatching { k.secret(LABEL, d.getString("pub")) to d.optString("name").ifBlank { tr("Tu móvil") } }.getOrNull() }
         val first = phones.firstOrNull() ?: return
         if (!LinkServer.isLinked) LinkServer.adoptAccountLink(first.first, first.second)
     }

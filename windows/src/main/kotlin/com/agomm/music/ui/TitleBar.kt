@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.tr
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -120,21 +121,21 @@ fun WindowTitleBar(focused: Boolean) {
             Spacer(Modifier.width(10.dp))
             Text("AgommMusic", color = TextMain, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(18.dp))
-            TitleIcon(Ico.ArrowBack, "Atrás", size = 18, enabled = Nav.canBack) { Nav.back() }
+            TitleIcon(Ico.ArrowBack, tr("Atrás"), size = 18, enabled = Nav.canBack) { Nav.back() }
             Spacer(Modifier.width(6.dp))
-            TitleIcon(Ico.ArrowForward, "Adelante", size = 18, enabled = Nav.canForward) { Nav.forward() }
+            TitleIcon(Ico.ArrowForward, tr("Adelante"), size = 18, enabled = Nav.canForward) { Nav.forward() }
         }
         // Centro: inicio y buscador, como en Spotify
         Row(verticalAlignment = Alignment.CenterVertically) {
             val home = Nav.screen == Screen.Home
-            TitleIcon(if (home) Ico.HomeFilled else Ico.Home, "Inicio", active = home) { Nav.go(Screen.Home) }
+            TitleIcon(if (home) Ico.HomeFilled else Ico.Home, tr("Inicio"), active = home) { Nav.go(Screen.Home) }
             Spacer(Modifier.width(8.dp))
             // En la pantalla de buscar ya está el buscador grande
             if (Nav.screen == Screen.Search) Spacer(Modifier.width(360.dp)) else SearchPill()
         }
         Row(Modifier.weight(1f), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            TitleIcon(Ico.Insights, "Tu resumen", size = 19, active = Nav.screen == Screen.Stats) { Nav.go(Screen.Stats) }
-            TitleIcon(Ico.Settings, "Ajustes", size = 19, active = Nav.screen == Screen.Settings) { Nav.go(Screen.Settings) }
+            TitleIcon(Ico.Insights, tr("Tu resumen"), size = 19, active = Nav.screen == Screen.Stats) { Nav.go(Screen.Stats) }
+            TitleIcon(Ico.Settings, tr("Ajustes"), size = 19, active = Nav.screen == Screen.Settings) { Nav.go(Screen.Settings) }
         }
     }
 }
@@ -168,7 +169,7 @@ private fun SearchPill() {
     ) {
         Icon(Ico.Search, null, tint = if (hovered) TextMain else TextSub, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text("¿Qué quieres escuchar?", color = TextSub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(tr("¿Qué quieres escuchar?"), color = TextSub, fontSize = 13.sp, modifier = Modifier.weight(1f))
         Text("Ctrl+L", color = TextSub.copy(alpha = 0.6f), fontSize = 11.sp)
     }
 }

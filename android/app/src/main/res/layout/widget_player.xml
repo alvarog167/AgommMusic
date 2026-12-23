@@ -35,7 +35,7 @@
         android:layout_height="80dp"
         android:background="@drawable/widget_cover_bg"
         android:clipToOutline="true"
-        android:contentDescription="Portada"
+        android:contentDescription="@string/w_cover"
         android:scaleType="centerCrop"
         android:src="@drawable/ic_widget_note" />
 
@@ -64,7 +64,7 @@
             android:ellipsize="end"
             android:fontFamily="@font/figtree_500"
             android:maxLines="1"
-            android:text="Toca ▶ para escuchar"
+            android:text="@string/w_tap"
             android:textColor="#FFB3B3B3"
             android:textSize="13sp" />
 
@@ -79,7 +79,7 @@
                 android:id="@+id/widget_prev"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:contentDescription="Anterior"
+                android:contentDescription="@string/w_prev"
                 android:padding="6dp"
                 android:src="@drawable/ic_widget_prev" />
 
@@ -90,7 +90,7 @@
                 android:layout_marginStart="10dp"
                 android:layout_marginEnd="10dp"
                 android:background="@drawable/widget_play_bg"
-                android:contentDescription="Reproducir o pausar"
+                android:contentDescription="@string/w_play"
                 android:padding="8dp"
                 android:src="@drawable/ic_widget_play" />
 
@@ -98,7 +98,7 @@
                 android:id="@+id/widget_next"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:contentDescription="Siguiente"
+                android:contentDescription="@string/w_next"
                 android:padding="6dp"
                 android:src="@drawable/ic_widget_next" />
         </LinearLayout>

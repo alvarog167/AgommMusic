@@ -138,18 +138,18 @@ struct HiddenView: View {
     @ObservedObject private var hidden = Hidden.shared
     var body: some View {
         List {
-            if hidden.items.isEmpty { Text("Nada por aquí. En el menú de una canción toca «No me interesa» y dejará de salir en tus recomendaciones.").font(.fig(15)).foregroundColor(.sub).listRowBackground(Color.clear) }
+            if hidden.items.isEmpty { Text(tr("Nada por aquí. En el menú de una canción toca «No me interesa» y dejará de salir en tus recomendaciones.")).font(.fig(15)).foregroundColor(.sub).listRowBackground(Color.clear) }
             ForEach(hidden.items) { i in
                 HStack(spacing: 14) {
                     Image(systemName: i.artist ? "person" : "music.note").foregroundColor(.sub).frame(width: 26)
                     Text(i.label).font(.fig(16)).foregroundColor(.white).lineLimit(2)
                     Spacer()
-                    Button("Recuperar") { hidden.show(i) }.font(.fig(14, .bold)).foregroundColor(.accentGreen).buttonStyle(.plain)
+                    Button(tr("Recuperar")) { hidden.show(i) }.font(.fig(14, .bold)).foregroundColor(.accentGreen).buttonStyle(.plain)
                 }
                 .listRowBackground(Color.elevated)
             }
         }
         .scrollContentBackground(.hidden).background(Color.panel.ignoresSafeArea())
-        .navigationTitle("No me interesa").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("No me interesa")).navigationBarTitleDisplayMode(.inline)
     }
 }

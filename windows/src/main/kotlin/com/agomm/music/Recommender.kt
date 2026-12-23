@@ -83,7 +83,7 @@ object Recommender {
         newReleases = mixed.take(16)
     }
 
-    private val colors = listOf(0xFFE8115BL, 0xFF1E3264L, 0xFF148A08L, 0xFFBA5D07L, 0xFF7358FFL, 0xFF477D95L)
+    private val colors = listOf(0xFFE8115BL, 0xFF1E3264L, 0xFF148A08L, 0xFFBA5D07L, 0xFF7358FFL, 0xFF477D95L, 0xFFB02897L, 0xFF0D73ECL, 0xFFE1118CL, 0xFF537AA1L)
 
     fun get(key: String): Curated? = all.firstOrNull { it.key == key }
 
@@ -110,11 +110,26 @@ object Recommender {
     }
 
     private suspend fun radios(seeds: List<Song>): List<Pair<Song, List<MusicTrack>>> = coroutineScope {
-        seeds.distinctBy { it.id }.map { s -> async(Dispatchers.IO) { s to runCatching { YouTubeMusic.radio(s.id) }.getOrDefault(emptyList()) } }.awaitAll()
+        // De seis en seis: pedirlas todas a la vez es la forma de que YouTube nos frene
+        seeds.distinctBy { it.id }.chunked(6).flatMap { l -> l.map { s -> async(Dispatchers.IO) { s to runCatching { YouTubeMusic.radio(s.id) }.getOrDefault(emptyList()) } }.awaitAll() }
     }.filter { it.second.isNotEmpty() }
 
-    /** Lo que sigue al acabarse la cola: parecidas a lo último que ha sonado, a tu gusto. */
-    suspend fun next(queue: List<Song>, index: Int): List<Song> {
+    /**
+     * Lo que sigue al acabarse la cola. Si has puesto una canción o un artista, su radio; si era una playlist,
+     * parecidas a lo último que ha sonado, a tu gusto. [chosen]: lo que elegiste tú, sin lo añadido solo.
+     */
+    suspend fun next(queue: List<Song>, index: Int, chosen: List<Song> = queue): List<Song> {
+        val now = queue.getOrNull(index)
+        if (now != null && taste().isOneThing(chosen)) {
+            val anchor = chosen.last()
+            val (radios, mine) = coroutineScope {
+                val r = async { radios(listOf(anchor, now)) }
+                val m = async(Dispatchers.IO) { runCatching { YouTubeMusic.searchSongs(anchor.artist.split(",", " & ").first().trim(), 30).map { it.song } }.getOrDefault(emptyList()) }
+                r.await() to m.await()
+            }
+            val own = radios.firstOrNull { it.first.id == anchor.id } ?: (anchor to emptyList())
+            return taste().follow(listOf(own) + radios.filter { it.first.id != anchor.id }, mine, queue)
+        }
         val seeds = queue.take(index + 1).takeLast(3).reversed()
         val radios = radios(seeds)
         if (radios.isEmpty()) return emptyList()
@@ -176,19 +191,19 @@ object Recommender {
             if (last.map { it.id } != because.map { it.first.id }) {
                 because = radios(last).map { (s, r) -> s to t.because(s, r) }.filter { it.second.size >= 5 }
             }
-            onRepeat = t.onRepeat().takeIf { it.size >= 5 }?.let { Curated("on-repeat", "En repetición", "Las canciones que más has escuchado este mes.", it, "En repetición", 0xFF0D73ECL, it.first().thumbnailUrl) }
-            forgotten = t.forgotten().takeIf { it.size >= 5 }?.let { Curated("rewind", "Cápsula del tiempo", "Canciones que escuchabas mucho y hace tiempo que no suenan.", it, "Cápsula", 0xFF8C1932L, it.first().thumbnailUrl) }
+            onRepeat = t.onRepeat().takeIf { it.size >= 5 }?.let { Curated("on-repeat", tr("En repetición"), tr("Las canciones que más has escuchado este mes."), it, tr("En repetición"), 0xFF0D73ECL, it.first().thumbnailUrl) }
+            forgotten = t.forgotten().takeIf { it.size >= 5 }?.let { Curated("rewind", tr("Cápsula del tiempo"), tr("Canciones que escuchabas mucho y hace tiempo que no suenan."), it, tr("Cápsula"), 0xFF8C1932L, it.first().thumbnailUrl) }
             if (!full) return
 
             val now = System.currentTimeMillis()
             val today = LocalDate.now().toEpochDay(); val hour = Taste.hourOf(now); val weekend = Taste.weekendAt(now); val part = Moment.at(hour)
-            val seeds = t.seeds(8, today)
+            val seeds = t.seeds(Taste.MIX_SEEDS, today)
 
             // Lo de ahora, según la hora
             "$today/$part".takeIf { it != momentKey || moment == null }?.let { key ->
                 val mix = withContext(Dispatchers.Default) { t.forNow(radios(t.seeds(5, today, hour, weekend)), hour, weekend, today) }
                 if (mix != null) {
-                    moment = Curated("now", part.title, text(mix.artists, part.text), mix.songs, part.title.substringAfter("Para ").replaceFirstChar { it.uppercase() }, 0xFF1DB954L, mix.cover.thumbnailUrl)
+                    moment = Curated("now", part.title, text(mix.artists, part.text), mix.songs, part.title.substringAfter(tr("Para ")).replaceFirstChar { it.uppercase() }, 0xFF1DB954L, mix.cover.thumbnailUrl)
                     momentKey = key
                     remember(t, mix.songs, today)
                 }
@@ -200,7 +215,7 @@ object Recommender {
                 val radios = radios(seeds)
                 val new = withContext(Dispatchers.Default) { t.mixes(radios, today, before) }
                 if (new.isNotEmpty()) {
-                    mixes = new.mapIndexed { i, m -> Curated("mix-${i + 1}", "Mix de ${m.artists.firstOrNull() ?: "hoy"}", text(m.artists, ""), m.songs, "Mix ${i + 1}", colors[i % colors.size], m.cover.thumbnailUrl) }
+                    mixes = new.mapIndexed { i, m -> Curated("mix-${i + 1}", tr("Mix de {0}", m.artists.firstOrNull() ?: "hoy"), text(m.artists, ""), m.songs, tr("Mix {0}", i + 1), colors[i % colors.size], m.cover.thumbnailUrl) }
                     day = today
                     remember(t, new.flatMap { it.songs }, today)
                 }
@@ -214,7 +229,7 @@ object Recommender {
                 if (week != monday || discovery == null) {
                     val fresh = withContext(Dispatchers.Default) { t.discover(radios(from) + related.map { it.first to it.second.first }.filter { it.second.isNotEmpty() }, monday) }
                     if (fresh.size >= 8) {
-                        discovery = Curated("discovery", "Descubrimiento semanal", "Canciones nuevas para ti. Cambia cada lunes.", fresh, "Descubrimiento", 0xFF5038A0L, fresh.first().thumbnailUrl)
+                        discovery = Curated("discovery", tr("Descubrimiento semanal"), tr("Canciones nuevas para ti. Cambia cada lunes."), fresh, tr("Descubrimiento"), 0xFF5038A0L, fresh.first().thumbnailUrl)
                         week = monday
                         remember(t, fresh, today)
                     }
@@ -222,6 +237,7 @@ object Recommender {
                 artists = t.newArtists(related.map { it.second.second }) { it.name }.filter { a -> !Followed.isFollowing(a.channelId) }.take(12)
             }
             withContext(Dispatchers.IO) { runCatching { save() } }
+            OfflineMixes.refresh(mixes)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -231,7 +247,7 @@ object Recommender {
         }
     }
 
-    private fun text(artists: List<String>, other: String) = if (artists.isEmpty()) other else artists.take(3).joinToString(", ") + " y más"
+    private fun text(artists: List<String>, other: String) = if (artists.isEmpty()) other else artists.take(3).joinToString(", ") + tr(" y más")
 
     private suspend fun remember(t: Taste, songs: List<Song>, today: Long) = withContext(Dispatchers.IO) { shown.add(songs.filter { !t.known(it) }, today) }
 
@@ -244,7 +260,7 @@ object Recommender {
     private fun songs(a: JSONArray) = (0 until a.length()).map { Song.fromJson(a.getJSONObject(it)) }
 
     private fun save() {
-        file.writeText(JSONObject().put("v", 1).put("day", day).put("week", week).put("moment", momentKey)
+        file.writeText(JSONObject().put("v", 2).put("day", day).put("week", week).put("moment", momentKey)
             .put("mixes", JSONArray().apply { mixes.forEach { put(json(it)) } })
             .apply { moment?.let { put("now", json(it)) }; discovery?.let { put("discovery", json(it)) } }
             .put("artists", JSONArray().apply { artists.forEach { put(JSONObject().put("id", it.channelId).put("n", it.name).put("i", it.thumbnailUrl ?: "").put("s", it.subtitle)) } })
@@ -253,8 +269,9 @@ object Recommender {
 
     private fun load() {
         val o = JSONObject(file.takeIf { it.exists() }?.readText() ?: return)
-        if (o.optInt("v") != 1) return
-        day = o.getLong("day"); week = o.getLong("week"); momentKey = o.getString("moment")
+        // v2: diez mixes al día en vez de seis: los de hoy se rehacen
+        if (o.optInt("v") !in 1..2) return
+        day = if (o.optInt("v") == 2) o.getLong("day") else 0L; week = o.getLong("week"); momentKey = o.getString("moment")
         mixes = o.getJSONArray("mixes").let { a -> (0 until a.length()).map { curated(a.getJSONObject(it)) } }
         // Lo de la mañana no se enseña por la noche
         val now = System.currentTimeMillis()
