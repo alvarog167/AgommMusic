@@ -172,6 +172,35 @@ enum YTMusic {
         } ?? []
     }
 
+    /// Todas las canciones de un artista: las populares y las de sus discos y sencillos, sin repetir.
+    static func allSongs(_ p: ArtistPage) async -> [Song] {
+        let releases = Array((p.albums + p.singles).prefix(40))
+        var by: [Int: [Song]] = [:]
+        await withTaskGroup(of: (Int, [Song]).self) { g in
+            var next = 0
+            func launch() {
+                guard next < releases.count else { return }
+                let i = next, id = releases[i].id
+                next += 1
+                g.addTask { (i, await album(id)) }
+            }
+            for _ in 0..<4 { launch() }
+            while let (i, s) = await g.next() { by[i] = s; launch() }
+        }
+        var seen = Set<String>()
+        return (p.top + releases.indices.flatMap { by[$0] ?? [] }).filter { seen.insert($0.title.lowercased() + "|" + $0.primaryArtist.lowercased()).inserted }
+    }
+
+    /// Letra sin tiempos de la propia YouTube Music, de reserva.
+    static func lyrics(_ id: String) async -> String? {
+        guard let next = await post("next", ["videoId": id]),
+              let browse = next.findAll("browseEndpoint").compactMap({ $0["browseId"].str }).first(where: { $0.hasPrefix("MPLY") }),
+              let page = await post("browse", ["browseId": browse]) else { return nil }
+        let t = page["contents"]["sectionListRenderer"]["contents"][0]["musicDescriptionShelfRenderer"]["description"]["runs"].arr
+            .compactMap { $0["text"].str }.joined().replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
     /// Sugerencias mientras escribes.
     static func suggestions(_ q: String) async -> [String] {
         guard var c = URLComponents(string: "https://suggestqueries-clients6.youtube.com/complete/search") else { return [] }
@@ -294,20 +323,23 @@ actor StreamResolver {
         return v
     }
 
-    func invalidate(_ id: String) { cache[id] = nil }
+    func invalidate(_ id: String) { cache[id] = nil; cache[id + "|ahorro"] = nil }
 
-    func info(_ id: String) async throws -> StreamInfo {
-        if let (i, d) = cache[id], Date().timeIntervalSince(d) < 4 * 3600 { return i }
-        if let t = running[id] { return try await t.value }
-        let t = Task { try await self.fetch(id) }
-        running[id] = t
-        defer { running[id] = nil }
+    /// [best]: la mejor calidad aunque esté puesto el ahorro de datos (para las descargas).
+    func info(_ id: String, best: Bool = false) async throws -> StreamInfo {
+        let low = !best && UserDefaults.standard.bool(forKey: "lowQuality")
+        let k = low ? id + "|ahorro" : id
+        if let (i, d) = cache[k], Date().timeIntervalSince(d) < 4 * 3600 { return i }
+        if let t = running[k] { return try await t.value }
+        let t = Task { try await self.fetch(id, low: low) }
+        running[k] = t
+        defer { running[k] = nil }
         let i = try await t.value
-        cache[id] = (i, Date())
+        cache[k] = (i, Date())
         return i
     }
 
-    private func fetch(_ id: String) async throws -> StreamInfo {
+    private func fetch(_ id: String, low: Bool) async throws -> StreamInfo {
         var c = client
         if let v = await visitorData() { c["visitorData"] = v }
         let body: [String: Any] = ["context": context(c), "videoId": id, "cpn": random(16), "contentCheckOk": true, "racyCheckOk": true]
@@ -320,85 +352,12 @@ actor StreamResolver {
         let formats = j["streamingData"]["adaptiveFormats"].arr.filter { ($0["mimeType"].str ?? "").hasPrefix("audio/mp4") && $0["url"].str != nil }
         // Pista original (no doblada) y la mejor calidad
         let original = formats.filter { !$0["audioTrack"].exists || $0["audioTrack"]["audioIsDefault"].bool }
-        guard let best = (original.isEmpty ? formats : original).max(by: { ($0["bitrate"].int ?? 0) < ($1["bitrate"].int ?? 0) }),
+        let sorted = (original.isEmpty ? formats : original).sorted { ($0["bitrate"].int ?? 0) < ($1["bitrate"].int ?? 0) }
+        guard let best = low ? sorted.first : sorted.last,
               let s = best["url"].str, let url = URL(string: s) else { throw StreamError.unavailable("Sin audio compatible") }
         let ms = best["approxDurationMs"].str.flatMap(Double.init) ?? 0
         let secs = j["videoDetails"]["lengthSeconds"].str.flatMap(Double.init) ?? 0
         return StreamInfo(url: url, duration: ms > 0 ? ms / 1000 : secs, size: best["contentLength"].int64 ?? 0,
                           video: j["streamingData"]["hlsManifestUrl"].str.flatMap(URL.init(string:)))
-    }
-}
-
-// MARK: - Letras (LRCLIB)
-
-struct LyricLine: Hashable, Identifiable {
-    let id: Int
-    let time: Double
-    let text: String
-}
-
-struct Lyrics {
-    var synced: [LyricLine]
-    var plain: String
-
-    func index(at t: Double) -> Int {
-        var r = -1
-        for (i, l) in synced.enumerated() { if l.time <= t { r = i } else { break } }
-        return r
-    }
-}
-
-enum LyricsAPI {
-    actor Store {
-        var items: [String: Lyrics] = [:]
-        func get(_ k: String) -> Lyrics? { items[k] }
-        func set(_ k: String, _ v: Lyrics) { items[k] = v }
-    }
-    private static let store = Store()
-
-    static func clean(_ t: String) -> String {
-        t.replacingOccurrences(of: "\\s*[\\(\\[][^\\)\\]]*(official|oficial|video|audio|lyric|visualizer|remaster|feat|ft\\.)[^\\)\\]]*[\\)\\]]", with: "", options: [.regularExpression, .caseInsensitive])
-            .components(separatedBy: " - ").first?.trimmingCharacters(in: .whitespaces) ?? t
-    }
-
-    static func lyrics(_ s: Song, duration: Double) async -> Lyrics? {
-        if let l = await store.get(s.id) { return l }
-        let title = clean(s.title)
-        var list = await search([("track_name", title), ("artist_name", s.primaryArtist)])
-        if list.isEmpty { list = await search([("q", s.primaryArtist + " " + title)]) }
-        func penalty(_ c: J) -> Double {
-            let d = c["duration"].double ?? 0
-            return (duration > 0 && d > 0 ? abs(d - duration) : 30) + ((c["syncedLyrics"].str ?? "").isEmpty ? 1000 : 0)
-        }
-        guard let best = list.filter({ !($0["syncedLyrics"].str ?? "").isEmpty || !($0["plainLyrics"].str ?? "").isEmpty }).min(by: { penalty($0) < penalty($1) }) else { return nil }
-        let l = Lyrics(synced: parse(best["syncedLyrics"].str ?? ""), plain: best["plainLyrics"].str ?? "")
-        await store.set(s.id, l)
-        return l
-    }
-
-    private static func search(_ q: [(String, String)]) async -> [J] {
-        guard var c = URLComponents(string: "https://lrclib.net/api/search") else { return [] }
-        c.queryItems = q.map { URLQueryItem(name: $0.0, value: $0.1) }
-        guard let u = c.url, let (code, data) = try? await HTTP.request(u, headers: ["User-Agent": "AgommMusic (iOS)"]), code == 200 else { return [] }
-        return Array(J(data: data).arr.filter { !$0["instrumental"].bool }.prefix(10))
-    }
-
-    static func parse(_ lrc: String) -> [LyricLine] {
-        guard let re = try? NSRegularExpression(pattern: "\\[(\\d+):(\\d+)(?:[.:](\\d+))?\\]") else { return [] }
-        var out: [(Double, String)] = []
-        for line in lrc.components(separatedBy: .newlines) {
-            let ns = line as NSString
-            let m = re.matches(in: line, range: NSRange(location: 0, length: ns.length))
-            guard let last = m.last else { continue }
-            let text = ns.substring(from: last.range.location + last.range.length).trimmingCharacters(in: .whitespaces)
-            for x in m {
-                let min = Double(ns.substring(with: x.range(at: 1))) ?? 0
-                let sec = Double(ns.substring(with: x.range(at: 2))) ?? 0
-                var frac = 0.0
-                if x.range(at: 3).location != NSNotFound { frac = Double("0." + ns.substring(with: x.range(at: 3))) ?? 0 }
-                out.append((min * 60 + sec + frac, text))
-            }
-        }
-        return out.sorted { $0.0 < $1.0 }.enumerated().map { LyricLine(id: $0.offset, time: $0.element.0, text: $0.element.1) }
     }
 }

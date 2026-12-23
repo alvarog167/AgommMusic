@@ -476,7 +476,7 @@ private fun SleepButton(state: SleepTimer.State, onClick: () -> Unit) {
 
 /** La letra: al compás si se conocen los tiempos. Tocar una frase salta a ella; mantenerla pulsada la comparte. */
 @Composable
-internal fun LyricsPane(controller: PlayerController, song: Song, state: LyricsState, size: Float, side: Dp, bottom: () -> Float, end: () -> Float) {
+internal fun LyricsPane(controller: PlayerController, song: Song, state: LyricsState, size: Float, side: Dp, bottom: () -> Float, end: () -> Float, share: Boolean = true) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -497,7 +497,7 @@ internal fun LyricsPane(controller: PlayerController, song: Song, state: LyricsS
                 }.verticalScroll(rememberScrollState()).padding(start = side, end = side, top = 24.dp, bottom = 320.dp)) { Text(l.plain, style = look.plainStyle()) }
             else -> LyricsView(
                 l, remember(controller) { LyricsClock(controller) }, look, Modifier.fillMaxSize(), bottom, end,
-                onHold = { i ->
+                onHold = if (!share) null else { i ->
                     // Esa frase y la siguiente
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     val picked = l.synced.drop(i).map { it.text }.filter { it.isNotBlank() }.take(2)

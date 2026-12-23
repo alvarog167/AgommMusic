@@ -33,9 +33,12 @@ class ArtworkProvider : ContentProvider() {
         }
         val context = context ?: throw FileNotFoundException("Sin contexto")
         val dir = File(context.cacheDir, "auto_artwork").apply { mkdirs() }
-        val file = File(dir, sha1(source) + ".jpg")
+        val large = uri.getQueryParameter("big") != null
+        val file = File(dir, sha1(source) + (if (large) "-big" else "") + ".jpg")
         if (!file.exists() || file.length() == 0L) {
-            val bitmap = download(source) ?: throw FileNotFoundException("No se pudo descargar $source")
+            // La grande de YouTube no existe en todos los vídeos: si no está, la de siempre
+            val bitmap = (if (large && "/hqdefault" in source) download(source.replace("/hqdefault", "/maxresdefault")) else null)
+                ?: download(source) ?: throw FileNotFoundException("No se pudo descargar $source")
             val prepared = squareAndScale(bitmap, isYouTubeThumbnail = source.contains("ytimg.com"))
             val tmp = File(dir, file.name + ".tmp")
             tmp.outputStream().use { prepared.compress(Bitmap.CompressFormat.JPEG, 90, it) }
@@ -73,6 +76,15 @@ class ArtworkProvider : ContentProvider() {
     companion object {
         const val AUTHORITY = "com.example.mussicbrave.artwork"
         private val ALLOWED_HOSTS = listOf("ytimg.com", "ggpht.com", "googleusercontent.com", "youtube.com")
+
+        private fun allowed(url: String) = Uri.parse(url).let { u -> u.scheme == "https" && ALLOWED_HOSTS.any { u.host == it || u.host.orEmpty().endsWith(".$it") } }
+
+        /** La portada de la que suena: cuadrada, sin franjas y en grande. Las de otros sitios, tal cual. */
+        fun playing(imageUrl: String): Uri =
+            if (allowed(imageUrl)) uriFor(imageUrl)!!.buildUpon().appendQueryParameter("big", "1").build() else Uri.parse(imageUrl)
+
+        /** La dirección de internet de una portada de [playing] o [uriFor]. */
+        fun original(uri: Uri): String = if (uri.authority == AUTHORITY) uri.getQueryParameter("u") ?: uri.toString() else uri.toString()
 
         /** URI de contenido para una imagen de internet (null si no hay imagen). */
         fun uriFor(imageUrl: String?): Uri? = imageUrl?.takeIf { it.startsWith("http") }?.let {

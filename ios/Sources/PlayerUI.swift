@@ -10,7 +10,7 @@ struct PlayerView: View {
     @ObservedObject private var lib = Library.shared
     @ObservedObject private var pc = PcLink.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var panel = Demo.screen == "lyrics" ? 1 : 0 // 0 portada, 1 letra, 2 cola
+    @State private var panel = Demo.screen == "lyrics" || Demo.screen == "words" ? 1 : 0 // 0 portada, 1 letra, 2 cola
     @State private var drag: CGFloat = 0
     /// Modo vídeo: el videoclip en lugar de la portada.
     @AppStorage("videoMode") private var videoMode = false
@@ -60,7 +60,7 @@ struct PlayerView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(s.title).font(.fig(24, .black)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
-                            Text(s.artist).font(.fig(16)).foregroundColor(.white.opacity(0.75)).lineLimit(1)
+                            ArtistLinks(artist: s.artist) { a in dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { nav.openArtist(a) } }
                         }
                         Spacer()
                         LikeButton(liked: lib.isLiked(s.id), size: 27) { lib.toggleLike(s) }
@@ -89,8 +89,12 @@ struct PlayerView: View {
                         Spacer()
                         SleepButton()
                     }
-                    HStack(spacing: 22) {
+                    HStack(spacing: 18) {
                         AirPlay().frame(width: 34, height: 34)
+                        Button { player.toggleRepeat() } label: {
+                            Image(systemName: player.repeatOne ? "repeat.1" : "repeat").font(.system(size: 19, weight: .semibold)).foregroundColor(player.repeatOne ? .accentGreen : .white.opacity(0.85))
+                        }
+                        .accessibilityLabel("Repetir la canción").accessibilityValue(player.repeatOne ? "Activado" : "Desactivado")
                         if pc.linked {
                             Button {
                                 let q = Array(player.queue.suffix(from: player.index))
@@ -191,16 +195,42 @@ struct SeekBar: View {
     }
 }
 
+/// El artista se puede tocar; si son varios, se elige.
+struct ArtistLinks: View {
+    let artist: String
+    let open: (String) -> Void
+    var body: some View {
+        let l = splitArtists(artist)
+        let label = Text(artist).font(.fig(16)).foregroundColor(.white.opacity(0.75)).lineLimit(1)
+        if l.count == 1 { Button { open(l[0]) } label: { label }.buttonStyle(.plain) } else {
+            Menu { ForEach(l, id: \.self) { a in Button(a) { open(a) } } } label: { label }
+        }
+    }
+}
+
 struct SleepButton: View {
     @ObservedObject private var player = Player.shared
+    @State private var custom = false
+    @State private var minutes = ""
     private var on: Bool { player.sleepAt != nil || player.sleepEndOfSong }
     var body: some View {
         Menu {
             ForEach([5, 15, 30, 45, 60], id: \.self) { m in Button("\(m) minutos") { player.sleepEndOfSong = false; player.sleepAt = Date().addingTimeInterval(Double(m) * 60); Toast.shared.show("Se parará en \(m) min") } }
+            Button("Otro tiempo…") { minutes = ""; custom = true }
             Button("Al acabar la canción") { player.sleepAt = nil; player.sleepEndOfSong = true; Toast.shared.show("Se parará al acabar la canción") }
             if on { Button("Quitar temporizador", role: .destructive) { player.sleepAt = nil; player.sleepEndOfSong = false } }
         } label: { Image(systemName: on ? "moon.fill" : "moon").font(.system(size: 22)).foregroundColor(on ? .accentGreen : .white.opacity(0.85)).frame(width: 48, height: 48) }
             .accessibilityLabel("Temporizador")
+            .alert("Temporizador", isPresented: $custom) {
+                TextField("Minutos", text: $minutes).keyboardType(.numberPad)
+                Button("Cancelar", role: .cancel) {}
+                Button("Poner") {
+                    guard let m = Int(minutes), (1...720).contains(m) else { Toast.shared.show("Pon entre 1 y 720 minutos"); return }
+                    player.sleepEndOfSong = false
+                    player.sleepAt = Date().addingTimeInterval(Double(m) * 60)
+                    Toast.shared.show("Se parará en \(m) min")
+                }
+            } message: { Text("¿En cuántos minutos se para la música?") }
     }
 }
 
@@ -213,43 +243,6 @@ struct AirPlay: UIViewRepresentable {
         return v
     }
     func updateUIView(_ v: AVRoutePickerView, context: Context) {}
-}
-
-struct LyricsPanel: View {
-    let song: Song
-    @ObservedObject private var clock = Player.shared.clock
-    @State private var lyrics: Lyrics?
-    @State private var loading = true
-
-    var body: some View {
-        let i = lyrics?.index(at: clock.position + 0.3) ?? -1
-        Group {
-            if loading { ProgressView().tint(.white) } else if let l = lyrics, !l.synced.isEmpty {
-                ScrollViewReader { sv in
-                    ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            ForEach(l.synced) { line in
-                                Text(line.text.isEmpty ? "♪" : line.text).font(.fig(25, .heavy)).foregroundColor(.white.opacity(line.id == i ? 1 : line.id < i ? 0.55 : 0.35))
-                                    .frame(maxWidth: .infinity, alignment: .leading).id(line.id).contentShape(Rectangle()).onTapGesture { Player.shared.seek(line.time) }
-                            }
-                        }
-                        .padding(.horizontal, 24).padding(.vertical, 120)
-                        .animation(.easeOut(duration: 0.25), value: i)
-                    }
-                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                    .onChange(of: i) { n in if n >= 0 { withAnimation(.easeInOut(duration: 0.4)) { sv.scrollTo(n, anchor: .center) } } }
-                }
-            } else if let l = lyrics, !l.plain.isEmpty {
-                ScrollView(showsIndicators: false) { Text(l.plain).font(.fig(20, .bold)).foregroundColor(.white).lineSpacing(8).frame(maxWidth: .infinity, alignment: .leading).padding(24) }
-            } else { Text("No hay letra de esta canción").font(.fig(16)).foregroundColor(.white.opacity(0.7)) }
-        }
-        .task(id: song.id) {
-            loading = true
-            lyrics = nil
-            let l = await LyricsAPI.lyrics(song, duration: Player.shared.duration)
-            if !Task.isCancelled { lyrics = l; loading = false }
-        }
-    }
 }
 
 struct QueuePanel: View {
@@ -292,6 +285,7 @@ struct ImportView: View {
     @State private var total = 0
     @State private var busy = false
     @State private var error: String?
+    @State private var picking = false
 
     var body: some View {
         NavigationStack {
@@ -311,17 +305,28 @@ struct ImportView: View {
                     Text(busy ? "Importando…" : "Importar").font(.fig(16, .bold)).foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 14).background(Capsule().fill(text.isEmpty || busy ? Color.sub : Color.accentGreen))
                 }
                 .buttonStyle(Bounce()).disabled(busy || text.isEmpty)
+                NavigationLink { SpotifyAccountView() } label: { Label("Entrar con tu cuenta de Spotify", systemImage: "person.crop.circle").font(.fig(15, .bold)).foregroundColor(.accentGreen) }
+                    .disabled(busy).padding(.top, 4)
+                Button { picking = true } label: { Label("Importar un archivo CSV de Exportify", systemImage: "doc.text").font(.fig(15, .bold)).foregroundColor(.accentGreen) }
+                    .disabled(busy).padding(.top, 4)
+                Text("En exportify.app descargas tus playlists privadas y tus Me gusta de Spotify.").font(.fig(13)).foregroundColor(.sub)
                 Spacer()
             }
             .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.panel.ignoresSafeArea())
             .navigationTitle("Importar").navigationBarTitleDisplayMode(.inline)
         }
         .interactiveDismissDisabled(busy)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.commaSeparatedText, .plainText]) { r in
+            guard let u = try? r.get() else { return }
+            Task { await csv(u) }
+        }
         .onAppear { text = nav.importText }
     }
 
     private func go() async {
         error = nil
+        if let c = Blend.code(in: text) { nav.openBlend(c); return }
+        if let r = SharedPlaylist.parseShare(text) { nav.openShared(r); return }
         busy = true
         defer { busy = false }
         if let (name, ids) = SharedPlaylist.parse(text) {
@@ -339,6 +344,18 @@ struct ImportView: View {
         }
         do {
             let r = try await SpotifyImporter.run(text) { d, t in done = d; total = t }
+            finish(Library.shared.create(r.name, songs: r.songs), r.songs.count, r.note)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func csv(_ u: URL) async {
+        error = nil
+        busy = true
+        defer { busy = false }
+        do {
+            let items = try CSV.exportify(String(decoding: readPicked(u), as: UTF8.self))
+            let name = u.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ")
+            let r = try await SpotifyImporter.match(items, name: name.isEmpty ? "Playlist de Spotify" : name, note: nil) { d, t in done = d; total = t }
             finish(Library.shared.create(r.name, songs: r.songs), r.songs.count, r.note)
         } catch { self.error = error.localizedDescription }
     }
@@ -370,10 +387,48 @@ struct SettingsView: View {
     @State private var accError: String?
     @State private var askDelete = false
     @State private var delPw = ""
+    @ObservedObject private var prefs = Prefs.shared
+    @State private var path: [String] = Demo.screen == "eq" || Demo.screen == "alarms" ? [Demo.screen ?? ""] : []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
+                Section("Apariencia") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Color de la app").font(.fig(16, .semibold)).foregroundColor(.white)
+                        HStack {
+                            ForEach(Accent.options, id: \.name) { o in
+                                Button { prefs.accent = o.name } label: {
+                                    Circle().fill(Color(hex: o.hex)).frame(width: 38, height: 38)
+                                        .overlay(Circle().stroke(Color.white, lineWidth: prefs.accent == o.name ? 3 : 0))
+                                        .overlay { if prefs.accent == o.name { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundColor(.black) } }
+                                }
+                                .buttonStyle(Bounce(scale: 0.85)).accessibilityLabel(o.name).accessibilityAddTraits(prefs.accent == o.name ? .isSelected : [])
+                                if o.name != Accent.options.last?.name { Spacer() }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 6).listRowBackground(Color.elevated)
+                }
+                Section("Reproducción") {
+                    toggle("eye.slash", "Sesión privada", "No se guarda en el historial ni cambia tus recomendaciones", $prefs.privateSession)
+                    toggle("infinity", "Reproducción automática", "Al acabar la cola, sigue con canciones parecidas", $prefs.autoplay)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "arrow.triangle.merge").font(.system(size: 18)).foregroundColor(.accentGreen).frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) { Text("Fundido entre canciones").font(.fig(16, .semibold)).foregroundColor(.white); Text("Mezcla el final de una con el principio de la siguiente").font(.fig(13)).foregroundColor(.sub) }
+                            Spacer()
+                            Text(prefs.crossfade == 0 ? "No" : "\(prefs.crossfade) s").font(.fig(14, .bold)).foregroundColor(prefs.crossfade == 0 ? .sub : .accentGreen)
+                        }
+                        Slider(value: Binding(get: { Double(prefs.crossfade) }, set: { prefs.crossfade = Int($0.rounded()) }), in: 0...12, step: 1).tint(.accentGreen).accessibilityLabel("Segundos de fundido")
+                    }
+                    .padding(.vertical, 3).listRowBackground(Color.elevated)
+                }
+                Section("Sonido") {
+                    toggle("speaker.wave.2", "Igualar volumen", "Todas las canciones suenan a un volumen parecido", $prefs.levelVolume)
+                    item("slider.horizontal.3", "Ecualizador", prefs.eqOn ? prefs.eqPreset : "Graves, agudos y el sonido a tu gusto") { path.append("eq") }
+                    toggle("antenna.radiowaves.left.and.right", "Ahorro de datos", "Menos calidad y menos consumo. Las descargas van siempre con la mejor", $prefs.lowQuality)
+                }
                 if let mail = account.email {
                     Section("Tu cuenta") {
                         item("person.crop.circle", mail, (sync.syncing ? "Sincronizando…" : sync.lastSync.map { "Biblioteca sincronizada " + $0.formatted(.relative(presentation: .named)) } ?? "Aún sin sincronizar") + " · se sincroniza sola una vez al día") {}
@@ -409,7 +464,13 @@ struct SettingsView: View {
                     }
                 }
                 Section("Música") {
+                    item("alarm", "Alarmas", "Despierta con tu playlist favorita") { path.append("alarms") }
+                    item("person.crop.circle.badge.checkmark", "Tu cuenta de Spotify", "Entra e importa tus listas, también las privadas, y tus Me gusta") { path.append("spotify") }
                     item("square.and.arrow.down", "Importar de Spotify", "Playlists enteras, sin límite de canciones") { close { nav.importText = ""; nav.showImport = true } }
+                    toggle("bell", "Avisar de estrenos", "Cuando un artista que sigues saca algo nuevo. iOS decide cada cuánto se mira", Binding(get: { prefs.releaseAlerts }, set: { on in Task { await NewReleases.setAlerts(on) } }))
+                    item("hand.thumbsdown", "No me interesa", "Las canciones y artistas que has quitado de tus recomendaciones") { path.append("hidden") }
+                    toggle("wifi", "Descargar solo con Wi-Fi", "Con datos móviles, las descargas esperan", $prefs.wifiOnly)
+                    item("externaldrive", "Copia de seguridad", Backup.last.map { "Última: " + $0.formatted(date: .abbreviated, time: .omitted) + " · se hace sola cada semana" } ?? "Guarda o recupera tu biblioteca en un archivo") { path.append("backup") }
                     item("folder", "Abrir la carpeta de descargas", "Ocupan " + (downloads.bytes == 0 ? "0 MB" : ByteCountFormatter.string(fromByteCount: downloads.bytes, countStyle: .file)) + " · en Archivos → AgommMusic") {
                         if let u = URL(string: "shareddocuments://" + (Dirs.downloads.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")) { UIApplication.shared.open(u) }
                     }
@@ -428,16 +489,26 @@ struct SettingsView: View {
                     item("chevron.left.forwardslash.chevron.right", "Licencias", "Software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify") { Legal.open(Legal.licenses) }
                 }
                 Section("Novedades") {
-                    ForEach(["Modo vídeo: en el reproductor, toca el botón de vídeo y ves el videoclip sin que se corte la música", "Aleatorio inteligente: toca aleatorio dos veces y se mezclan canciones recomendadas parecidas (salen con ✨)", "Dar me gusta tiene animación: el corazón salta y suelta un anillo de puntitos", "Al poner una canción desde la búsqueda, después siguen canciones del mismo artista y estilo", "Nueva web: music.gomezcloud.es, para descargar AgommMusic", "AgommMusic es software libre (GPLv3): en Ajustes → Legal tienes la privacidad, las condiciones y las licencias", "Puedes borrar tu cuenta también desde la web", "Tus mixes cambian cada día: otras canciones y nuevas recomendaciones, sin repetir lo de ayer", "Tu resumen ya no cuenta dos veces las escuchas que llegan del PC y de tu cuenta", "Ahora entras con tu cuenta: tu biblioteca es la misma en el iPhone, el móvil y el PC", "Se sincroniza sola una vez al día, o cuando quieras desde Ajustes → Sincronizar ahora", "Se vincula sola con tu PC al entrar con tu cuenta: ya no hace falta escanear el QR", "Tu música de YouTube Music sin anuncios, con la pantalla apagada y controles en el bloqueo", "Letras sincronizadas, mixes, radios y tu resumen", "Descargas con el nombre de la canción en la app Archivos", "Vinculada con AgommMusic para Windows: playlists, me gusta, resumen y mando"], id: \.self) { t in
+                    ForEach(["Blend: una playlist con tus gustos y los de un amigo, en Inicio", "Letra palabra a palabra en muchas canciones", "Entra con tu cuenta de Spotify e importa tus listas privadas y tus Me gusta", "Alarmas con tu música, en Ajustes", "Ecualizador, igualar volumen y fundido entre canciones, en Ajustes", "Elige el color de la app", "Nuevas listas hechas para ti: para este rato, en repetición, cápsula del tiempo, descubrimiento semanal y radar de novedades", "Estrenos de los artistas que sigues, en su propia playlist y con aviso", "«No me interesa», repetir canción, sesión privada, copia de seguridad e importar archivos de Exportify", "Comparte tus playlists con un enlace, o invita a tus amigos a colaborar: lo que añade uno lo veis todos", "Tu \(String(YearRecap.current())): tu artista, tu canción y tus minutos del año, en Inicio y en Tu resumen", "Modo vídeo: en el reproductor, toca el botón de vídeo y ves el videoclip sin que se corte la música", "Aleatorio inteligente: toca aleatorio dos veces y se mezclan canciones recomendadas parecidas (salen con ✨)", "Dar me gusta tiene animación: el corazón salta y suelta un anillo de puntitos", "Al poner una canción desde la búsqueda, después siguen canciones del mismo artista y estilo", "Nueva web: music.gomezcloud.es, para descargar AgommMusic", "AgommMusic es software libre (GPLv3): en Ajustes → Legal tienes la privacidad, las condiciones y las licencias", "Puedes borrar tu cuenta también desde la web", "Tus mixes cambian cada día: otras canciones y nuevas recomendaciones, sin repetir lo de ayer", "Tu resumen ya no cuenta dos veces las escuchas que llegan del PC y de tu cuenta", "Ahora entras con tu cuenta: tu biblioteca es la misma en el iPhone, el móvil y el PC", "Se sincroniza sola una vez al día, o cuando quieras desde Ajustes → Sincronizar ahora", "Se vincula sola con tu PC al entrar con tu cuenta: ya no hace falta escanear el QR", "Tu música de YouTube Music sin anuncios, con la pantalla apagada y controles en el bloqueo", "Letras sincronizadas, mixes, radios y tu resumen", "Descargas con el nombre de la canción en la app Archivos", "Vinculada con AgommMusic para Windows: playlists, me gusta, resumen y mando"], id: \.self) { t in
                         Label { Text(t).font(.fig(14)).foregroundColor(.sub) } icon: { Image(systemName: "sparkles").foregroundColor(.accentGreen) }.listRowBackground(Color.elevated)
                     }
                 }
-                Text("AgommMusic \(Updates.name) para iPhone · música de YouTube, letras de LRCLIB").font(.fig(12)).foregroundColor(.sub).listRowBackground(Color.clear)
+                Text("AgommMusic \(Updates.name) para iPhone · música de YouTube, letras de LyricsPlus y LRCLIB").font(.fig(12)).foregroundColor(.sub).listRowBackground(Color.clear)
             }
             .scrollContentBackground(.hidden).background(Color.panel.ignoresSafeArea())
             .navigationTitle("Ajustes").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() } } }
+            .navigationDestination(for: String.self) { p in
+                switch p {
+                case "eq": EqualizerView()
+                case "hidden": HiddenView()
+                case "alarms": AlarmsView()
+                case "spotify": SpotifyAccountView()
+                default: BackupView()
+                }
+            }
         }
+        .tint(.accentGreen)
         .sheet(isPresented: $scanning, onDismiss: {
             guard let t = pending else { return }
             pending = nil
@@ -456,7 +527,7 @@ struct SettingsView: View {
                 let p = delPw
                 Task { do { try await account.deleteAccount(p); dismiss() } catch { accError = error.localizedDescription } }
             }
-        } message: { Text("Se borran para siempre tu cuenta y la biblioteca guardada en ella, y se quita de este iPhone.") }
+        } message: { Text("Se borran para siempre tu cuenta y la biblioteca guardada en ella, y se quita de este iPhone. Si has hecho una copia de seguridad, el archivo se queda en Archivos.") }
         .alert(confirm == "logout" ? "¿Cerrar sesión?" : confirm == "unlink" ? "¿Desvincular el PC?" : confirm == "history" ? "¿Borrar el historial?" : "¿Borrar todas las descargas?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
             Button("Cancelar", role: .cancel) {}
             Button(confirm == "logout" ? "Cerrar sesión" : confirm == "unlink" ? "Desvincular" : "Borrar", role: .destructive) {
@@ -473,6 +544,16 @@ struct SettingsView: View {
     private func close(_ f: @escaping () -> Void) {
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: f)
+    }
+
+    private func toggle(_ icon: String, _ title: String, _ sub: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 18)).foregroundColor(.accentGreen).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) { Text(title).font(.fig(16, .semibold)).foregroundColor(.white); Text(sub).font(.fig(13)).foregroundColor(.sub) }
+            }
+        }
+        .tint(.accentGreen).padding(.vertical, 3).listRowBackground(Color.elevated)
     }
 
     private func item(_ icon: String, _ title: String, _ sub: String, _ action: @escaping () -> Void) -> some View {

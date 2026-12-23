@@ -28,7 +28,14 @@ final class Player: ObservableObject {
 
     var current: Song? { queue.indices.contains(index) ? queue[index] : nil }
 
-    private let av = AVPlayer()
+    /// Repetir la canción que suena.
+    @Published private(set) var repeatOne = UserDefaults.standard.bool(forKey: "repeatOne")
+
+    private var av = AVPlayer()
+    private var timeToken: Any?
+    /// Fundido: la canción que se va, con su propio reproductor hasta que se apaga.
+    private var fading: AVPlayer?
+    private var fadeTask: Task<Void, Never>?
     private var original: [Song] = []
     private var loadTask: Task<Void, Never>?
     private var pendingSeek: Double = 0
@@ -51,23 +58,7 @@ final class Player: ObservableObject {
     private var npRunning = false
 
     private init() {
-        av.automaticallyWaitsToMinimizeStalling = true
-        av.allowsExternalPlayback = false
-        let t = CMTime(seconds: 0.5, preferredTimescale: 600)
-        av.addPeriodicTimeObserver(forInterval: t, queue: .main) { [weak self] time in
-            let s = time.seconds
-            Task { @MainActor in self?.tick(s) }
-        }
-        timeObs = av.observe(\.timeControlStatus) { [weak self] p, _ in
-            let waiting = p.timeControlStatus == .waitingToPlayAtSpecifiedRate
-            let playing = p.timeControlStatus == .playing
-            Task { @MainActor in
-                guard let self, self.isPlaying else { return }
-                self.loading = waiting
-                // Empieza a sonar de verdad: la pantalla de bloqueo cuenta desde aquí
-                if playing || waiting { self.updateNowPlaying() }
-            }
-        }
+        attach()
         setupCommands()
         let nc = NotificationCenter.default
         nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
@@ -84,6 +75,107 @@ final class Player: ObservableObject {
             if why == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { Task { @MainActor in self?.pause() } }
         }
         restore()
+    }
+
+    /// Engancha los avisos al reproductor que manda ahora.
+    private func attach() {
+        let p = av
+        p.automaticallyWaitsToMinimizeStalling = true
+        p.allowsExternalPlayback = false
+        timeToken = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self, weak p] time in
+            let s = time.seconds
+            Task { @MainActor in if let self, let p, self.av === p { self.tick(s) } }
+        }
+        timeObs = p.observe(\.timeControlStatus) { [weak self] p, _ in
+            let waiting = p.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            let playing = p.timeControlStatus == .playing
+            Task { @MainActor in
+                guard let self, self.av === p, self.isPlaying else { return }
+                self.loading = waiting
+                // Empieza a sonar de verdad: la pantalla de bloqueo cuenta desde aquí
+                if playing || waiting { self.updateNowPlaying() }
+            }
+        }
+    }
+
+    private func detach() {
+        if let t = timeToken { av.removeTimeObserver(t) }
+        timeToken = nil
+        timeObs = nil
+        statusObs = nil
+        let nc = NotificationCenter.default
+        if let e = endObserver { nc.removeObserver(e) }
+        if let f = failObserver { nc.removeObserver(f) }
+        endObserver = nil
+        failObserver = nil
+    }
+
+    /// Por dónde va de verdad, sin esperar al aviso de cada medio segundo (para la letra).
+    var livePosition: Double {
+        let t = av.currentTime().seconds
+        return switching || av.currentItem == nil || !t.isFinite ? clock.position : t
+    }
+
+    // MARK: Fundido entre canciones
+
+    private func fadeIfDue(_ s: Double) {
+        let fade = Double(Prefs.shared.crossfade)
+        guard fade > 0, fading == nil, isPlaying, !loading, !repeatOne, !sleepEndOfSong, index + 1 < queue.count,
+              duration > fade * 2 + 10 else { return } // canciones muy cortas: sin fundido
+        let left = duration - s
+        guard left <= fade, left > 0.7 else { return }
+        flush()
+        detach()
+        let old = av
+        fading = old
+        av = AVPlayer()
+        av.volume = 0
+        attach()
+        index += 1
+        load(crossfading: true)
+        let new = av
+        fadeTask = Task {
+            let start = Date()
+            while !Task.isCancelled {
+                // Curva de igual potencia, para que el volumen total no baje a la mitad del cruce
+                let p = min(1, Date().timeIntervalSince(start) / left)
+                old.volume = Float(cos(p * .pi / 2))
+                new.volume = Float(sin(p * .pi / 2))
+                if p >= 1 { break }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            if !Task.isCancelled { self.endFade() }
+        }
+    }
+
+    /// Corta el fundido: se queda solo la canción que manda.
+    private func endFade() {
+        guard let old = fading else { return }
+        fadeTask?.cancel()
+        fadeTask = nil
+        fading = nil
+        old.pause()
+        old.replaceCurrentItem(with: nil)
+        av.volume = 1
+    }
+
+    // MARK: Sonido
+
+    /// Pone o quita el ecualizador y el igualado en la canción que suena.
+    func applySound() {
+        guard let item = av.currentItem else { return }
+        guard Prefs.shared.soundOn else { item.audioMix = nil; return }
+        guard item.audioMix == nil else { return }
+        Task {
+            guard let t = try? await item.asset.loadTracks(withMediaType: .audio).first, Prefs.shared.soundOn, item.audioMix == nil else { return }
+            item.audioMix = SoundTap.mix(for: t)
+        }
+    }
+
+    func toggleRepeat() {
+        repeatOne.toggle()
+        UserDefaults.standard.set(repeatOne, forKey: "repeatOne")
+        Toast.shared.show(repeatOne ? "Se repite esta canción" : "Sin repetir")
     }
 
     // MARK: Sonar
@@ -115,7 +207,7 @@ final class Player: ObservableObject {
         Toast.shared.show("Preparando la radio…")
         Task {
             let t = await YTMusic.radio(s.id).map(\.song)
-            let rest = t.filter { $0.id != s.id }
+            let rest = Hidden.shared.filter(t.filter { $0.id != s.id })
             play([s] + rest, source: "Radio de " + s.title)
         }
     }
@@ -126,8 +218,9 @@ final class Player: ObservableObject {
         try? s.setActive(true)
     }
 
-    private func load(startAt: Double = 0) {
+    private func load(startAt: Double = 0, crossfading: Bool = false) {
         guard let s = current else { return }
+        if !crossfading { endFade() }
         loadTask?.cancel()
         av.pause()
         av.replaceCurrentItem(with: nil)
@@ -171,6 +264,7 @@ final class Player: ObservableObject {
             }
             observe(item, s)
             av.replaceCurrentItem(with: item)
+            applySound()
             if pendingSeek > 1 { _ = await av.seek(to: CMTime(seconds: pendingSeek, preferredTimescale: 600)) }
             pendingSeek = 0
             switching = false
@@ -180,7 +274,7 @@ final class Player: ObservableObject {
             loading = isPlaying && av.timeControlStatus != .playing
             updateNowPlaying()
             failStreak = 0
-            Library.shared.played(s)
+            if !Prefs.shared.privateSession { Library.shared.played(s) }
             preload()
         } catch {
             guard !Task.isCancelled, current?.id == s.id else { return }
@@ -237,11 +331,15 @@ final class Player: ObservableObject {
 
     private func preload() {
         let n = index + 1
-        if queue.indices.contains(n), Downloads.shared.url(queue[n].id) == nil {
-            let id = queue[n].id
-            Task { _ = try? await StreamResolver.shared.info(id) }
+        if queue.indices.contains(n) {
+            let next = queue[n], local = Downloads.shared.url(next.id) != nil
+            Task {
+                let secs = local ? Downloads.shared.seconds(next.id) : (try? await StreamResolver.shared.info(next.id))?.duration ?? 0
+                // Y su letra, para que salga al instante
+                if secs > 0 { _ = await LyricsAPI.lyrics(next, duration: secs) }
+            }
         }
-        if index >= queue.count - 2 { Task { await self.extend() } }
+        if Prefs.shared.autoplay, index >= queue.count - 2 { Task { await self.extend() } }
     }
 
     /// Al acabar la cola sigue con canciones parecidas.
@@ -250,7 +348,7 @@ final class Player: ObservableObject {
         radioLoading = true
         defer { radioLoading = false }
         let have = Set(queue.map(\.id))
-        let more = await YTMusic.radio(last.id).map(\.song).filter { !have.contains($0.id) }
+        let more = Hidden.shared.filter(await YTMusic.radio(last.id).map(\.song).filter { !have.contains($0.id) })
         queue.append(contentsOf: more.prefix(25))
         original.append(contentsOf: more.prefix(25))
     }
@@ -264,6 +362,7 @@ final class Player: ObservableObject {
             Toast.shared.show("Temporizador: buenas noches")
             return
         }
+        if repeatOne { load(); return }
         next()
     }
 
@@ -280,11 +379,12 @@ final class Player: ObservableObject {
             pause()
             Toast.shared.show("Temporizador: buenas noches")
         }
+        fadeIfDue(clock.position)
         if Int(s) % 10 == 0 { UserDefaults.standard.set(s, forKey: "pos") }
     }
 
     private func flush() {
-        if let s = current, listened > 0 { Library.shared.record(s, ms: Int64(listened * 1000)) }
+        if let s = current, listened > 0, !Prefs.shared.privateSession { Library.shared.record(s, ms: Int64(listened * 1000)) }
         listened = 0
         lastTick = -1
     }
@@ -296,6 +396,7 @@ final class Player: ObservableObject {
     func pause() {
         isPlaying = false
         loading = false
+        endFade()
         av.pause()
         updateNowPlaying()
         UserDefaults.standard.set(clock.position, forKey: "pos")
@@ -316,8 +417,9 @@ final class Player: ObservableObject {
             load()
         } else {
             Task {
-                await extend()
-                if index + 1 < queue.count { index += 1; isPlaying = true; load() } else { pause() }
+                if Prefs.shared.autoplay { await extend() }
+                // Sin reproducción automática se queda preparada desde el principio
+                if index + 1 < queue.count { index += 1; isPlaying = true; load() } else { pause(); seek(0) }
             }
         }
     }
@@ -339,6 +441,7 @@ final class Player: ObservableObject {
     }
 
     func seek(_ s: Double) {
+        endFade()
         clock.position = s
         lastTick = -1
         if av.currentItem == nil || loading && pendingSeek > 0 { pendingSeek = s; return }
@@ -364,7 +467,7 @@ final class Player: ObservableObject {
             var extra: [Song] = []
             // Radios de varias canciones de la cola, para que se parezcan a toda la lista
             for seed in base.shuffled().prefix(5) where extra.count < count {
-                let t = await YTMusic.radio(seed.id).map(\.song).filter { !known.contains($0.id) }.shuffled().prefix(count / 4 + 2)
+                let t = Hidden.shared.filter(await YTMusic.radio(seed.id).map(\.song).filter { !known.contains($0.id) }).shuffled().prefix(count / 4 + 2)
                 for s in t where !known.contains(s.id) { extra.append(s); known.insert(s.id) }
             }
             guard !Task.isCancelled, smartShuffle, !extra.isEmpty else { return }

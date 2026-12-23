@@ -32,12 +32,15 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 30
+    const val VERSION = 31
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items = listOf(
+        Ico.Mic to "Pantalla para los de atrás: portada, letra, videoclip y cola a lo grande en un móvil o tablet, para ir cantando. Ajustes → Pantalla para los de atrás",
+        Ico.QueueMusic to "La cola en Android Auto: en Para ti → Cola, toca una canción para ponerla la siguiente, dejarla para el final o quitarla. Y las portadas se ven más nítidas",
+        Ico.MusicNote to "Guía nueva para activar AgommMusic en Android Auto: Ajustes → AgommMusic en el coche",
         Ico.Lyrics to "Las letras van mucho más a la par de la voz: la app escucha la canción, elige la letra que mejor encaja y la cuadra, también si el vídeo trae una intro",
         Ico.MusicNote to "La letra se mueve suave, sin tirones",
         Ico.AutoAwesome to "Iconos nuevos en toda la app: más limpios, finos y redondeados",

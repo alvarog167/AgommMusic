@@ -181,6 +181,25 @@ class PlaybackService : MediaLibraryService() {
         scope.launch(Dispatchers.IO) { runCatching { db.prunePlayEvents() } }
     }
 
+    /** Lo elegido en el coche para una canción de la cola («qué hacer|canción»). */
+    private fun carAction(mediaId: String) {
+        val next = CarQueue.upcoming()
+        val at = next.indexOfFirst { it.id == mediaId.substringAfterLast(AutoLibrary.SEP) }
+        if (at < 0) return
+        when (mediaId.substringBeforeLast(AutoLibrary.SEP)) {
+            AutoLibrary.DO_NOW -> CarQueue.jump(at)
+            AutoLibrary.DO_NEXT -> CarQueue.move(at, 0)
+            AutoLibrary.DO_LAST -> CarQueue.move(at, next.lastIndex)
+            AutoLibrary.DO_REMOVE -> CarQueue.remove(at)
+        }
+        carQueueChanged()
+    }
+
+    /** El coche vuelve a pedir la cola. Nunca debe fallar: se llama desde los avisos del reproductor. */
+    private fun carQueueChanged() {
+        runCatching { mediaSession?.notifyChildrenChanged(AutoLibrary.QUEUE, Int.MAX_VALUE, null) }
+    }
+
     /** Si cambian tus me gusta, playlists o recientes, el coche vuelve a pedir esas carpetas. */
     private fun watchLibraryForCar() {
         // Si solo usas el coche (sin abrir la app), las recomendaciones se renuevan igualmente una vez al día
@@ -603,6 +622,7 @@ class PlaybackService : MediaLibraryService() {
                 PlaybackEvents.notifyCarLibraryChanged() // "Recientes" en el coche
             }
             updateLikeButton()
+            carQueueChanged()
             WidgetUpdater.update(this@PlaybackService, mediaItem?.toSong(), player.playWhenReady)
             saveSession()
             maybeAutoplay()
@@ -633,6 +653,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (!swapping) carQueueChanged()
             // Cola nueva o canciones añadidas: preparamos las que van a sonar
             prefetchAround()
         }
@@ -817,6 +838,11 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(COMMAND_GET_AUDIO_SESSION, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SET_CLIP, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_CLEAR_CLIPS, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_QUEUE_MOVE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_QUEUE_REMOVE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_QUEUE_JUMP, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_IS_LIKED, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_LYRICS, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -845,6 +871,23 @@ class PlaybackService : MediaLibraryService() {
                 COMMAND_SET_QUALITY -> StreamResolver.quality = args.getInt(KEY_AUDIO_QUALITY, 2)
                 COMMAND_SET_CROSSFADE -> crossfade?.durationMs = args.getInt(KEY_CROSSFADE_SECONDS, 0) * 1000L
                 COMMAND_SET_CLIP -> args.getString(KEY_SONG)?.let { setClip(it, args.getString(KEY_CLIP), args.getLong(KEY_CLIP_MS)) }
+                COMMAND_QUEUE_MOVE -> CarQueue.move(args.getInt(KEY_FROM, -1), args.getInt(KEY_TO, -1))
+                COMMAND_QUEUE_REMOVE -> CarQueue.remove(args.getInt(KEY_FROM, -1))
+                COMMAND_QUEUE_JUMP -> CarQueue.jump(args.getInt(KEY_FROM, -1))
+                COMMAND_IS_LIKED -> {
+                    val liked = args.getString(KEY_SONG)?.let { db.isSongLiked(it) } ?: false
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putBoolean(KEY_ENABLED, liked) }))
+                }
+                COMMAND_LYRICS -> {
+                    val song = session.player.currentMediaItem?.toSong()?.takeIf { it.id == args.getString(KEY_SONG) }
+                        ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                    return future {
+                        val repo = com.example.mussicbrave.LyricsRepository
+                        val found = repo.lyricsFor(song, args.getFloat(KEY_SECONDS))
+                        val ready = if (found != null && args.getBoolean(KEY_ENABLED)) repo.fit(song, found) { SongSound.voice(song.id) } else found
+                        SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { ready?.let { putString(KEY_LYRICS, repo.toJson(it)) } })
+                    }
+                }
                 COMMAND_CLEAR_CLIPS -> clearClips(args.getBoolean(KEY_ENABLED))
                 COMMAND_GET_AUDIO_SESSION -> {
                     val id = (session.player as? ExoPlayer)?.audioSessionId ?: 0
@@ -920,6 +963,11 @@ class PlaybackService : MediaLibraryService() {
             // La propia app ya manda la cola completa y lista para sonar
             if (mediaItems.isNotEmpty() && mediaItems.all { it.localConfiguration != null }) {
                 return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs))
+            }
+            // No es una canción, sino algo que hacer con la cola: se hace, y lo que suena sigue igual
+            mediaItems.firstOrNull()?.mediaId?.takeIf { it.startsWith(AutoLibrary.DO) }?.let {
+                carAction(it)
+                return Futures.immediateFailedFuture(UnsupportedOperationException("Hecho en la cola"))
             }
             return future {
                 val first = mediaItems.firstOrNull()
@@ -1015,6 +1063,17 @@ class PlaybackService : MediaLibraryService() {
         const val KEY_CLIP_MS = "clip_ms"
         /** Todas con su propio audio otra vez (KEY_ENABLED: también la que suena). */
         const val COMMAND_CLEAR_CLIPS = "com.example.mussicbrave.CLEAR_CLIPS"
+        /** La cola en el orden en que suena (posiciones contando desde la siguiente). */
+        const val COMMAND_QUEUE_MOVE = "com.example.mussicbrave.QUEUE_MOVE"
+        const val COMMAND_QUEUE_REMOVE = "com.example.mussicbrave.QUEUE_REMOVE"
+        const val COMMAND_QUEUE_JUMP = "com.example.mussicbrave.QUEUE_JUMP"
+        const val KEY_FROM = "from"
+        const val KEY_TO = "to"
+        const val COMMAND_IS_LIKED = "com.example.mussicbrave.IS_LIKED"
+        /** La letra de la que suena; con KEY_ENABLED, ya cuadrada con la voz. */
+        const val COMMAND_LYRICS = "com.example.mussicbrave.LYRICS"
+        const val KEY_SECONDS = "seconds"
+        const val KEY_LYRICS = "lyrics"
         const val COMMAND_GET_AUDIO_SESSION = "com.example.mussicbrave.GET_AUDIO_SESSION"
         const val KEY_AUDIO_SESSION = "audio_session"
 
@@ -1031,7 +1090,7 @@ fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
         MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
-            .setArtworkUri(Uri.parse(thumbnailUrl))
+            .setArtworkUri(ArtworkProvider.playing(thumbnailUrl))
             .setIsPlayable(true)
             .setIsBrowsable(false)
             .build()
@@ -1051,7 +1110,7 @@ fun MediaItem.toSong(): Song = Song(
     id = mediaId,
     title = mediaMetadata.title?.toString().orEmpty(),
     artist = mediaMetadata.artist?.toString().orEmpty(),
-    thumbnailUrl = mediaMetadata.artworkUri?.toString() ?: "https://i.ytimg.com/vi/$mediaId/hqdefault.jpg"
+    thumbnailUrl = mediaMetadata.artworkUri?.let(ArtworkProvider::original) ?: "https://i.ytimg.com/vi/$mediaId/hqdefault.jpg"
 )
 
 /**
@@ -1062,7 +1121,10 @@ fun MediaItem.toSong(): Song = Song(
 private class SquareArtworkLoader(private val delegate: BitmapLoader) : BitmapLoader {
     override fun supportsMimeType(mimeType: String) = delegate.supportsMimeType(mimeType)
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = crop(delegate.decodeBitmap(data))
-    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> = crop(delegate.loadBitmap(uri))
+    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+        // Las de ArtworkProvider ya vienen cuadradas y sin franjas
+        return delegate.loadBitmap(uri).let { if (uri.authority == ArtworkProvider.AUTHORITY) it else crop(it) }
+    }
 
     private fun crop(future: ListenableFuture<Bitmap>): ListenableFuture<Bitmap> =
         Futures.transform(future, { bitmap ->

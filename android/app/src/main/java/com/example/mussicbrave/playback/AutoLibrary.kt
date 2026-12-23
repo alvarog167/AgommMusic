@@ -15,12 +15,14 @@ import com.example.mussicbrave.recommend.HomeRecs
 import com.example.mussicbrave.recommend.TasteEngine
 import com.example.mussicbrave.ui.FollowedArtists
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Árbol de navegación para Android Auto:
  *
  *   Raíz (pestañas en el coche)
- *    ├─ Para ti         → Recomendado, Daily Mix, Descubrimiento semanal, Radar… → canciones
+ *    ├─ Para ti         → Cola, Recomendado, Daily Mix, Descubrimiento semanal, Radar… → canciones
  *    ├─ Recientes       → canciones
  *    ├─ Me gusta        → canciones
  *    └─ Biblioteca      → Descargas + tus playlists + Artistas → canciones
@@ -49,6 +51,10 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         // Lo mismo que "Hecho para ti" en el móvil: Daily Mix, Descubrimiento semanal, Radar…
         parentId == FOR_YOU -> buildList {
             val home = homeRecs()
+            // La cola, lo primero: a un toque
+            withContext(Dispatchers.Main) { CarQueue.current() }?.let {
+                add(folder(QUEUE, "Cola", it.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = "Mira y ordena lo que viene", group = "Sonando"))
+            }
             // Agrupado en secciones con título, como la portada de Spotify en el coche
             home.nowMix?.let { add(folder(NOW, it.title, it.coverUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = it.subtitle, group = "Tus mixes")) }
             home.dailyMixes.forEach { m ->
@@ -65,7 +71,22 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
             if (home.repeatRewind.isNotEmpty()) add(folder(REWIND, "Cápsula del tiempo", home.repeatRewind.first().thumbnailUrl,
                 MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = "Lo que escuchabas antes", group = "Tus favoritas"))
             // Sin recomendaciones todavía: al menos tus favoritas para que la pestaña no salga vacía
-            if (isEmpty()) add(folder(LIKED, "Tus me gusta", db.getLikedSongs().firstOrNull()?.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST))
+            if (none { it.mediaId != QUEUE }) add(folder(LIKED, "Tus me gusta", db.getLikedSongs().firstOrNull()?.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST))
+        }
+        // La que suena y las que vienen, en el orden en que van a sonar; tocar una enseña qué hacer con ella
+        parentId == QUEUE -> withContext(Dispatchers.Main) { CarQueue.current() to CarQueue.upcoming() }.let { (now, next) ->
+            listOfNotNull(now?.let { songItem(QUEUE, it) }) +
+                next.filter { it.id != now?.id }.distinctBy { it.id }.take(100)
+                    .map { folder("$QUEUE_SONG${it.id}", it.title, it.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST, subtitle = it.artist) }
+        }
+        // Android Auto no enseña botones junto a las canciones: lo que se puede hacer con una va en su propia lista
+        parentId.startsWith(QUEUE_SONG) -> parentId.removePrefix(QUEUE_SONG).let { id ->
+            listOf(
+                action(DO_NOW, id, "Poner ahora", com.example.mussicbrave.R.drawable.ic_widget_play),
+                action(DO_NEXT, id, "Poner la siguiente", com.example.mussicbrave.R.drawable.ic_car_next),
+                action(DO_LAST, id, "Dejar para el final", com.example.mussicbrave.R.drawable.ic_car_last),
+                action(DO_REMOVE, id, "Quitar de la cola", com.example.mussicbrave.R.drawable.ic_car_remove)
+            )
         }
         parentId == PLAYLISTS -> buildList {
             val downloads = OfflineDownloads.downloaded.value.values.toList()
@@ -115,6 +136,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
 
     /** Canciones de una carpeta, en el orden en que deben sonar. */
     suspend fun songsOf(parentId: String): List<Song> = when {
+        parentId == QUEUE -> withContext(Dispatchers.Main) { CarQueue.all() }
         parentId == RECENT -> db.getRecentHistory(50)
         parentId == LIKED -> db.getLikedSongs()
         parentId == DOWNLOADS -> OfflineDownloads.downloaded.value.values.toList().asReversed()
@@ -220,6 +242,14 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
             .build()
     }
 
+    private fun action(what: String, songId: String, title: String, icon: Int): MediaItem = MediaItem.Builder()
+        .setMediaId("$what$SEP$songId")
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title).setIsBrowsable(false).setIsPlayable(true)
+                .setArtworkUri(android.net.Uri.parse("android.resource://${context.packageName}/$icon")).build()
+        )
+        .build()
+
     private fun songItem(parentId: String, song: Song): MediaItem = MediaItem.Builder()
         .setMediaId("$parentId$SEP${song.id}")
         .setMediaMetadata(
@@ -284,6 +314,14 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         const val LIKED = "liked"
         const val PLAYLISTS = "playlists"
         const val DOWNLOADS = "downloads"
+        const val QUEUE = "queue"
+        // Una canción de la cola y lo que se puede hacer con ella
+        const val QUEUE_SONG = "queue-song:"
+        const val DO = "queue-do:"
+        const val DO_NOW = "${DO}now"
+        const val DO_NEXT = "${DO}next"
+        const val DO_LAST = "${DO}last"
+        const val DO_REMOVE = "${DO}remove"
         const val ARTISTS = "artists"
         const val FOR_YOU = "foryou"
         const val FOR_YOU_SONGS = "foryou-songs"

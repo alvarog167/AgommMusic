@@ -185,6 +185,18 @@
             </intent-filter>
         </service>
 
+        <!-- Pantalla para los asientos de atrás: se abre desde Ajustes. (En Android Auto no puede salir: solo admite una entrada por app y ya está el reproductor) -->
+        <activity
+            android:name=".ui.CarActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|touchscreen"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="AgommMusic"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity=".car"
+            android:theme="@style/Theme.MussicBrave" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

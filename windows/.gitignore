@@ -1,0 +1,8 @@
+build/
+.gradle/
+.kotlin/
+.serena/
+.idea/
+graphify-out/
+local.properties
+*.log

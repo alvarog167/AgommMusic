@@ -200,12 +200,35 @@ final class AccountSync: ObservableObject {
     private var pending: [[String: Any]] = []
     /// Id de texto de cada playlist en la cuenta → número en este iPhone.
     private var uids: [String: Int64] = [:]
+    /// Playlists compartidas (por su id en la cuenta).
+    @Published private(set) var shares: [String: ShareInfo] = [:]
+    /// Cuántos de [pending] se están mandando ahora mismo: a esos no se les puede añadir nada.
+    private var sending = 0
+    private var soon: Task<Void, Never>?
+    private var lastRefresh = Date.distantPast
+
+    struct ShareInfo: Equatable {
+        let id: String
+        let own: Bool
+        let people: Int
+        var json: [String: Any] { ["id": id, "own": own, "n": people] }
+        init?(_ o: J) {
+            guard let i = o["id"].str, !i.isEmpty else { return nil }
+            id = i
+            own = o["own"].bool
+            people = o["n"].int ?? 1
+        }
+        /// «Compartida» o «Colaborativa · 3 personas».
+        var label: String { people > 1 ? "Colaborativa · \(people) personas" : "Compartida" }
+    }
+    struct ShareLinks { let url: String; let collab: String? }
     private let file = Dirs.support.appendingPathComponent("account_sync.json")
 
     private init() {
         if let data = try? Data(contentsOf: file), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             pending = o["pending"] as? [[String: Any]] ?? []
             for (k, v) in o["uids"] as? [String: Any] ?? [:] { if let n = (v as? NSNumber)?.int64Value { uids[k] = n } }
+            for (k, v) in o["shared"] as? [String: Any] ?? [:] { shares[k] = ShareInfo(J(v)) }
         }
         pendingCount = pending.count
         let last = d.double(forKey: "acc_last")
@@ -214,7 +237,7 @@ final class AccountSync: ObservableObject {
 
     private func save() {
         pendingCount = pending.count
-        let o: [String: Any] = ["pending": pending, "uids": uids]
+        let o: [String: Any] = ["pending": pending, "uids": uids, "shared": shares.mapValues(\.json)]
         try? jsonData(o).write(to: file, options: .atomic)
     }
 
@@ -240,7 +263,7 @@ final class AccountSync: ObservableObject {
     func emit(_ op: [String: Any]) {
         guard Account.shared.email != nil else { return }
         if op["type"] as? String == "played", let s = op["song"] as? [String: Any] {
-            if var last = pending.last, last["type"] as? String == "played" {
+            if pending.count > sending, var last = pending.last, last["type"] as? String == "played" {
                 var list = (last["songs"] as? [[String: Any]] ?? []).filter { $0["id"] as? String != s["id"] as? String }
                 list.append(s)
                 last["songs"] = Array(list.suffix(100))
@@ -252,6 +275,8 @@ final class AccountSync: ObservableObject {
             pending.append(op)
         }
         save()
+        // En una playlist compartida los cambios se mandan enseguida (los demás los ven antes)
+        if let u = op["pl"] as? String, shares[u] != nil { syncSoon() }
     }
 
     // MARK: Sincronizar
@@ -261,7 +286,7 @@ final class AccountSync: ObservableObject {
         guard Account.shared.email != nil, !Account.shared.mustChange, !syncing else { return }
         if !d.bool(forKey: "acc_merged") { Task { await firstSync() }; return }
         Task {
-            if Date().timeIntervalSince(lastSync ?? .distantPast) >= 24 * 3600 { await sync() }
+            if Date().timeIntervalSince(lastSync ?? .distantPast) >= 24 * 3600 { await sync() } else { await flushShared() }
             // Cada vez que abres la app: dónde está tu PC (vincularse solo, sin QR)
             await PcLink.shared.linkWithAccount()
         }
@@ -315,6 +340,8 @@ final class AccountSync: ObservableObject {
                 batch.append(o)
                 if op["type"] as? String == "merge" || batch.count >= 10 { break }
             }
+            sending = batch.count
+            defer { sending = 0 }
             let playAt = Int64(d.integer(forKey: "acc_playAt"))
             let own = Array(lib.plays.filter { !$0.pc && $0.at > playAt }.sorted { $0.at < $1.at }.prefix(500))
             let plays = own.map { ["id": device + "-" + String($0.at), "at": $0.at, "ms": $0.ms, "song": $0.song.json] as [String: Any] }
@@ -325,6 +352,7 @@ final class AccountSync: ObservableObject {
             guard c == 200, r.exists else { throw Account.Problem("No se ha podido sincronizar (\(c))") }
             askFull = false
             pending.removeFirst(min(batch.count, pending.count))
+            sending = 0
             save()
             if let last = own.last { d.set(Int(last.at), forKey: "acc_playAt") }
 
@@ -346,18 +374,21 @@ final class AccountSync: ObservableObject {
     }
 
     /// La biblioteca de la cuenta pasa a este iPhone; lo hecho aquí sin mandar se vuelve a aplicar encima.
-    private func applySnapshot(_ s: J) {
+    func applySnapshot(_ s: J) {
         let lib = Library.shared
         var lists: [Playlist] = []
         var keep: [String: Int64] = [:]
+        var sh: [String: ShareInfo] = [:]
         for p in s["playlists"].arr {
             guard let u = p["id"].str, !u.isEmpty else { continue }
             let id = uids[u] ?? lib.allocId()
             keep[u] = id
+            sh[u] = ShareInfo(p["sh"])
             let name = p["name"].str ?? ""
             lists.append(Playlist(id: id, name: name.isEmpty ? "Playlist" : name, songs: p["songs"].arr.compactMap { Song(json: $0) }))
         }
         uids = keep
+        if shares != sh { shares = sh }
         save()
         let followed = s["followed"].arr.compactMap { o -> Artist? in
             guard let id = o["id"].str, !id.isEmpty else { return nil }
@@ -401,12 +432,104 @@ final class AccountSync: ObservableObject {
         return false
     }
 
+    // MARK: Playlists compartidas
+
+    func shareInfo(_ id: Int64) -> ShareInfo? { uids.first { $0.value == id }.flatMap { shares[$0.key] } }
+
+    /// La playlist de aquí que corresponde a un enlace, si ya la tienes.
+    func localShared(_ shareId: String) -> Int64? { shares.first { $0.value.id == shareId }.flatMap { localId($0.key) } }
+
+    /// Como [sync], pero si ya hay una en marcha espera a que acabe y hace la suya.
+    @discardableResult
+    private func syncAfter(full: Bool) async -> String {
+        for _ in 0..<150 where syncing { try? await Task.sleep(nanoseconds: 200_000_000) }
+        return await sync(full: full)
+    }
+
+    /// Manda lo pendiente dentro de unos segundos, juntando los cambios seguidos.
+    private func syncSoon() {
+        soon?.cancel()
+        soon = Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled else { return }
+            soon = nil // a partir de aquí otro cambio no corta este envío a medias
+            await syncAfter(full: false)
+        }
+    }
+
+    /// Si queda algún cambio de una playlist compartida sin mandar, ahora (al abrir y al salir de la app).
+    func flushShared() async {
+        guard Account.shared.email != nil, pending.contains(where: { ($0["pl"] as? String).map { shares[$0] != nil } ?? false }) else { return }
+        soon?.cancel()
+        soon = nil
+        await syncAfter(full: false)
+    }
+
+    /// Al abrir una playlist compartida: trae lo que hayan cambiado los demás (como mucho cada 20 s).
+    func refreshShared(_ id: Int64) {
+        guard Account.shared.email != nil, shareInfo(id) != nil, Date().timeIntervalSince(lastRefresh) > 20 else { return }
+        lastRefresh = Date()
+        Task { await sync(full: false) }
+    }
+
+    /// Enlaces de una playlist (la primera vez pasa a ser compartida). Nil si no se puede ahora.
+    func shareLinks(_ id: Int64) async -> ShareLinks? {
+        guard Account.shared.email != nil, Library.shared.playlist(id) != nil else { return nil }
+        // Primero lo pendiente: la playlist tiene que existir ya en la cuenta
+        guard await syncAfter(full: false) == AccountSync.ok else { return nil }
+        let u = uid(id)
+        guard let (c, r) = try? await Account.shared.post("/acc/share", ["pl": u], auth: true), c == 200, let url = r["url"].str, url.hasPrefix("https://") else { return nil }
+        if shares[u] == nil { await syncAfter(full: true) } // ahora sale como compartida
+        return ShareLinks(url: url, collab: r["curl"].str.flatMap { $0.hasPrefix("https://") ? $0 : nil })
+    }
+
+    /// La playlist de un enlace, para verla antes de guardarla o unirte.
+    func fetchShared(_ shareId: String) async throws -> (name: String, songs: [Song], people: Int) {
+        guard let u = URL(string: ReleaseConfig.url + "/p/" + shareId + ".json"), let (c, data) = try? await HTTP.request(u) else {
+            throw Account.Problem("No se ha podido conectar. Comprueba tu internet")
+        }
+        if c == 404 { throw Account.Problem("Esta playlist ya no está compartida. Pide un enlace nuevo") }
+        let r = J(data: data)
+        guard c == 200, r.exists else { throw Account.Problem("No se ha podido abrir la playlist (\(c))") }
+        let n = r["name"].str ?? ""
+        return (n.isEmpty ? "Playlist compartida" : n, r["songs"].arr.compactMap { Song(json: $0) }, r["n"].int ?? 1)
+    }
+
+    /// Unirse a una playlist colaborativa. Devuelve la playlist de aquí.
+    func join(_ shareId: String, key: String) async throws -> Int64 {
+        guard Account.shared.email != nil else { throw Account.Problem("Inicia sesión para colaborar") }
+        guard let (c, r) = try? await Account.shared.post("/acc/share/join", ["id": shareId, "c": key], auth: true) else {
+            throw Account.Problem("No se ha podido conectar con el servidor")
+        }
+        switch c {
+        case 200: break
+        case 401: throw Account.Problem("La sesión ha caducado: vuelve a iniciar sesión")
+        case 403: throw Account.Problem("Ese enlace para colaborar ya no vale: pide uno nuevo")
+        case 404: throw Account.Problem("Esta playlist ya no está compartida")
+        case 409: throw Account.Problem("Esta playlist ya tiene el máximo de personas")
+        default: throw Account.Problem("No se ha podido unir (\(c))")
+        }
+        let s = await syncAfter(full: true)
+        guard let id = localId(r["pl"].str ?? "") else {
+            throw Account.Problem(s == AccountSync.ok ? "Te has unido, pero aún no ha llegado: pulsa Sincronizar en Ajustes" : "Te has unido, pero falta sincronizar: " + s)
+        }
+        return id
+    }
+
     /// Al cerrar sesión o borrar la cuenta: fuera la biblioteca de este iPhone.
     func wipeLocal() {
         Library.shared.replaceAll(playlists: [], liked: [], history: [], followed: [])
         Library.shared.clearPlays()
+        Hidden.shared.clear()
+        NewReleases.wipe()
+        Alarms.shared.wipe()
+        Task { await SpotifyAccount.shared.signOut() }
+        Weekly.wipe()
+        Blend.myName = ""
         pending = []
         uids = [:]
+        shares = [:]
+        soon?.cancel()
         save()
         for k in ["acc_merged", "acc_since", "acc_psince", "acc_playAt", "acc_last"] { d.removeObject(forKey: k) }
         lastSync = nil

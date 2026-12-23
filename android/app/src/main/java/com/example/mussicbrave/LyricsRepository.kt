@@ -91,8 +91,12 @@ object LyricsRepository {
     private const val RETRY_MS = 14L * 24 * 3600 * 1000
     private const val UNSURE_MS = 20L * 60 * 1000
 
+    /** En la pantalla del coche, la letra la da AgommMusic, que tiene el audio para cuadrarla. El último dato: ya cuadrada. */
+    @Volatile var remote: (suspend (Song, Float, Boolean) -> Lyrics?)? = null
+
     suspend fun lyricsFor(song: Song, durationSec: Float): Lyrics? = withContext(Dispatchers.IO) {
         cache[song.id]?.let { return@withContext it }
+        remote?.let { ask -> return@withContext ask(song, durationSec, false)?.also { cache[song.id] = it } }
         if (song.id in missing) return@withContext null
         val saved = readDisk(song.id)
         if (saved != null && !saved.old) {
@@ -142,6 +146,7 @@ object LyricsRepository {
     /** La letra que mejor va con la voz de la canción, en su sitio; [lyrics] tal cual si no se puede oír. */
     suspend fun fit(song: Song, lyrics: Lyrics, voice: suspend () -> Array<FloatArray>?): Lyrics = withContext(Dispatchers.Default) {
         if (lyrics.fitted || !lyrics.isSynced) return@withContext lyrics
+        remote?.let { ask -> return@withContext ask(song, 0f, true)?.also { cache[song.id] = it } ?: lyrics }
         val heard = voice() ?: return@withContext lyrics
         val all = options.remove(song.id)?.takeIf { it[0].lyrics === lyrics } ?: listOf(LyricsFit.Option(lyrics, 0f, 0.0))
         LyricsFit.fit(all, heard).copy(fitted = true).also { cache[song.id] = it; withContext(Dispatchers.IO) { writeDisk(song.id, it, true) } }
@@ -149,7 +154,7 @@ object LyricsRepository {
 
     /** Busca ya la letra de [song] (la siguiente de la cola) para que salga al instante. */
     fun prefetch(song: Song) {
-        if (cache.containsKey(song.id) || song.id in missing) return
+        if (remote != null || cache.containsKey(song.id) || song.id in missing) return
         scope.launch {
             if (readDisk(song.id)?.old != false) sources(song).await()
         }
@@ -335,14 +340,28 @@ object LyricsRepository {
     private fun writeDisk(id: String, lyrics: Lyrics?, sure: Boolean) {
         runCatching {
             val json = org.json.JSONObject().put("v", 3).put("found", lyrics != null).put("sure", sure).put("at", System.currentTimeMillis())
-            if (lyrics != null) {
+            if (lyrics != null) put(json, lyrics)
+            java.io.File(dir, "$id.json").writeText(json.toString())
+        }
+    }
+
+    fun toJson(lyrics: Lyrics): String = org.json.JSONObject().also { put(it, lyrics) }.toString()
+
+    fun fromJson(text: String): Lyrics = org.json.JSONObject(text).let { json ->
+        fun words(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { i -> a!!.getJSONArray(i).let { LyricWord(it.getLong(0), it.getLong(1), it.getString(2)) } }
+        val lines = json.optJSONArray("synced") ?: JSONArray()
+        val check = json.optJSONArray("check") ?: JSONArray()
+        Lyrics(
+            (0 until lines.length()).map { i -> lines.getJSONArray(i).let { LyricLine(it.getLong(0), it.getString(1), words(it.optJSONArray(2)), words(it.optJSONArray(3)), it.optBoolean(4), it.optLong(5)) } },
+            json.optString("plain"), (0 until check.length()).map { check.getLong(it) }, json.optBoolean("fitted"), json.optBoolean("words")
+        )
+    }
+
+    private fun put(json: org.json.JSONObject, lyrics: Lyrics) {
                 fun words(w: List<LyricWord>) = JSONArray().apply { w.forEach { put(JSONArray().put(it.timeMs).put(it.endMs).put(it.text)) } }
                 json.put("plain", lyrics.plain).put("fitted", lyrics.fitted).put("words", lyrics.byWord)
                 json.put("check", JSONArray(lyrics.check))
                 json.put("synced", JSONArray().apply { lyrics.synced.forEach { put(JSONArray().put(it.timeMs).put(it.text).put(words(it.words)).put(words(it.backing)).put(it.duet).put(it.endAt)) } })
-            }
-            java.io.File(dir, "$id.json").writeText(json.toString())
-        }
     }
 
     /** Convierte el formato LRC ("[01:23.45] texto") en líneas con su tiempo. */

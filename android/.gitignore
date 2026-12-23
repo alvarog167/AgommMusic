@@ -13,3 +13,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+*.apk
+*.ipa
+*.log
+/graphify-out/
+/.serena/
+/.kotlin/
+build/
+/.idea/
+/backup_*/

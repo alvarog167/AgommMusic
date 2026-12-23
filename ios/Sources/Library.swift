@@ -150,6 +150,7 @@ final class Library: ObservableObject {
     func follow(_ a: Artist, _ on: Bool, fromPc: Bool = false) {
         followed.removeAll { $0.id == a.id }
         if on { followed.insert(a, at: 0) }
+        if on, !fromPc { NewReleases.followed() }
         if !fromPc { AccountSync.shared.emit(on ? ["type": "follow", "artistId": a.id, "name": a.name, "avatar": a.thumb ?? ""] : ["type": "unfollow", "artistId": a.id]) }
         changed(fromPc: fromPc)
     }
@@ -183,8 +184,9 @@ final class Library: ObservableObject {
         }
     }
 
+    /// Algo más de un año: en enero aún hace falta entero el anterior («Tu año»).
     private func trimPlays() {
-        let limit = nowMs() - 365 * 24 * 3600 * 1000
+        let limit = nowMs() - 400 * 24 * 3600 * 1000
         plays.removeAll { $0.at < limit }
         if plays.count > 10_000 { plays.removeFirst(plays.count - 10_000) }
     }
@@ -330,6 +332,11 @@ final class Downloads: ObservableObject {
         while !queue.isEmpty {
             let s = queue.removeFirst()
             if progress[s.id] == nil { continue }
+            if Prefs.shared.wifiOnly, Net.shared.onMobileData {
+                Toast.shared.show("Las descargas siguen cuando haya Wi-Fi")
+                while Prefs.shared.wifiOnly, Net.shared.onMobileData { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+                if progress[s.id] == nil { continue }
+            }
             do { try await fetch(s) } catch {
                 await StreamResolver.shared.invalidate(s.id)
                 do { try await fetch(s) } catch { Toast.shared.show("No se ha podido descargar «\(s.title)»") }
@@ -340,7 +347,7 @@ final class Downloads: ObservableObject {
     }
 
     private func fetch(_ s: Song) async throws {
-        let info = try await StreamResolver.shared.info(s.id)
+        let info = try await StreamResolver.shared.info(s.id, best: true)
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(s.id + ".part")
         FileManager.default.createFile(atPath: tmp.path, contents: nil)
         let h = try FileHandle(forWritingTo: tmp)
@@ -406,6 +413,8 @@ final class Recommender: ObservableObject {
     @Published private(set) var because: (Song, [Song])?
     @Published private(set) var artists: [Artist] = []
     @Published private(set) var discover: [Song] = []
+    /// Listas hechas con tus escuchas: para este rato, en repetición, cápsula del tiempo…
+    @Published private(set) var made: [Mix] = []
     @Published private(set) var loading = false
     private var signature = ""
     private var mixDay: Int64 = -1
@@ -415,6 +424,7 @@ final class Recommender: ObservableObject {
     func refresh(force: Bool = false) async {
         let lib = Library.shared
         let sig = "\(lib.liked.count)/\(lib.playlists.reduce(0) { $0 + $1.songs.count })/\(lib.history.prefix(1).map(\.id))"
+        rebuildMade()
         guard !loading, force || sig != signature else { return }
         let all = lib.liked + lib.history + lib.playlists.flatMap(\.songs)
         guard !all.isEmpty else {
@@ -428,7 +438,8 @@ final class Recommender: ObservableObject {
 
         if let seed = lib.history.first, because?.0.id != seed.id {
             let sim = await YTMusic.radio(seed.id).map(\.song).filter { $0.id != seed.id }
-            if !sim.isEmpty { because = (seed, Array(sim.prefix(20))) }
+            let ok = Hidden.shared.filter(sim)
+            if !ok.isEmpty { because = (seed, Array(ok.prefix(20))) }
         }
         // Los mixes son los del día: si la app sigue abierta al cambiar de día, se rehacen
         if !mixes.isEmpty && !force && mixDay == Int64(floor(Date().timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT())) / 86400) { return }
@@ -437,7 +448,7 @@ final class Recommender: ObservableObject {
         func count(_ l: [Song], _ w: Double) {
             for s in l {
                 let k = s.primaryArtist.lowercased()
-                if k.isEmpty || k == "desconocido" { continue }
+                if k.isEmpty || k == "desconocido" || Hidden.shared.has(s) { continue }
                 weight[k, default: 0] += w
                 by[k, default: []].append(s)
             }
@@ -462,7 +473,7 @@ final class Recommender: ObservableObject {
                 let sh = l.shuffled(using: &mixRng)
                 return sh.filter { !yesterday.contains($0.id) } + sh.filter { yesterday.contains($0.id) }
             }
-            let radio = dedupe(await YTMusic.radio(seed.id).map(\.song).filter { !known.contains($0.id) })
+            let radio = dedupe(Hidden.shared.filter(await YTMusic.radio(seed.id).map(\.song).filter { !known.contains($0.id) }))
             let songs = interleave(Array(freshFirst(own).prefix(12)), Array(freshFirst(radio).prefix(28)))
             if songs.count < 8 { continue }
             let name = seed.primaryArtist
@@ -479,9 +490,84 @@ final class Recommender: ObservableObject {
             found += t.map(\.song).filter { !known.contains($0.id) }
             arts += a
         }
-        discover = Array(dedupe(found).prefix(30))
+        discover = Array(dedupe(Hidden.shared.filter(found)).prefix(30))
         var seen = Set<String>()
-        artists = Array(arts.filter { weight[$0.name.lowercased()] == nil && seen.insert($0.id).inserted }.prefix(12))
+        artists = Array(arts.filter { weight[$0.name.lowercased()] == nil && !Hidden.shared.has(artist: $0.name) && seen.insert($0.id).inserted }.prefix(12))
+        await refreshWeekly(seeds: ranked.prefix(6).compactMap { by[$0]?.first }, known: known)
+    }
+
+    // MARK: Hecho con tus escuchas
+
+    /// Lo marcado como «No me interesa» desaparece al momento de lo que ya está en pantalla.
+    func dropHidden() {
+        let h = Hidden.shared
+        mixes = mixes.map { Mix(id: $0.id, title: $0.title, subtitle: $0.subtitle, songs: h.filter($0.songs), color: $0.color, label: $0.label) }.filter { $0.songs.count >= 5 }
+        discover = h.filter(discover)
+        artists = artists.filter { !h.has(artist: $0.name) }
+        if let (s, l) = because { because = h.has(s) ? nil : (s, h.filter(l)) }
+        rebuildMade()
+    }
+
+    func rebuildMade() {
+        var out = Recommender.made(from: Library.shared.plays, now: Date())
+        let w = Weekly.load()
+        if w.discover.count >= 10 { out.append(Mix(id: "semanal", title: "Descubrimiento semanal", subtitle: "Música nueva elegida para ti. Cambia cada lunes", songs: w.discover, color: Color(hex: 0x7358FF), label: "Semanal")) }
+        if w.radar.count >= 5 { out.append(Mix(id: "radar", title: "Radar de novedades", subtitle: "Lo último de tus artistas. Cambia cada viernes", songs: w.radar, color: Color(hex: 0x148A08), label: "Radar")) }
+        made = out.map { Mix(id: $0.id, title: $0.title, subtitle: $0.subtitle, songs: Hidden.shared.filter($0.songs), color: $0.color, label: $0.label) }.filter { $0.songs.count >= 5 }
+    }
+
+    nonisolated static func made(from plays: [PlayEvent], now: Date, calendar: Calendar = .current) -> [Mix] {
+        let ms = Int64(now.timeIntervalSince1970 * 1000), day: Int64 = 86_400_000
+        /// Canciones por puntuación, de más a menos.
+        func ranked(_ l: [PlayEvent], _ score: (PlayEvent) -> Double) -> [(song: Song, n: Int, last: Int64)] {
+            var r: [String: (song: Song, n: Int, last: Int64, w: Double)] = [:]
+            for e in l {
+                let o = r[e.song.id]
+                r[e.song.id] = (e.song, (o?.n ?? 0) + 1, max(o?.last ?? 0, e.at), (o?.w ?? 0) + score(e))
+            }
+            return r.values.sorted { $0.w != $1.w ? $0.w > $1.w : $0.song.id < $1.song.id }.map { ($0.song, $0.n, $0.last) }
+        }
+        var out: [Mix] = []
+        // Lo que sueles poner a esta hora (±2 h), pesando más lo reciente
+        let hour = calendar.component(.hour, from: now)
+        let near = plays.filter { e in
+            let d = abs(calendar.component(.hour, from: Date(timeIntervalSince1970: Double(e.at) / 1000)) - hour)
+            return min(d, 24 - d) <= 2 && e.at > ms - 120 * day
+        }
+        let habit = ranked(near) { pow(0.5, Double(ms - $0.at) / Double(45 * day)) }.prefix(30).map(\.song)
+        if habit.count >= 8 {
+            let (name, tint): (String, UInt32) = (6..<14).contains(hour) ? ("Para esta mañana", 0xBA5D07) : (14..<21).contains(hour) ? ("Para esta tarde", 0xE8115B) : ("Para esta noche", 0x1E3264)
+            out.append(Mix(id: "ahora", title: name, subtitle: "Lo que sueles escuchar a estas horas", songs: habit, color: Color(hex: tint), label: "Ahora"))
+        }
+        let month = ranked(plays.filter { $0.at > ms - 30 * day }) { _ in 1 }.filter { $0.n >= 2 }.prefix(30).map(\.song)
+        if month.count >= 5 { out.append(Mix(id: "repeticion", title: "En repetición", subtitle: "Las que más has escuchado este mes", songs: month, color: Color(hex: 0x477D95), label: "Repetición")) }
+        let old = ranked(plays) { _ in 1 }.filter { $0.n >= 3 && $0.last < ms - 60 * day }.prefix(40).map(\.song)
+        if old.count >= 8 { out.append(Mix(id: "capsula", title: "Cápsula del tiempo", subtitle: "Las escuchabas mucho y hace tiempo que no suenan", songs: old, color: Color(hex: 0x8D67AB), label: "Cápsula")) }
+        return out
+    }
+
+    /// Descubrimiento (lunes) y Radar (viernes): se hacen una vez por semana y se guardan.
+    private func refreshWeekly(seeds: [Song], known: Set<String>) async {
+        var w = Weekly.load()
+        let monday = Weekly.key(weekday: 2), friday = Weekly.key(weekday: 6)
+        var touched = false
+        if w.discoverKey != monday, !seeds.isEmpty {
+            var lists: [[Song]] = []
+            for s in seeds { lists.append(Hidden.shared.filter(await YTMusic.radio(s.id).map(\.song).filter { !known.contains($0.id) }).shuffled()) }
+            let before = Set(w.discover.map(\.id))
+            let l = Array(dedupe((0..<8).flatMap { i in lists.compactMap { $0.indices.contains(i) ? $0[i] : nil } }).filter { !before.contains($0.id) }.prefix(30))
+            if l.count >= 10 { w.discover = l; w.discoverKey = monday; touched = true }
+        }
+        if w.radarKey != friday, !Library.shared.followed.isEmpty {
+            let year = Calendar.current.component(.year, from: Date())
+            var l: [Song] = []
+            for a in Library.shared.followed.prefix(12) {
+                guard let p = await YTMusic.artist(a.id) else { continue }
+                for r in (p.singles.prefix(2) + p.albums.prefix(1)) where (r.year ?? 0) >= year { l += await YTMusic.album(r.id).prefix(2) }
+            }
+            if !l.isEmpty { w.radar = Array(dedupe(l).prefix(40)); w.radarKey = friday; touched = true }
+        }
+        if touched { w.save(); rebuildMade() }
     }
 
     /// Sin nada tuyo todavía: algo para empezar.
@@ -508,6 +594,22 @@ final class Recommender: ObservableObject {
 // MARK: - Enlaces compartidos
 
 enum SharedPlaylist {
+    /// Playlist compartida desde una cuenta: su id y, si es una invitación para colaborar, la clave.
+    struct Ref: Identifiable, Equatable {
+        let id: String
+        let key: String?
+    }
+
+    /// https://music.gomezcloud.es/p/<id>[?c=<clave>] o agomm://p/<id>[?c=<clave>], aunque venga con más texto.
+    static func parseShare(_ text: String) -> Ref? {
+        let re = try? NSRegularExpression(pattern: "(?:https?://([A-Za-z0-9.:-]+)|agomm:/)/p/([0-9A-Za-z]{10})(?![0-9A-Za-z])(?:/?\\?c=([0-9A-Za-z]{16})(?![0-9A-Za-z]))?")
+        guard let m = re?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        func part(_ i: Int) -> String? { Range(m.range(at: i), in: text).map { String(text[$0]) } }
+        if let host = part(1)?.lowercased(), host != "music.gomezcloud.es", host != URL(string: ReleaseConfig.url)?.host { return nil }
+        guard let id = part(2) else { return nil }
+        return Ref(id: id, key: part(3))
+    }
+
     static func link(_ name: String, _ songs: [Song]) -> String {
         var seen = Set<String>()
         let ids = songs.map(\.id).filter { seen.insert($0).inserted }.prefix(200).joined(separator: ",")
@@ -586,7 +688,11 @@ enum SpotifyImporter {
             if !complete { note = "Spotify solo ha dado \(items.count)" + (total > items.count ? " de \(total)" : "") + " canciones" }
         }
         guard !items.isEmpty else { throw Failure("La playlist está vacía") }
+        return try await match(items, name: name, note: note, progress: progress)
+    }
 
+    /// Busca cada canción en YouTube Music (6 a la vez).
+    static func match(_ items: [Item], name: String, note: String?, progress: @escaping @MainActor (Int, Int) -> Void) async throws -> Result {
         let total = items.count
         await progress(0, total)
         var found = [Song?](repeating: nil, count: total)
@@ -681,6 +787,26 @@ struct DayRandom: RandomNumberGenerator {
         z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
         z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
         return z ^ (z >> 31)
+    }
+}
+
+/// Lo que se hace una vez por semana.
+struct Weekly: Codable {
+    var discoverKey = ""
+    var discover: [Song] = []
+    var radarKey = ""
+    var radar: [Song] = []
+
+    private static let file = Dirs.support.appendingPathComponent("semanal.json")
+    static func load() -> Weekly { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Weekly.self, from: $0) } ?? Weekly() }
+    func save() { if let d = try? JSONEncoder().encode(self) { try? d.write(to: Weekly.file, options: .atomic) } }
+    static func wipe() { try? FileManager.default.removeItem(at: file) }
+
+    /// Fecha del último [weekday] (1 = domingo): cambia ese día.
+    static func key(weekday: Int, now: Date = Date(), calendar c: Calendar = .current) -> String {
+        let back = (c.component(.weekday, from: now) - weekday + 7) % 7
+        let d = c.dateComponents([.year, .month, .day], from: c.date(byAdding: .day, value: -back, to: now) ?? now)
+        return "\(d.year ?? 0)-\(d.month ?? 0)-\(d.day ?? 0)"
     }
 }
 

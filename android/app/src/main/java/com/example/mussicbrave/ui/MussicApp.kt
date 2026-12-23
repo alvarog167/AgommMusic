@@ -185,6 +185,7 @@ fun MussicApp(
     var pendingSongForNewPlaylist by remember { mutableStateOf<Song?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var showSpotifyAccount by remember { mutableStateOf(false) }
+    var showCarGuide by remember { mutableStateOf(false) }
     var showCreateMenu by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -339,7 +340,7 @@ fun MussicApp(
     val newVersion = com.example.mussicbrave.Updater.available ?: com.example.mussicbrave.Updater.ready
     // (espera a que cierres «Novedades», para no salir uno encima del otro)
     if (newVersion != null && !com.example.mussicbrave.Updater.dismissed &&
-        !WhatsNew.reopen && !WhatsNew.shouldShow(context) && !showSpotifyAccount) {
+        !WhatsNew.reopen && !WhatsNew.shouldShow(context) && !showSpotifyAccount && !showCarGuide) {
         val up = com.example.mussicbrave.Updater
         val p = up.progress
         androidx.compose.material3.AlertDialog(
@@ -564,6 +565,15 @@ fun MussicApp(
             showSpotifyAccount = true
         }
     }
+    // Y cuando ya no hay nada más en pantalla, también una sola vez: ¿la usas en el coche?
+    LaunchedEffect(showNews, WhatsNew.reopen, showSpotifyAccount) {
+        if (!showNews && !WhatsNew.reopen && !showSpotifyAccount && CarGuide.shouldAsk(context)) {
+            kotlinx.coroutines.delay(900) // si antes sale lo de Spotify, esto se cancela y espera a que se cierre
+            CarGuide.markAsked(context)
+            showCarGuide = true
+        }
+    }
+    if (showCarGuide) CarGuideDialog { showCarGuide = false }
 
     if (askWriteSettings) {
         androidx.compose.material3.AlertDialog(

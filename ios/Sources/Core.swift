@@ -126,6 +126,22 @@ func primaryArtistName(_ artist: String) -> String {
     return first.isEmpty ? artist.trimmingCharacters(in: .whitespaces) : first
 }
 
+/// "Bad Bunny, Jhay Cortez & Chencho" -> los tres por separado, sin repetir.
+func splitArtists(_ artist: String) -> [String] {
+    var seen = Set<String>()
+    let parts = artist.replacingOccurrences(of: "\\s*(?:,|&|·|•|\\s(?:ft\\.?|feat\\.?|featuring|x|with|con)\\s)\\s*", with: "\u{1}", options: [.regularExpression, .caseInsensitive])
+        .split(separator: "\u{1}").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    return parts.isEmpty ? [artist.trimmingCharacters(in: .whitespaces)] : parts
+}
+
+/// Para comparar artistas: sin mayúsculas, tildes ni lo que añaden los canales («RosalíaVEVO» = «rosalia»).
+func artistKey(_ artist: String) -> String {
+    let first = primaryArtistName(artist).components(separatedBy: " y ")[0].components(separatedBy: " & ")[0]
+    let k = String(first.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().filter { $0.isLetter || $0.isNumber })
+    for s in ["vevo", "topic", "official", "oficial"] where k.hasSuffix(s) && k.count - s.count >= 3 { return String(k.dropLast(s.count)) }
+    return k
+}
+
 func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
 func songsLabel(_ n: Int) -> String { n == 1 ? "1 canción" : "\(n) canciones" }
@@ -179,7 +195,8 @@ extension Color {
     static let panel = Color(hex: 0x1F1F1F)
     static let elevated = Color(hex: 0x2A2A2A)
     static let sub = Color(hex: 0xB3B3B3)
-    static let accentGreen = Color(hex: 0x1ED760)
+    /// El color elegido en Ajustes (verde si no se ha tocado).
+    static var accentGreen: Color { Accent.current }
 }
 
 extension Font {

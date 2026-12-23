@@ -786,6 +786,11 @@ fun SettingsSheet(
                 com.example.mussicbrave.ui.WhatsNew.reopen = true
                 onDismiss()
             }
+            SettingAction(Ico.Lyrics, SpotifyGreen, "Pantalla para los de atrás", "Portada, letra y cola a lo grande en este móvil o tablet. No es para quien conduce") {
+                onDismiss()
+                CarActivity.open(context)
+            }
+            SettingAction(Ico.MusicNote, SpotifyGreen, "AgommMusic en el coche", "Cómo activarla en Android Auto") { CarGuide.open(context) }
             SettingAction(Ico.Policy, Color(0xFF9E9E9E), "Privacidad", "Qué datos se guardan y tus derechos") { Legal.open(context, Legal.PRIVACY) }
             SettingAction(Ico.Gavel, Color(0xFF9E9E9E), "Condiciones de uso y aviso legal", "Las normas de la app") { Legal.open(context, Legal.TERMS) }
             SettingAction(Ico.Code, Color(0xFF9E9E9E), "Licencias", "Código abierto (GPLv3) y librerías que usa") { showLicenses = true }
