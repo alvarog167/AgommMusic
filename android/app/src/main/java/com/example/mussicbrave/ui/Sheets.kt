@@ -597,6 +597,9 @@ fun SettingsSheet(
                     }
                 }
             }
+            SettingSwitch(Ico.Image, Color(0xFF7C5CFF), tr("Portada en movimiento"), tr("Las portadas se animan solas. Con Wi-Fi, sale la animación oficial del disco si la tiene"), controller.livingCover) {
+                controller.updateLivingCover(it)
+            }
         }
 
         SettingsSection(tr("Idioma")) {

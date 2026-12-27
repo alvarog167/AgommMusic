@@ -105,14 +105,12 @@ import com.example.mussicbrave.ui.PlayerController
 import com.example.mussicbrave.ui.ShareCard
 import com.example.mussicbrave.ui.components.rememberDominantColor
 import com.example.mussicbrave.ui.components.ArtistNames
-import com.example.mussicbrave.ui.components.Artwork
 import com.example.mussicbrave.ui.components.CoverBackdrop
 import com.example.mussicbrave.ui.components.Ico
 import com.example.mussicbrave.ui.components.LikeButton
 import com.example.mussicbrave.ui.components.PlayCircleButton
 import com.example.mussicbrave.ui.components.ShuffleGlyph
 import com.example.mussicbrave.ui.components.bounceClick
-import com.example.mussicbrave.ui.components.hiResThumbnail
 import com.example.mussicbrave.ui.theme.AppFont
 import com.example.mussicbrave.ui.theme.SpotifyGreen
 import kotlinx.coroutines.delay
@@ -380,10 +378,7 @@ private fun BigCover(p: Pieces, corner: Dp, quiet: Boolean) {
             label = "cover"
         ) { s ->
             val shape = RoundedCornerShape(corner)
-            Artwork(
-                hiResThumbnail(s.thumbnailUrl), Modifier.fillMaxSize().graphicsLayer { scaleX = rest; scaleY = rest }.shadow(34.dp, shape, ambientColor = Color.Black, spotColor = Color.Black),
-                shape, fallbackUrl = s.thumbnailUrl
-            )
+            LivingCover(s, controller, live = !quiet && s.id == song.id, shape, Modifier.fillMaxSize().graphicsLayer { scaleX = rest; scaleY = rest })
         }
         if (heart.value > 0f) Icon(
             Ico.Favorite, null, tint = Color.White,

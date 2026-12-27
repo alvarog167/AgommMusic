@@ -89,6 +89,15 @@ class PlayerController(
         )
     }
 
+    /** La portada en movimiento: la animación oficial del disco o la que se saca de su propio dibujo. */
+    var livingCover by mutableStateOf(settings?.getBoolean("living_cover", true) ?: true)
+        private set
+
+    fun updateLivingCover(value: Boolean) {
+        livingCover = value
+        settings?.edit()?.putBoolean("living_cover", value)?.apply()
+    }
+
     /** Pide al servicio el id de sesión de audio (para abrir el ecualizador del sistema). */
     fun requestAudioSession(onResult: (Int) -> Unit) {
         val future = player.sendCustomCommand(SessionCommand(PlaybackService.COMMAND_GET_AUDIO_SESSION, Bundle.EMPTY), Bundle.EMPTY)

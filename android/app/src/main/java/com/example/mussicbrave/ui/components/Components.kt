@@ -172,7 +172,7 @@ fun Modifier.shimmer(): Modifier = composed {
 
 // ---------- Portadas ----------
 
-private fun isLetterboxed(url: String) =
+internal fun isLetterboxed(url: String) =
     url.contains("ytimg.com") && (url.contains("hqdefault") || url.contains("sddefault"))
 
 fun hiResThumbnail(url: String) = url.replace("hqdefault", "sddefault")

@@ -127,8 +127,13 @@ object Blend {
         val bySharedB = theirs.filter { TasteEngine.artistKey(it.artist) in sharedSet }.shuffled(rnd).take(8)
         interleave(bySharedA, bySharedB).forEach { add(it, if (it.id in theirIds) From.FRIEND else From.ME) }
         // Del resto, las más escuchadas tienen más papeletas de salir
-        val restA = mine.shuffled(rnd).sortedByDescending { s -> rnd.nextDouble() + (b.mine.top.indexOfFirst { it.first.id == s.id }.let { if (it < 0) 0.0 else 1.0 - it / 60.0 }) }.take(24)
-        val restB = theirs.shuffled(rnd).sortedByDescending { s -> rnd.nextDouble() + (b.theirs.top.indexOfFirst { it.first.id == s.id }.let { if (it < 0) 0.0 else 1.0 - it / 60.0 }) }.take(24)
+        // La puntuación al azar se saca una vez por canción: si cambia mientras se ordena, la app se cierra
+        fun lucky(songs: List<Song>, top: List<Song>): List<Song> = songs.map { s ->
+            val i = top.indexOfFirst { it.id == s.id }
+            s to rnd.nextDouble() + (if (i < 0) 0.0 else 1.0 - i / 60.0)
+        }.sortedByDescending { it.second }.take(24).map { it.first }
+        val restA = lucky(mine, b.mine.top.map { it.first })
+        val restB = lucky(theirs, b.theirs.top.map { it.first })
         interleave(restA, restB).forEach { add(it, if (it.id in theirIds) From.FRIEND else From.ME) }
         // Un toque de descubrimiento, repartido por la lista
         extra.filter { it.id !in from }.take(8).forEachIndexed { i, s ->

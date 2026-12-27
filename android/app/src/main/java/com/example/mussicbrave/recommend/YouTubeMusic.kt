@@ -182,6 +182,26 @@ object YouTubeMusic {
         }
     }
 
+    /** Los discos en los que sale una canción (el álbum y, si lo hay, el single), con el mismo título y artista. */
+    suspend fun albumsOf(title: String, artist: String): List<String> {
+        fun plain(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+            .replace(Regex("""\s*[(\[][^)\]]*(official|oficial|video|audio|visuali[sz]er|lyric|letra|feat|ft\.|with|con )[^)\]]*[)\]]"""), "").filter { it.isLetterOrDigit() }
+        val who = plain(artist)
+        val wanted = plain(title).let { t -> t.removePrefix(who).ifEmpty { t } }
+        if (wanted.isEmpty() || who.isEmpty()) return emptyList()
+        return cached("albums_" + (title + "|" + artist).lowercase().hashCode(), 7 * 24 * HOUR, { l: List<String> -> JSONArray(l).toString() },
+            { raw -> runCatching { JSONArray(raw).let { a -> (0 until a.length()).map(a::getString) } }.getOrNull() }) {
+            val data = post("search", JSONObject().put("query", "$artist $title").put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF")) ?: return@cached null
+            findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+                val track = parseListTrack(row) ?: return@mapNotNull null
+                if (plain(track.song.title) != wanted || who !in plain(track.song.artist)) return@mapNotNull null
+                row.optJSONArray("flexColumns").objects()
+                    .flatMap { it.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")?.optJSONArray("runs").objects() }
+                    .firstOrNull { it.browseIdOrNull()?.startsWith("MPRE") == true }?.optString("text")
+            }.distinct().take(3)
+        }.orEmpty()
+    }
+
     /** [sameLength]: dura lo mismo que la canción, así que la imagen cuadra con el audio de esta. */
     class OfficialVideo(val id: String, val sameLength: Boolean)
 
