@@ -62,12 +62,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.agomm.music.Folders
 import com.agomm.music.LibraryStore
 import com.agomm.music.LinkServer
 import com.agomm.music.Lyrics
@@ -98,11 +101,13 @@ fun App() = Box(Modifier.fillMaxSize()) {
                         Screen.Liked -> CollectionScreen(tr("Tus me gusta"), LibraryStore.liked, liked = true, playlistId = null)
                         Screen.Link -> LinkScreen()
                         Screen.Settings -> SettingsScreen()
-                        Screen.Downloads -> CollectionScreen(tr("Descargas"), com.agomm.music.Downloads.songs, liked = false, playlistId = null, downloads = true)
+                        Screen.Downloads -> CollectionScreen(tr("Descargas"), com.agomm.music.Downloads.music, liked = false, playlistId = null, downloads = true)
                         Screen.History -> CollectionScreen(tr("Escuchado recientemente"), LibraryStore.history, liked = false, playlistId = null)
                         Screen.Stats -> StatsScreen()
                         Screen.Year -> YearScreen()
                         Screen.Jam -> JamScreen()
+                        Screen.Podcasts -> PodcastsScreen()
+                        is Screen.Show -> ShowScreen(s.podcast)
                         is Screen.ArtistView -> ArtistScreen(s.channelId, s.name)
                         is Screen.AlbumView -> AlbumScreen(s.browseId, s.title, s.cover, s.artist)
                         is Screen.ArtistSongs -> ArtistSongsScreen(s.channelId, s.name)
@@ -144,10 +149,15 @@ fun App() = Box(Modifier.fillMaxSize()) {
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier.padding(bottom = 120.dp)
         ) {
-            Text(
-                Nav.toast.orEmpty(), color = Color.Black, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(Green).padding(horizontal = 22.dp, vertical = 12.dp)
-            )
+            Row(Modifier.clip(RoundedCornerShape(50)).background(Green), verticalAlignment = Alignment.CenterVertically) {
+                Text(Nav.toast.orEmpty(), color = Color.Black, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp))
+                Nav.undo?.let { undo ->
+                    Text(
+                        tr("Deshacer"), color = Color.Black, fontWeight = FontWeight.Black,
+                        modifier = Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { undo(); Nav.toast(tr("Deshecho")) }.background(Color.Black.copy(alpha = 0.12f)).padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                }
+            }
         }
     }
     AddToPlaylistDialog()
@@ -200,6 +210,8 @@ fun App() = Box(Modifier.fillMaxSize()) {
 @Composable
 private fun Sidebar(modifier: Modifier) {
     var creating by remember { mutableStateOf(false) }
+    var making by remember { mutableStateOf(false) }
+    var filling by remember { mutableStateOf<Folders.Folder?>(null) }
     val c = Nav.sidebarCollapsed
     var finding by remember { mutableStateOf(false) }
     var find by remember { mutableStateOf("") }
@@ -218,6 +230,7 @@ private fun Sidebar(modifier: Modifier) {
                     HoverIcon(Ico.Add, tr("Crear o importar"), size = 20.dp) { addMenu = true }
                     androidx.compose.material3.DropdownMenu(addMenu, { addMenu = false }, containerColor = Elevated) {
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Nueva playlist"), color = TextMain) }, onClick = { addMenu = false; creating = true })
+                        androidx.compose.material3.DropdownMenuItem({ Text(tr("Nueva carpeta"), color = TextMain) }, onClick = { addMenu = false; making = true })
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Importar de Spotify / YouTube"), color = TextMain) }, onClick = { addMenu = false; Nav.showImport = true })
                     }
                 }
@@ -258,7 +271,7 @@ private fun Sidebar(modifier: Modifier) {
                     if (com.agomm.music.Followed.artists.isEmpty()) item {
                         Text(tr("Sigue artistas desde su página y aparecerán aquí."), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                     }
-                    items(com.agomm.music.Followed.artists.filter { f.isEmpty() || it.name.lowercase().contains(f) }, key = { "f" + it.channelId }) { a ->
+                    items(com.agomm.music.Followed.artists.filter { com.agomm.music.SongList.matches(f, it.name) }, key = { "f" + it.channelId }) { a ->
                         LibraryItem(a.name, tr("Artista"), Nav.screen == Screen.ArtistView(a.channelId, a.name), compact = c, round = true, cover = { Thumb(a.thumbnailUrl, Modifier.fillMaxSize(), 30.dp) }) {
                             Nav.go(Screen.ArtistView(a.channelId, a.name))
                         }
@@ -273,11 +286,18 @@ private fun Sidebar(modifier: Modifier) {
                     }) { Nav.go(Screen.Jam) }
                 }
                 if (f.isEmpty()) item {
-                    LibraryItem(tr("Descargas"), tr("Sin conexión · ") + songsLabel(com.agomm.music.Downloads.songs.size), Nav.screen == Screen.Downloads, compact = c, cover = {
+                    LibraryItem(tr("Descargas"), tr("Sin conexión · ") + songsLabel(com.agomm.music.Downloads.music.size), Nav.screen == Screen.Downloads, compact = c, cover = {
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF148A08), Color(0xFF1ED760)))), contentAlignment = Alignment.Center) {
                             Icon(Ico.DownloadForOffline, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
                     }) { Nav.go(Screen.Downloads) }
+                }
+                if (f.isEmpty()) item {
+                    LibraryItem(tr("Pódcasts"), com.agomm.music.podcastsLabel(), Nav.screen == Screen.Podcasts, compact = c, cover = {
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF6A3BA8), Color(0xFFB5479A)))), contentAlignment = Alignment.Center) {
+                            Icon(Ico.Mic, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }) { Nav.go(Screen.Podcasts) }
                 }
                 if (f.isEmpty()) item {
                     LibraryItem(tr("Escuchado recientemente"), tr("Historial"), Nav.screen == Screen.History, compact = c, cover = {
@@ -286,17 +306,20 @@ private fun Sidebar(modifier: Modifier) {
                         }
                     }) { Nav.go(Screen.History) }
                 }
+                // Las carpetas, con sus playlists dentro; al buscar salen todas seguidas
+                val placed = Folders.placed()
+                if (f.isEmpty()) Folders.all.forEach { d ->
+                    val inside = LibraryStore.playlists.filter { placed[LibraryStore.cloudId(it.id)] == d.id }
+                    val open = d.id in Nav.openFolders
+                    item(key = "d" + d.id) { FolderItem(d, inside, open, c) }
+                    if (open) items(inside, key = { it.id }) { PlaylistItem(it, c, inside = true) }
+                }
                 // Busca en el nombre y también en las canciones de dentro
                 val shownLists = LibraryStore.playlists.filter { p ->
-                    f.isEmpty() || p.name.lowercase().contains(f) || p.songs.any { it.title.lowercase().contains(f) || it.artist.lowercase().contains(f) }
+                    if (f.isEmpty()) placed[LibraryStore.cloudId(p.id)] == null else com.agomm.music.SongList.matches(f, p.name) || p.songs.any { com.agomm.music.SongList.matches(f, it.title, it.artist) }
                 }
                 if (shownLists.isEmpty() && f.isNotEmpty()) item { Text(tr("Nada con «{0}»", find), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
-                items(shownLists, key = { it.id }) { p ->
-                    val playing = Player.queueSource == p.name && Player.isPlaying
-                    LibraryItem(p.name, tr("Playlist · ") + songsLabel(p.songs.size), Nav.screen == Screen.PlaylistView(p.id), compact = c, cover = { PlaylistCover(p.songs, Modifier.fillMaxSize()) }, playing = playing) {
-                        Nav.go(Screen.PlaylistView(p.id))
-                    }
-                }
+                items(shownLists, key = { it.id }) { PlaylistItem(it, c) }
                 }
             }
             com.agomm.music.Updater.ready?.let { v ->
@@ -323,11 +346,48 @@ private fun Sidebar(modifier: Modifier) {
             Nav.go(Screen.PlaylistView(id))
         }
     }
+    if (making) NameDialog(tr("Nueva carpeta"), "", onDismiss = { making = false }) {
+        making = false
+        val d = Folders.create(it)
+        Nav.toggleFolder(d.id)
+        filling = d
+    }
+    filling?.let { FolderListsDialog(it) { filling = null } }
 }
 
+/** Una playlist en la barra; con el botón derecho se elige su carpeta. */
 @Composable
-private fun LibraryItem(title: String, subtitle: String, selected: Boolean, compact: Boolean = false, round: Boolean = false, cover: @Composable () -> Unit, playing: Boolean = false, onClick: () -> Unit) {
-    HoverRow(Modifier.fillMaxWidth(), selected = selected, onClick = onClick) {
+private fun PlaylistItem(p: com.agomm.music.Playlist, compact: Boolean, inside: Boolean = false) {
+    var menu by remember { mutableStateOf(false) }
+    Box(Modifier.padding(start = if (inside && !compact) 18.dp else 0.dp).rightClick { menu = true }) {
+        LibraryItem(p.name, tr("Playlist · ") + songsLabel(p.songs.size), Nav.screen == Screen.PlaylistView(p.id), compact = compact, cover = { PlaylistCover(p.songs, Modifier.fillMaxSize()) }, playing = Player.queueSource == p.name && Player.isPlaying) {
+            Nav.go(Screen.PlaylistView(p.id))
+        }
+        FolderMenu(menu, p.id) { menu = false }
+    }
+}
+
+/** Una carpeta: al pulsarla se despliega. */
+@Composable
+private fun FolderItem(d: Folders.Folder, inside: List<com.agomm.music.Playlist>, open: Boolean, compact: Boolean) {
+    var menu by remember { mutableStateOf(false) }
+    Box(Modifier.rightClick { menu = true }) {
+        // Plegada, se nota que dentro está lo que suena o lo que tienes abierto
+        val here = !open && inside.any { Nav.screen == Screen.PlaylistView(it.id) }
+        LibraryItem(d.name, tr("Carpeta · {0}", com.agomm.music.listsLabel(inside.size)), here, compact, cover = { FolderCover(open) }, playing = !open && Player.isPlaying && inside.any { it.name == Player.queueSource }, end = { hovered ->
+            if (hovered || menu) HoverIcon(Ico.MoreHoriz, tr("Más opciones"), size = 18.dp) { menu = true }
+            Icon(if (open) Ico.KeyboardArrowDown else Ico.KeyboardArrowRight, null, tint = TextSub, modifier = Modifier.size(20.dp))
+        }) { Nav.toggleFolder(d.id) }
+        FolderOptions(d, menu) { menu = false }
+    }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun Modifier.rightClick(action: () -> Unit) = onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, androidx.compose.ui.input.pointer.PointerEventPass.Initial) { if (it.buttons.isSecondaryPressed) action() }
+
+@Composable
+private fun LibraryItem(title: String, subtitle: String, selected: Boolean, compact: Boolean = false, round: Boolean = false, cover: @Composable () -> Unit, playing: Boolean = false, end: @Composable (hovered: Boolean) -> Unit = {}, onClick: () -> Unit) {
+    HoverRow(Modifier.fillMaxWidth(), selected = selected, onClick = onClick) { hovered ->
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(50.dp).clip(if (round) CircleShape else RoundedCornerShape(12.dp))) { cover() }
             if (compact) return@Row
@@ -337,6 +397,7 @@ private fun LibraryItem(title: String, subtitle: String, selected: Boolean, comp
                 Text(subtitle, color = TextSub, fontSize = 13.sp, maxLines = 1)
             }
             if (playing) Equalizer()
+            end(hovered)
         }
     }
 }
@@ -369,7 +430,9 @@ private fun DeviceChip(compact: Boolean = false) {
 // ====================================================================== Reproductor
 
 @Composable
-private fun PlayerBar() {
+private fun PlayerBar() = androidx.compose.foundation.layout.BoxWithConstraints {
+    // Con la ventana pequeña, más sitio a la derecha: si no, los dos últimos botones se quedaban fuera
+    val edge = if (maxWidth < 1120.dp) 0.37f else 0.3f
     val song = Player.current
     val tint = animatedCoverColor(song?.thumbnailUrl, Panel)
     Row(
@@ -388,7 +451,7 @@ private fun PlayerBar() {
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.widthIn(max = 220.dp)) {
                             Text(s.title, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            ArtistLink(s.artist, TextSub, 12.sp)
+                            ArtistLink(s.artist, TextSub, 12.sp, s.id)
                         }
                         Spacer(Modifier.width(8.dp))
                         val liked = LibraryStore.isLiked(s.id)
@@ -398,19 +461,20 @@ private fun PlayerBar() {
             }
         }
         // Centro: controles + progreso
-        Column(Modifier.weight(0.4f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(0.7f - edge), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShuffleButton(Player.shuffle, 20.dp, smart = Player.smartShuffle) { Player.cycleShuffle() }
+                val episode = com.agomm.music.Podcasts.isEpisode(Player.current?.id)
+                if (episode) JumpButton(-15) else ShuffleButton(Player.shuffle, 20.dp, smart = Player.smartShuffle) { Player.cycleShuffle() }
                 ControlIcon(Ico.SkipPrevious, tr("Anterior"), 28.dp) { Player.previous() }
                 PlayCircleButton(Player.isPlaying, 40.dp, loading = Player.isLoading && Player.isPlaying) { Player.toggle() }
                 ControlIcon(Ico.SkipNext, tr("Siguiente"), 28.dp) { Player.next() }
-                Spacer(Modifier.width(36.dp))
+                if (episode) JumpButton(30) else RepeatButton(Player.repeat, 20.dp) { Player.cycleRepeat() }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 var preview by remember { mutableStateOf<Float?>(null) }
                 val dur = Player.durationMs
                 val pos = preview?.let { (it * dur).toLong() } ?: Player.positionMs
-                Text(formatTime(pos), color = TextSub, fontSize = 11.sp, modifier = Modifier.width(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text(formatTime(pos), color = TextSub, fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(if (dur >= 3_600_000) 48.dp else 40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 Spacer(Modifier.width(8.dp))
                 WaveSeekBar(
                     if (dur > 0) Player.positionMs.toFloat() / dur else 0f, dur, Player.isPlaying,
@@ -419,11 +483,11 @@ private fun PlayerBar() {
                     onSeek = { if (dur > 0) Player.seek((it * dur).toLong()) }
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(formatTime(dur), color = TextSub, fontSize = 11.sp, modifier = Modifier.width(40.dp))
+                Text(formatTime(dur), color = TextSub, fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(if (dur >= 3_600_000) 48.dp else 40.dp))
             }
         }
         // Derecha: letra, cola, volumen
-        Row(Modifier.weight(0.3f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(edge), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (LinkServer.isLinked && Player.current != null) {
                 HoverIcon(Ico.SendToPhone, tr("Continuar en el móvil"), size = 19.dp, active = LinkServer.pendingHandoff != null) {
                     if (LinkServer.handOffToPhone()) Nav.toast(tr("Abre AgommMusic en el móvil y seguirá justo aquí"))
@@ -436,13 +500,22 @@ private fun PlayerBar() {
             CastButton()
             HoverIcon(
                 if (Player.muted || Player.volume == 0f) Ico.VolumeOff else Ico.VolumeUp,
-                tr("Volumen"), size = 20.dp
+                tr("Volumen"), size = 20.dp, modifier = Modifier.wheelVolume()
             ) { Player.toggleMute() }
-            ThinSlider(if (com.agomm.music.Casting.active) com.agomm.music.Casting.volume else if (Player.muted) 0f else Player.volume, Modifier.width(110.dp), onChange = { Player.changeVolume(it) }, onCommit = { Player.changeVolume(it) })
+            ThinSlider(if (com.agomm.music.Casting.active) com.agomm.music.Casting.volume else if (Player.muted) 0f else Player.volume, Modifier.weight(1f, fill = false).widthIn(max = 110.dp).wheelVolume(), onChange = { Player.changeVolume(it) }, onCommit = { Player.changeVolume(it) })
             HoverIcon(Ico.PictureInPictureAlt, tr("Minirreproductor"), size = 18.dp) { Nav.miniPlayer = true }
             HoverIcon(Ico.OpenInFull, tr("Pantalla completa"), size = 18.dp) { if (Player.current != null) Nav.nowPlaying = true }
         }
     }
+}
+
+/** La rueda del ratón encima sube o baja el volumen. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun Modifier.wheelVolume() = onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll) { e ->
+    val y = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+    val now = if (com.agomm.music.Casting.active) com.agomm.music.Casting.volume else if (Player.muted) 0f else Player.volume
+    if (y != 0f) Player.changeVolume(now - y.coerceIn(-1f, 1f) * 0.05f)
+    e.changes.forEach { it.consume() }
 }
 
 @Composable
@@ -505,6 +578,13 @@ private fun QueuePanel() {
         val seen = HashMap<String, Int>()
         upcoming.map { s -> val n = seen.merge(s.id, 1, Int::plus)!!; s.id + "#" + n }
     }
+    var saving by remember { mutableStateOf(false) }
+    if (saving) NameDialog(tr("Guardar la cola en una playlist"), Player.queueSource.ifBlank { tr("Mi cola") }, { saving = false }) { name ->
+        val songs = Player.queue.drop(Player.index.coerceAtLeast(0)).filter { !com.agomm.music.Podcasts.isEpisode(it.id) }
+        LibraryStore.addManyToPlaylist(LibraryStore.createPlaylist(name), songs)
+        Nav.toast(tr("Creada «") + name + "»")
+        saving = false
+    }
     val listState = rememberLazyListState()
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
         val fi = keys.indexOf(from.key as? String)
@@ -525,8 +605,15 @@ private fun QueuePanel() {
                 )
             }
             item {
-                Text(tr("Vaciar cola"), color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(50)).clickable { Player.clearUpcoming() }.padding(horizontal = 10.dp, vertical = 4.dp))
+                Row(Modifier.padding(horizontal = 12.dp)) {
+                    listOf<Pair<String, () -> Unit>>(
+                        tr("Vaciar cola") to { Nav.toast(tr("Cola vacía"), Player.clearUpcoming()) },
+                        tr("Guardar en una playlist") to { saving = true }
+                    ).forEach { (label, action) ->
+                        Text(label, color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = action).padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
+                }
             }
             itemsIndexed(upcoming, key = { i, _ -> keys[i] }) { i, s ->
                 ReorderableItem(reorder, key = keys[i]) { dragging ->
@@ -561,7 +648,7 @@ private fun QueueRow(s: com.agomm.music.Song, current: Boolean, onRemove: (() ->
                         Icon(Ico.AutoAwesome, tr("Recomendada"), tint = Green, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    ArtistLink(s.artist, TextSub, 12.sp)
+                    ArtistLink(s.artist, TextSub, 12.sp, s.id)
                 }
             }
             if (onRemove != null && hovered) HoverIcon(Ico.Close, tr("Quitar de la cola"), size = 16.dp, onClick = onRemove)

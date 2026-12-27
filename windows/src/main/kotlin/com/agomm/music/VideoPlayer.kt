@@ -45,9 +45,10 @@ object VideoBeat {
 /**
  * La imagen de un videoclip al compás de la canción. Un hilo descodifica unos fotogramas por delante
  * y la ventana los pinta cuando les toca según el reloj del audio: si se salta o se cambia, lo sigue
- * solo. [file] en lugar de [source] para los que están bajados enteros.
+ * solo. [file] en lugar de [source] para los que están bajados enteros. [loop]: da vueltas a [file] sin parar,
+ * a su aire y solo mientras hay música (las portadas en movimiento).
  */
-class VideoPlayer(private val source: VideoSource?, private val file: File? = null) {
+class VideoPlayer(private val source: VideoSource?, private val file: File? = null, private val loop: Boolean = false) {
     private class Frame(val at: Double, val y: Image, val u: Image, val v: Image) {
         fun close() { y.close(); u.close(); v.close() }
     }
@@ -68,9 +69,9 @@ class VideoPlayer(private val source: VideoSource?, private val file: File? = nu
     val shownAt get() = shown?.at ?: -1.0
     fun now() = clock.now()
 
-    private val clock = SongClock()
+    private val clock = if (loop) PlayedClock() else SongClock()
 
-    init { Thread({ runCatching { MediaFoundation.session { decode() } }.onFailure { System.err.println("Vídeo: $it"); failed = it as? Exception ?: java.io.IOException(it) } }, "video").apply { isDaemon = true; start() } }
+    init { Thread({ runCatching { MediaFoundation.session { if (loop) turn() else decode() } }.onFailure { System.err.println("Vídeo: $it"); failed = it as? Exception ?: java.io.IOException(it) } }, "video").apply { isDaemon = true; start() } }
 
     fun close() {
         closed = true
@@ -148,6 +149,27 @@ class VideoPlayer(private val source: VideoSource?, private val file: File? = nu
                 Thread.sleep(200L * errors)
             }
         } finally { reader?.close() }
+    }
+
+    /** Una vuelta detrás de otra, sin corte: la siguiente se prepara mientras se ve el final de esta. */
+    private fun turn() {
+        MediaFoundation.video(file!!).use { r ->
+            var base = 0.0; var last = 0.0; var step = 0.04; var any = false
+            while (!closed) {
+                if (synchronized(lock) { if (queue.size >= AHEAD && !closed) { lock.wait(100); true } else false }) continue
+                var made: Frame? = null
+                val read = r.next { t, data, size -> made = frame(t + base, data, size, r) }
+                if (read == null) {
+                    if (!any) throw java.io.IOException("vídeo vacío")
+                    base = last + step; any = false
+                    r.seek(0.0)
+                    continue
+                }
+                if (any) step = (read + base - last).coerceIn(0.005, 0.2)
+                any = true; last = read + base
+                made?.let { f -> synchronized(lock) { if (closed) f.close() else queue.addLast(f) } }
+            }
+        }
     }
 
     /** Terminado: espera a que se vuelva atrás. */
@@ -247,11 +269,11 @@ class VideoPlayer(private val source: VideoSource?, private val file: File? = nu
 }
 
 /** El segundo que está sonando, seguido y sin tirones: el reproductor avanza a pasos pequeños. */
-class SongClock {
+open class SongClock {
     private var value = 0.0; private var valueAt = 0L
 
     /** En el instante [t], que puede ser de hace un momento. */
-    @Synchronized fun now(t: Long = System.nanoTime()): Double {
+    @Synchronized open fun now(t: Long = System.nanoTime()): Double {
         val playing = Player.isPlaying && !Player.isLoading
         val real = Player.preciseMs - if (playing) (System.nanoTime() - t) / 1e6 else 0.0
         val passed = ((t - valueAt) / 1e6).coerceAtLeast(0.0)
@@ -261,5 +283,15 @@ class SongClock {
         value = if (abs(off) > 120) real else mine + off * (passed / 300).coerceIn(0.0, 1.0)
         valueAt = t
         return value / 1000
+    }
+}
+
+/** El tiempo que lleva sonando la música desde que se creó, para lo que se mueve a su aire. */
+class PlayedClock : SongClock() {
+    private var value = 0.0; private var valueAt = System.nanoTime()
+    @Synchronized override fun now(t: Long): Double {
+        if (Player.isPlaying) value += ((t - valueAt) / 1e9).coerceIn(0.0, 0.25) // tras un parón (ventana oculta) sigue donde iba
+        valueAt = t
+        return value
     }
 }

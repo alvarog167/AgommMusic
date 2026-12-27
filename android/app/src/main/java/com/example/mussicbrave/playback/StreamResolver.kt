@@ -1,6 +1,13 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.Spare
+import com.example.mussicbrave.Podcasts
+import com.example.mussicbrave.Song
+import com.example.mussicbrave.SoundCloud
+import com.example.mussicbrave.recommend.YouTubeMusic
 import com.example.mussicbrave.tr
+import kotlinx.coroutines.runBlocking
+import java.io.File
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.ContentCountry
@@ -50,7 +57,7 @@ object StreamResolver {
     }
 
     private fun cached(videoId: String): String? = cache[videoId]?.let { (url, time) ->
-        url.takeIf { System.currentTimeMillis() - time < CACHE_MS }
+        url.takeIf { System.currentTimeMillis() - time < CACHE_MS && (!it.startsWith("file:") || File(it.removePrefix("file://")).exists()) }
     }
 
     /** Empieza a obtener las URLs de estas canciones en segundo plano (si no las tenemos ya). */
@@ -90,12 +97,53 @@ object StreamResolver {
     fun invalidate(videoId: String) {
         cache.remove(videoId)
         refused += videoId
+        moved(videoId)?.let { refused += it }
     }
 
     /** Las que han fallado: YouTube corta a algunos visitantes, así que se piden con el que ya se sabe que funciona. */
     private val refused: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    // ------------------------------------------------------------------ Respaldo
+
+    /** Las canciones que YouTube no da y dónde está la misma: se guarda para que la caché no mezcle dos audios. */
+    @Volatile var moves: android.content.SharedPreferences? = null
+    private val songs = ConcurrentHashMap<String, Song>()
+    private fun moved(id: String): String? = moves?.getString(id, null)
+
+    /** Para poder buscarla en otro sitio si YouTube falla. */
+    fun know(song: Song) { if (songs.size > 1000) songs.clear(); songs[song.id] = song }
+
     private fun extract(videoId: String): String {
+        if (SoundCloud.isOne(videoId)) return cloud(SoundCloud.track(videoId))
+        moved(videoId)?.let { return if (SoundCloud.isOne(it)) cloud(SoundCloud.track(it)) else youTube(it) }
+        return try { youTube(videoId) } catch (e: Exception) { backup(videoId, e) }
+    }
+
+    /** La misma canción en otro vídeo de YouTube o en SoundCloud; si no la hay, el fallo de siempre. */
+    private fun backup(id: String, why: Exception): String {
+        val song = songs[id]
+        // Con parte del audio ya guardado no se cambia: se mezclarían los dos (ver PlaybackService.onPlayerError)
+        if (song == null || Podcasts.isEpisode(id) || Spare.offline(why) || AudioCache.hasSome(id)) throw why
+        fun keep(other: String, url: String): String { moves?.edit()?.putString(id, other)?.apply(); android.util.Log.i("StreamResolver", "Respaldo de $id: $other"); return url }
+        val same = runCatching { runBlocking { Spare.onYouTube(song) { q -> YouTubeMusic.searchSongs(q).map { it.song to it.durationSec } } } }.getOrDefault(Spare.Same(emptyList(), 0))
+        for (other in same.ids) runCatching { youTube(other) }.getOrNull()?.let { return keep(other, it) }
+        val t = runCatching { Spare.onSoundCloud(song, same.seconds) }.getOrNull() ?: throw why
+        return keep(t.song.id, runCatching { cloud(t) }.getOrElse { throw why })
+    }
+
+    /** Las de SoundCloud se bajan enteras (son unos megas) y suenan del archivo; las últimas se quedan un rato. */
+    private fun cloud(t: SoundCloud.Track): String {
+        val dir = AudioCache.cloudDir ?: throw IOException("sin carpeta")
+        val file = File(dir.apply { mkdirs() }, t.song.id + ".m4a")
+        if (file.length() < 10_000) {
+            SoundCloud.save(t, file)
+            dir.listFiles()?.filter { it != file }?.sortedByDescending { it.lastModified() }?.drop(12)?.forEach { it.delete() }
+        }
+        file.setLastModified(System.currentTimeMillis())
+        return android.net.Uri.fromFile(file).toString()
+    }
+
+    private fun youTube(videoId: String): String {
         if (refused.remove(videoId)) runCatching { VideoFinder.audioUrl(videoId) }.getOrNull()?.let { return it }
         ensureInit()
         // Solo el extractor (sin vídeos relacionados, comentarios, etc.): es lo mínimo para tener el audio

@@ -133,6 +133,7 @@ object AccountSync {
         if (CloudAccount.email == null) return
         val p = prefs(c)
         if (!p.getBoolean("merged", false)) { runCatching { firstSync(c) }; return }
+        Extras.soon(1000)
         val sinceCloud = System.currentTimeMillis() - p.getLong("last", 0L)
         if (sinceCloud >= DAY) {
             // En casa con el PC: el PC hace de puente con la cuenta y aquí no se gasta base de datos
@@ -161,9 +162,59 @@ object AccountSync {
         }
         val r = sync(c)
         prefs(c).edit().putBoolean("merged", true).apply()
+        withContext(Dispatchers.IO) { runCatching { Extras.sync() } }
         runCatching { PcLink.linkWithAccount(c) }
         return r
     }
+
+    /**
+     * Borra la biblioteca entera: playlists, me gusta, artistas seguidos y recientes, aquí, en la cuenta y en tus
+     * otros dispositivos. Primero la cuenta: sin conexión no se borra nada (si no, volvería todo al sincronizar).
+     * Devuelve null si ha ido bien, o el problema para enseñarlo.
+     */
+    suspend fun clearLibrary(c: Context): String? {
+        init(c)
+        val db = PlaylistDatabaseHelper(c)
+        if (CloudAccount.email == null) {
+            withContext(Dispatchers.IO) { quiet { emptyHere(c, db) } }
+            version = System.currentTimeMillis()
+            return null
+        }
+        val offline = tr("No se ha borrado nada: hace falta conexión para borrarla también en tu cuenta")
+        // Antes, lo pendiente: si luego algo falla, la cuenta tiene la biblioteca al día y no se pierde nada
+        if (sync(c, full = false) != tr("Sincronizado")) return offline
+        val before = synchronized(lock) {
+            pending.also { pending = JSONArray().put(JSONObject().put("type", "clear").put("oid", newOid())); savePending(c) }
+        }
+        val said = sync(c, full = true)
+        // El servidor contesta con la biblioteca que queda: tiene que estar vacía
+        val sent = synchronized(lock) { (0 until pending.length()).none { pending.optJSONObject(it)?.optString("type") == "clear" } }
+        if (sent && said == tr("Sincronizado")) {
+            val left = withContext(Dispatchers.IO) { db.getAllPlaylists().size + db.getLikedSongs().size }
+            if (left > 0) return tr("No se ha podido borrar. Inténtalo más tarde")
+            // Lo que el PC nos había pasado y ya no pinta nada
+            prefs(c).edit().putString("lan_in", "[]").apply()
+            Podcasts.clear(); wipeExtras()
+            return null
+        }
+        // No ha llegado: todo se queda como estaba, con lo que se haya cambiado mientras tanto
+        synchronized(lock) {
+            val all = JSONArray(before.toString())
+            for (i in 0 until pending.length()) pending.optJSONObject(i)?.takeIf { it.optString("type") != "clear" }?.let { all.put(it) }
+            pending = all
+            savePending(c)
+        }
+        return offline
+    }
+
+    private fun emptyHere(c: Context, db: PlaylistDatabaseHelper) {
+        db.replaceFromCloud(emptyList(), emptyList(), emptyList())
+        c.getSharedPreferences("followed_artists", Context.MODE_PRIVATE).edit().putString("artists", "[]").commit()
+        Podcasts.clear()
+        wipeExtras()
+    }
+
+    private fun wipeExtras() = Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED)
 
     /** Lo que hay ahora en el móvil, en el formato de la cuenta. */
     private fun localLibrary(c: Context, db: PlaylistDatabaseHelper): JSONObject {
@@ -593,6 +644,9 @@ object AccountSync {
             val db = PlaylistDatabaseHelper(c)
             quiet { db.replaceFromCloud(emptyList(), emptyList(), emptyList()) }
             c.getSharedPreferences("followed_artists", Context.MODE_PRIVATE).edit().putString("artists", "[]").commit()
+            Extras.sync()
+            Podcasts.clear()
+            Extras.forget()
             synchronized(lock) { pending = JSONArray(); savePending(c) }
             prefs(c).edit().remove("merged").remove("since").remove("psince").remove("last").remove("shared")
                 .remove("lan_ack").remove("lan_in").remove("lan_ok").apply()

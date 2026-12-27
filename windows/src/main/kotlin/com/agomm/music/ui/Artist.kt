@@ -67,9 +67,24 @@ fun ArtistCircle(a: RelatedArtist, subtitle: String = tr("Artista")) {
     }
 }
 
-/** Página de artista: foto grande, populares, lanzamientos y artistas parecidos. */
+/** El perfil de un artista. Si solo hace pódcasts, son sus pódcasts y todos sus episodios. */
 @Composable
 fun ArtistScreen(channelId: String, fallbackName: String) {
+    var checked by remember(channelId) { androidx.compose.runtime.mutableStateOf(false) }
+    val podcasts by produceState<com.agomm.music.Podcasts.Channel?>(null, channelId) { value = com.agomm.music.Podcasts.channel(channelId); checked = true }
+    // Con canciones es un músico seguro: no hay que esperar a saber si tiene pódcasts
+    val music by produceState(false, channelId) { value = YouTubeMusic.artistPage(channelId)?.topSongs?.isNotEmpty() == true }
+    val p = podcasts?.takeIf { it.self.id == channelId }
+    when {
+        p?.only == true -> ShowScreen(p.self.copy(name = p.self.name.ifEmpty { fallbackName }))
+        music || checked -> MusicianScreen(channelId, fallbackName, p)
+        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
+    }
+}
+
+/** Página de un músico: foto grande, populares, lanzamientos, sus pódcasts si tiene y artistas parecidos. */
+@Composable
+private fun MusicianScreen(channelId: String, fallbackName: String, podcasts: com.agomm.music.Podcasts.Channel?) {
     // Si ese canal ya no tiene página de artista, buscamos al artista por su nombre
     var loaded by androidx.compose.runtime.remember(channelId) { androidx.compose.runtime.mutableStateOf(false) }
     val page by produceState<YouTubeMusic.ArtistPage?>(null, channelId) {
@@ -201,6 +216,16 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
                     }
                 }
             }
+        }
+        val shows = podcasts?.shows.orEmpty()
+        if (shows.isNotEmpty()) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Pódcasts"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    PillButton(tr("Todos los episodios"), filled = false) { Nav.go(Screen.Show(podcasts!!.self)) }
+                }
+            }
+            item { ShowShelf(shows) }
         }
         if (!r?.similar.isNullOrEmpty()) {
             item { Text(tr("A sus fans también les gusta"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp)) }

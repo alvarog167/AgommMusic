@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.sp
 import com.agomm.music.LibraryStore
 import com.agomm.music.Player
 import com.agomm.music.Song
+import com.agomm.music.songsLabel
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 
 /**
  * Fila de canción estilo Spotify de escritorio: número (o ▶ al pasar el ratón), portada, título,
@@ -61,16 +64,25 @@ fun SongRow(
     song: Song,
     number: Int,
     onPlay: () -> Unit,
-    playlistId: Long? = null
+    playlistId: Long? = null,
+    picked: Boolean = false,
+    picking: Boolean = false,
+    onPick: ((reach: Boolean) -> Unit)? = null
 ) {
     val isCurrent = Player.current?.id == song.id
     var menu by remember { mutableStateOf(false) }
     var lastClick by remember { mutableStateOf(0L) }
+    var ctrl by remember { mutableStateOf(false) }
+    var shift by remember { mutableStateOf(false) }
     HoverRow(
-        modifier = Modifier.fillMaxWidth().onPointerEvent(PointerEventType.Press) {
+        modifier = Modifier.fillMaxWidth().onPointerEvent(PointerEventType.Press, androidx.compose.ui.input.pointer.PointerEventPass.Initial) {
+            ctrl = it.keyboardModifiers.isCtrlPressed
+            shift = it.keyboardModifiers.isShiftPressed
             if (it.buttons.isSecondaryPressed) menu = true
         },
+        selected = picked,
         onClick = {
+            if (onPick != null && (picking || ctrl || shift)) { onPick(shift); return@HoverRow }
             val now = System.currentTimeMillis()
             if (now - lastClick < 400) onPlay()
             lastClick = now
@@ -78,7 +90,9 @@ fun SongRow(
     ) { hovered ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
-                if (hovered) {
+                if (picking) {
+                    PickMark(picked)
+                } else if (hovered) {
                     Icon(Ico.PlayArrow, tr("Reproducir"), tint = Color.White, modifier = Modifier.size(20.dp).clickable(onClick = onPlay))
                 } else if (isCurrent && Player.isPlaying) {
                     Equalizer()
@@ -96,7 +110,7 @@ fun SongRow(
                         Icon(Ico.DownloadForOffline, tr("Descargada"), tint = Green, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    ArtistLink(song.artist)
+                    ArtistLink(song.artist, of = song.id)
                 }
             }
             val liked = LibraryStore.isLiked(song.id)
@@ -105,7 +119,7 @@ fun SongRow(
             } else Spacer(Modifier.width(32.dp))
             Box {
                 HoverIcon(Ico.MoreHoriz, tr("Más"), tint = if (hovered) TextSub else Color.Transparent, size = 20.dp) { menu = true }
-                SongMenu(song, menu, playlistId) { menu = false }
+                SongMenu(song, menu, playlistId, onPick?.let { p -> { p(false) } }) { menu = false }
             }
         }
     }
@@ -117,13 +131,14 @@ fun toggleLike(song: Song) {
 }
 
 @Composable
-fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onDismiss: () -> Unit) {
+fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onPick: (() -> Unit)? = null, onDismiss: () -> Unit) {
     DropdownMenu(expanded, onDismiss, containerColor = Elevated, shape = RoundedCornerShape(6.dp)) {
         MenuItem(Ico.SkipNext, tr("Reproducir a continuación")) { Player.playNext(song); Nav.toast(tr("Sonará a continuación")); onDismiss() }
         MenuItem(Ico.QueueMusic, tr("Añadir a la cola")) { Player.addToQueue(song); Nav.toast(tr("Añadida a la cola")); onDismiss() }
         if (com.agomm.music.Jam.room != null) MenuItem(Ico.Group, tr("Añadir al Jam")) { com.agomm.music.Jam.add(song); Nav.toast(tr("Añadida al Jam")); onDismiss() }
         MenuItem(Ico.Share, tr("Compartir")) { Nav.share = ToShare(song.title, listOf(song), song = song); onDismiss() }
-        MenuItem(Ico.PlaylistAdd, tr("Añadir a playlist")) { Nav.addToPlaylist = song; onDismiss() }
+        MenuItem(Ico.PlaylistAdd, tr("Añadir a playlist")) { Nav.addToPlaylist = listOf(song); onDismiss() }
+        onPick?.let { MenuItem(Ico.CheckCircle, tr("Elegir varias")) { it(); onDismiss() } }
         val liked = LibraryStore.isLiked(song.id)
         MenuItem(if (liked) Ico.Favorite else Ico.FavoriteBorder, if (liked) tr("Quitar de Tus me gusta") else tr("Guardar en Tus me gusta")) {
             toggleLike(song); onDismiss()
@@ -131,15 +146,21 @@ fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onDismiss: () -> 
         MenuItem(Ico.Radio, tr("Ir a la radio de la canción")) { Player.startRadio(song); onDismiss() }
         // Un «Ir a …» por cada artista de la canción
         val artists = com.agomm.music.splitArtists(song.artist)
-        if (artists.size <= 1) MenuItem(Ico.Person, tr("Ir al artista")) { openArtist(com.agomm.music.primaryArtist(song.artist)); onDismiss() }
+        if (com.agomm.music.Podcasts.isEpisode(song.id)) MenuItem(Ico.Mic, tr("Ir al pódcast")) { openArtist(song.artist, song.id); onDismiss() }
+        else if (artists.size <= 1) MenuItem(Ico.Person, tr("Ir al artista")) { openArtist(com.agomm.music.primaryArtist(song.artist)); onDismiss() }
         else artists.forEach { name -> MenuItem(Ico.Person, tr("Ir a {0}", name)) { openArtist(name); onDismiss() } }
         if (com.agomm.music.Downloads.isDownloaded(song.id)) {
             MenuItem(Ico.FolderOpen, tr("Mostrar en la carpeta")) { com.agomm.music.Downloads.reveal(song.id); onDismiss() }
         }
+        if (!com.agomm.music.Podcasts.isEpisode(song.id)) {
+            MenuItem(Ico.Block, tr("No me interesa esta canción")) { com.agomm.music.Hidden.hide(song); Nav.toast(tr("Vale, no te recomendaremos esta canción")); onDismiss() }
+            val main = com.agomm.music.primaryArtist(song.artist)
+            MenuItem(Ico.PersonOff, tr("No me interesa {0}", main)) { if (com.agomm.music.Hidden.hideArtist(main)) Nav.toast(tr("Vale, no te recomendaremos a {0}", main)); onDismiss() }
+        }
         if (playlistId != null) {
             MenuItem(Ico.RemoveCircleOutline, tr("Quitar de esta playlist")) {
-                LibraryStore.removeFromPlaylist(playlistId, song.id)
-                Nav.toast(tr("Quitada de la playlist"))
+                val undo = LibraryStore.removeFromPlaylist(playlistId, song.id)
+                Nav.toast(tr("Quitada de la playlist"), undo)
                 onDismiss()
             }
         }
@@ -173,7 +194,8 @@ fun Equalizer() {
 /** Elegir playlist (o crear una nueva) para añadir una canción. */
 @Composable
 fun AddToPlaylistDialog() {
-    val song = Nav.addToPlaylist ?: return
+    val songs = Nav.addToPlaylist ?: return
+    fun close() { Nav.addToPlaylist = null; Nav.pick.clear() }
     var creating by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     AlertDialog(
@@ -204,9 +226,12 @@ fun AddToPlaylistDialog() {
                     LazyColumn {
                         items(LibraryStore.playlists, key = { it.id }) { p ->
                             HoverRow(Modifier.fillMaxWidth(), onClick = {
-                                val added = LibraryStore.addToPlaylist(p.id, song)
-                                Nav.toast(if (added) tr("Añadida a ") + p.name else tr("Ya estaba en ") + p.name)
-                                Nav.addToPlaylist = null
+                                val added = LibraryStore.addManyToPlaylist(p.id, songs)
+                                Nav.toast(
+                                    if (songs.size == 1) (if (added > 0) tr("Añadida a ") else tr("Ya estaba en ")) + p.name
+                                    else if (added == 0) tr("Ya estaban todas en «{0}»", p.name) else tr("Añadidas {0} a «{1}»", songsLabel(added), p.name)
+                                )
+                                close()
                             }) {
                                 Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     PlaylistCover(p.songs, Modifier.size(44.dp))
@@ -226,9 +251,9 @@ fun AddToPlaylistDialog() {
             if (creating) TextButton(onClick = {
                 if (name.isNotBlank()) {
                     val id = LibraryStore.createPlaylist(name.trim())
-                    LibraryStore.addToPlaylist(id, song)
+                    LibraryStore.addManyToPlaylist(id, songs)
                     Nav.toast(tr("Creada «") + name.trim() + "»")
-                    Nav.addToPlaylist = null
+                    close()
                 }
             }) { Text(tr("Crear"), color = Green, fontWeight = FontWeight.Bold) }
         },
@@ -249,6 +274,8 @@ fun ArtistLink(
     artist: String,
     color: Color = TextSub,
     size: androidx.compose.ui.unit.TextUnit = 13.sp,
+    /** La canción de la que son: si es un episodio, el enlace lleva a su pódcast. */
+    of: String? = null,
     onOpen: (() -> Unit)? = null
 ) {
     val names = remember(artist) { com.agomm.music.splitArtists(artist) }
@@ -261,7 +288,7 @@ fun ArtistLink(
                     styles = androidx.compose.ui.text.TextLinkStyles(
                         hoveredStyle = androidx.compose.ui.text.SpanStyle(color = TextMain, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
                     ),
-                    linkInteractionListener = { openArtist(name); onOpen?.invoke() }
+                    linkInteractionListener = { openArtist(name, of); onOpen?.invoke() }
                 )
             )
             append(name)
@@ -272,7 +299,9 @@ fun ArtistLink(
         modifier = Modifier.pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand))
 }
 
-fun openArtist(name: String) {
+/** [of]: la canción que lo pide; la de un episodio lleva a su pódcast. */
+fun openArtist(name: String, of: String? = null) {
+    com.agomm.music.Podcasts.showOf(of)?.let { p -> Nav.go(if (p.isChannel) Screen.ArtistView(p.id, p.name) else Screen.Show(p)); return }
     artistScope.launch {
         val a = com.agomm.music.YouTubeMusic.artistNamed(name)
         if (a != null) Nav.go(Screen.ArtistView(a.first, a.second))

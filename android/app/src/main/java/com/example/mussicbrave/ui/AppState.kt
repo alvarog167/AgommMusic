@@ -32,6 +32,9 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
         private set
     var covers by mutableStateOf<Map<Long, List<String>>>(emptyMap())
         private set
+    /** El id de la cuenta de cada playlist: por él se sabe en qué carpeta está. */
+    var uids by mutableStateOf<Map<Long, String>>(emptyMap())
+        private set
     var version by mutableIntStateOf(0)
         private set
 
@@ -41,6 +44,7 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
 
     fun refresh() {
         playlists = db.getAllPlaylists()
+        uids = db.uids(playlists.map { it.id })
         liked = db.getLikedSongs()
         history = db.getRecentHistory(30)
         likedIds = liked.map { it.id }.toSet()
@@ -124,8 +128,63 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
         return toAdd.size
     }
 
-    fun removeFromPlaylist(playlistId: Long, songId: String) {
+    /** Devuelve cómo deshacerlo: la canción vuelve a su sitio. */
+    fun removeFromPlaylist(playlistId: Long, songId: String): () -> Unit {
+        val before = db.getSongsForPlaylist(playlistId)
         db.removeSongFromPlaylist(playlistId, songId)
+        refresh()
+        return {
+            val now = db.getSongsForPlaylist(playlistId)
+            before.firstOrNull { it.id == songId }?.takeIf { now.none { s -> s.id == songId } && playlists.any { p -> p.id == playlistId } }?.let { song ->
+                db.addSongToPlaylist(playlistId, song)
+                db.reorderPlaylist(playlistId, com.example.mussicbrave.putBack(now, before, song))
+                refresh()
+            }
+        }
+    }
+
+    /** Quita varias de una vez. Devuelve cómo deshacerlo: cada una vuelve a su sitio. */
+    fun removeManyFromPlaylist(playlistId: Long, ids: Set<String>): () -> Unit {
+        val before = db.getSongsForPlaylist(playlistId)
+        val gone = before.filter { it.id in ids }.distinctBy { it.id }
+        gone.forEach { db.removeSongFromPlaylist(playlistId, it.id) }
+        refresh()
+        return {
+            val now = db.getSongsForPlaylist(playlistId)
+            val back = gone.filter { s -> now.none { it.id == s.id } }
+            if (back.isNotEmpty() && playlists.any { it.id == playlistId }) {
+                db.addSongsToPlaylist(playlistId, back)
+                db.reorderPlaylist(playlistId, back.fold(now) { l, s -> com.example.mussicbrave.putBack(l, before, s) })
+                refresh()
+            }
+        }
+    }
+
+    fun unlikeAll(songs: List<Song>) {
+        songs.distinctBy { it.id }.forEach { db.setLikedByUser(it, false) }
+        refresh()
+    }
+
+    /** Canciones que se están eligiendo en una lista. */
+    val pick = com.example.mussicbrave.SongPick()
+
+    /** Aplica lo elegido en «Limpiar la biblioteca» (ver [com.example.mussicbrave.LibraryCleaner]). */
+    fun clean(repeated: List<com.example.mussicbrave.LibraryCleaner.Repeated>, gone: List<com.example.mussicbrave.LibraryCleaner.Gone>) {
+        repeated.forEach { r -> r.shelf.id?.let { db.removeSongFromPlaylist(it, r.extra.id) } ?: db.setLikedByUser(r.extra, false) }
+        for (p in db.getAllPlaylists()) {
+            var songs = db.getSongsForPlaylist(p.id)
+            for (g in gone) if (songs.any { it.id == g.song.id }) {
+                val after = com.example.mussicbrave.LibraryCleaner.swapped(songs, g.song.id, g.other)
+                g.other?.takeIf { o -> songs.none { it.id == o.id } }?.let { db.addSongToPlaylist(p.id, it) }
+                db.removeSongFromPlaylist(p.id, g.song.id)
+                if (g.other != null) db.reorderPlaylist(p.id, after)
+                songs = after
+            }
+        }
+        for (g in gone) if (db.isSongLiked(g.song.id)) {
+            db.setLikedByUser(g.song, false)
+            g.other?.let { db.setLikedByUser(it, true) }
+        }
         refresh()
     }
 
@@ -138,14 +197,12 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
 
     /** "No me interesa": la canción deja de salir en recomendaciones, mixes y autoplay. */
     fun hideSong(song: Song) {
-        db.hide(PlaylistDatabaseHelper.HIDDEN_SONG, song.id, song.title)
-        TasteEngine.invalidateProfile()
+        com.example.mussicbrave.Hidden.hide(song)
     }
 
     /** "No me interesa este artista". */
     fun hideArtist(artist: String) {
-        db.hide(PlaylistDatabaseHelper.HIDDEN_ARTIST, TasteEngine.artistKey(artist), primaryArtist(artist))
-        TasteEngine.invalidateProfile()
+        com.example.mussicbrave.Hidden.hideArtist(artist)
     }
 }
 
@@ -154,11 +211,16 @@ class SearchState(context: android.content.Context) {
 
     var query by mutableStateOf("")
     var results by mutableStateOf<List<Song>>(emptyList())
+    /** Lo que hay en SoundCloud: llega un poco después. */
+    var cloud by mutableStateOf<List<Song>>(emptyList())
     var artist by mutableStateOf<ArtistSummary?>(null)
     var suggestions by mutableStateOf<List<String>>(emptyList())
     var playlists by mutableStateOf<List<com.example.mussicbrave.AlbumInfo>>(emptyList())
     var isLoading by mutableStateOf(false)
     var lastQuery by mutableStateOf("")
+
+    /** Abrir con el teclado listo para escribir (desde el acceso rápido «Buscar»). */
+    var focus by mutableStateOf(false)
 
     /** Búsquedas recientes (las más nuevas primero). */
     var recent by mutableStateOf(
@@ -203,6 +265,9 @@ class RecommendationState(private val context: android.content.Context, private 
         loadedCache = true
         withContext(Dispatchers.IO) { TasteEngine.loadCached(context) }?.let { if (home.isEmpty) home = it }
     }
+
+    /** Quita al momento lo que se acaba de marcar como «No me interesa» (aquí o en otro aparato). */
+    fun dropHidden() { home = home.withoutHidden() }
 
     /**
      * Recalcula en segundo plano. Para no gastar datos ni batería, como mucho cada 10 minutos
@@ -267,8 +332,13 @@ class ToastState {
     var id by mutableIntStateOf(0)
         private set
 
-    fun show(text: String) {
+    /** «Deshacer», mientras se ve el aviso. */
+    var undo by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
+    fun show(text: String, onUndo: (() -> Unit)? = null) {
         message = text
+        undo = onUndo
         id++
     }
 
@@ -290,6 +360,12 @@ data class AppActions(
     val removeDownload: (List<Song>) -> Unit,
     /** Guardar varias canciones: crear una playlist con ellas o añadirlas a una existente. */
     val saveSongs: (title: String, songs: List<Song>) -> Unit,
+    /** Varias a la cola: justo después de la que suena o al final. */
+    val queueSongs: (songs: List<Song>, next: Boolean) -> Unit,
+    /** La quita de esa playlist, con aviso y «Deshacer». */
+    val removeFromPlaylist: (playlist: MusicCollection.UserPlaylist, song: Song) -> Unit,
+    /** Aviso abajo, con «Deshacer» si se da cómo. */
+    val notify: (text: String, undo: (() -> Unit)?) -> Unit,
     val back: () -> Unit,
     /** "Tu resumen" (estadísticas tipo Wrapped). */
     val openStats: () -> Unit = {},
@@ -298,5 +374,10 @@ data class AppActions(
     /** Blend: playlists que mezclan tus gustos con los de un amigo. */
     val openBlend: () -> Unit = {},
     /** Jam: una cola entre todos, con votos. */
-    val openJam: () -> Unit = {}
+    val openJam: () -> Unit = {},
+    /** Hacer lo que se ha pedido hablando. */
+    val obey: (List<String>) -> Unit = {},
+    val showFolderOptions: (com.example.mussicbrave.Folders.Folder) -> Unit = {},
+    /** Elegir qué playlists van dentro. */
+    val fillFolder: (com.example.mussicbrave.Folders.Folder) -> Unit = {}
 )

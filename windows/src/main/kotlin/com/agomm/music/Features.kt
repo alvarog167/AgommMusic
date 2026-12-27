@@ -22,6 +22,9 @@ private val bg = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 // ====================================================================== Ajustes
 
 /** Ajustes de reproducción (los mismos que en el móvil). */
+/** CANVAS: el vídeo oficial del disco o, si no tiene, su dibujo animado. ANIMATION: siempre el dibujo. OFF: quieta. */
+enum class CoverMode { CANVAS, ANIMATION, OFF }
+
 object Settings {
     var autoplay by mutableStateOf(prefs.getBoolean("autoplay", true))
         private set
@@ -36,13 +39,30 @@ object Settings {
     var quality by mutableStateOf(prefs.getInt("quality", 1))
         private set
 
+    /** Qué hace la portada grande del reproductor. */
+    var coverMode by mutableStateOf(runCatching { CoverMode.valueOf(prefs.get("cover_mode", "CANVAS")) }.getOrDefault(CoverMode.CANVAS))
+        private set
+    fun changeCoverMode(v: CoverMode) { coverMode = v; prefs.put("cover_mode", v.name) }
+
     fun changeAutoplay(v: Boolean) { autoplay = v; prefs.putBoolean("autoplay", v) }
     fun changePrivate(v: Boolean) { privateSession = v }
     fun changeCrossfade(v: Int) { crossfadeSec = v.coerceIn(0, 12); prefs.putInt("crossfade", crossfadeSec) }
     fun changeQuality(v: Int) { quality = v; prefs.putInt("quality", v) }
     fun changeNormalize(v: Boolean) { normalize = v; prefs.putBoolean("normalize", v); Player.refreshVolume() }
 
+    /** El orden elegido en cada lista tuya (ver [SongList]). */
+    fun listSort(list: String): Int = prefs.getInt("sort_" + list.takeLast(70), 0)
+    fun changeListSort(list: String, mode: Int) { ("sort_" + list.takeLast(70)).let { if (mode == 0) prefs.remove(it) else prefs.putInt(it, mode) } }
+
     /** Aviso de Windows al empezar cada canción (con la ventana en segundo plano). */
+    /** Avisar de los episodios nuevos de los pódcasts que sigues. */
+    var episodeNotifications by mutableStateOf(prefs.getBoolean("episode_notif", true))
+        private set
+    fun changeEpisodeNotifications(v: Boolean) { episodeNotifications = v; prefs.putBoolean("episode_notif", v) }
+    /** Quitar solas las descargas que lleven estos meses sin sonar; 0, nunca. */
+    var cleanMonths by mutableStateOf(prefs.getInt("clean_months", 0))
+        private set
+    fun changeCleanMonths(v: Int) { cleanMonths = v; prefs.putInt("clean_months", v) }
     var songNotifications by mutableStateOf(prefs.getBoolean("song_notif", false))
         private set
     fun changeSongNotifications(v: Boolean) { songNotifications = v; prefs.putBoolean("song_notif", v) }
@@ -192,7 +212,7 @@ object OfflineMixes {
                 runCatching {
                     val tmp = File(dir, s.id + ".part")
                     val cached = File(AppDirs.audio, s.id + ".m4a")
-                    if (cached.length() > 10_000) cached.copyTo(tmp, overwrite = true) else AudioFetcher.download(Player.streamUrlFor(s.id), tmp) {}
+                    if (cached.length() > 10_000) cached.copyTo(tmp, overwrite = true) else Player.fetchAudio(s, tmp)
                     java.nio.file.Files.move(tmp.toPath(), File(dir, s.id + ".m4a").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 }
                 kotlinx.coroutines.delay(400) // sin prisa: que no se note en lo que suena
@@ -294,6 +314,11 @@ object Downloads {
         private set
     var ids by mutableStateOf(songs.map { it.id }.toSet())
         private set
+    /** Las canciones, sin los episodios (que se ven en Pódcasts). */
+    val music: List<Song> get() = songs.filter { !Podcasts.isEpisode(it.id) }
+    /** Las que se están bajando o esperan su turno. */
+    var working by mutableStateOf<Set<String>>(emptySet())
+        private set
     /** Progreso de la descarga en curso: (hechas, total) o null. */
     var progress by mutableStateOf<Pair<Int, Int>?>(null)
         private set
@@ -306,8 +331,10 @@ object Downloads {
     fun isDownloaded(id: String) = id in ids
 
     fun download(list: List<Song>) {
-        val todo = list.distinctBy { it.id }.filter { it.id !in ids }
+        val todo = list.distinctBy { it.id }.filter { it.id !in ids && it.id !in working }
         if (todo.isEmpty()) return
+        todo.forEach { if (Podcasts.isEpisode(it.id)) Podcasts.keep(it) }
+        working = working + todo.map { it.id }
         bg.launch {
             var done = 0
             progress = 0 to todo.size
@@ -321,12 +348,12 @@ object Downloads {
                                 // Se baja aparte y se coloca entero: en la carpeta no quedan archivos a medias
                                 val tmp = File(AppDirs.data, s.id + ".part")
                                 if (cached.exists() && cached.length() > 10_000) cached.copyTo(tmp, overwrite = true)
-                                else AudioFetcher.download(Player.streamUrlFor(s.id), tmp) {}
+                                else Player.fetchAudio(s, tmp)
                                 java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                                 kotlinx.coroutines.withContext(Dispatchers.Main) { add(s) }
                             }
                         }
-                        kotlinx.coroutines.withContext(Dispatchers.Main) { done++; progress = done to todo.size }
+                        kotlinx.coroutines.withContext(Dispatchers.Main) { done++; progress = done to todo.size; working = working - s.id }
                     }
                 }
             }
@@ -344,6 +371,34 @@ object Downloads {
         songs = songs.filter { it.id !in rm }
         ids = songs.map { it.id }.toSet()
         save()
+        Podcasts.drop(rm)
+    }
+
+    /** Las que llevan [months] meses sin sonar, ni aquí ni en el móvil (ver [OldDownloads]). */
+    fun old(months: Int): OldDownloads.Found {
+        val heard = HashMap<String, Long>()
+        PlayLog.entries().forEach { heard.merge(it.song.id, it.at, ::maxOf) }
+        Podcasts.heard.values.forEach { if (it.at > 0 || it.done) heard.merge(it.song.id, it.on, ::maxOf) }
+        val next = Player.queue.drop(Player.index.coerceAtLeast(0)).take(50).mapTo(HashSet()) { it.id }
+        return OldDownloads.find(songs, months, heard, { ownFile(it)?.lastModified() ?: 0 }, { ownFile(it)?.length() ?: 0 }, next)
+    }
+
+    fun clean(old: OldDownloads.Found) {
+        if (old.songs.isEmpty()) return
+        remove(old.songs)
+        prefs.putInt("clean_count", old.songs.size); prefs.putLong("clean_bytes", old.bytes)
+    }
+
+    /** Cuántas se quitaron la última vez que hubo alguna, y lo que ocupaban. */
+    fun lastClean(): Pair<Int, Long>? = prefs.getInt("clean_count", 0).takeIf { it > 0 }?.let { it to prefs.getLong("clean_bytes", 0) }
+
+    /** Una vez al día, si se ha pedido en Ajustes. */
+    suspend fun cleanDaily() {
+        val now = System.currentTimeMillis()
+        if (Settings.cleanMonths == 0 || now - prefs.getLong("clean_at", 0) in 0 until 24 * 60 * 60_000L) return
+        val old = old(Settings.cleanMonths)
+        kotlinx.coroutines.withContext(Dispatchers.Main) { clean(old) }
+        prefs.putLong("clean_at", now)
     }
 
     private fun add(s: Song) {
@@ -357,6 +412,20 @@ object Downloads {
 
     private fun load(): List<Song> = runCatching { JSONArray(file.readText()).songs() }.getOrDefault(emptyList())
     private fun save() { runCatching { file.writeText(songs.toJsonArray().toString()) } }
+}
+
+/** Lo que se hace solo cada cierto rato: mirar si hay episodios nuevos y quitar las descargas que ya no escuchas. */
+object Chores {
+    fun start() {
+        bg.launch(Dispatchers.IO) {
+            delay(3 * 60_000L)
+            while (true) {
+                runCatching { Podcasts.look(6 * 60 * 60_000L).let { if (it.isNotEmpty()) kotlinx.coroutines.withContext(Dispatchers.Main) { notifyEpisodes(it) } } }
+                runCatching { Downloads.cleanDaily() }
+                delay(60 * 60_000L)
+            }
+        }
+    }
 }
 
 // ====================================================================== Escuchas (para "Tu resumen")

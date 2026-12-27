@@ -25,6 +25,8 @@ sealed class Screen {
     data object Stats : Screen()
     data object Year : Screen()
     data object Jam : Screen()
+    data object Podcasts : Screen()
+    data class Show(val podcast: com.agomm.music.Podcast) : Screen()
     data class ArtistView(val channelId: String, val name: String) : Screen()
     data class AlbumView(val browseId: String, val title: String, val cover: String?, val artist: String) : Screen()
     data class ArtistSongs(val channelId: String, val name: String) : Screen()
@@ -36,6 +38,8 @@ enum class SidePanel { None, Lyrics, Queue }
 object Nav {
     /** Lo que se está compartiendo (ShareDialog). */
     var share by mutableStateOf<ToShare?>(null)
+    /** Lo último que se ha buscado en «Pódcasts». */
+    var podcastQuery = ""
     /** Código de un Jam abierto desde un enlace. */
     var jamCode by mutableStateOf<String?>(null)
     /** El año que se ha elegido en «Tu resumen» (null = el que toca). */
@@ -65,7 +69,16 @@ object Nav {
         sidebarCollapsed = !sidebarCollapsed
         java.util.prefs.Preferences.userRoot().node("agommmusic").putBoolean("sidebar_collapsed", sidebarCollapsed)
     }
+    /** Las carpetas de playlists que están desplegadas en la barra. */
+    var openFolders by mutableStateOf(java.util.prefs.Preferences.userRoot().node("agommmusic").get("open_folders", "").split(" ").filter { it.isNotEmpty() }.toSet())
+        private set
+    fun toggleFolder(id: String) {
+        openFolders = if (id in openFolders) openFolders - id else (openFolders + id).toList().takeLast(100).toSet()
+        java.util.prefs.Preferences.userRoot().node("agommmusic").put("open_folders", openFolders.joinToString(" "))
+    }
     var switcherQuery = ""
+    /** El apartado abierto en Ajustes. */
+    var settingsPage by mutableStateOf(SettingsPage.ACCOUNT)
     var showShortcuts by mutableStateOf(false)
     var showImport by mutableStateOf(false)
     var showSpotifyAccount by mutableStateOf(false)
@@ -111,15 +124,25 @@ object Nav {
     var toast by mutableStateOf<String?>(null)
         private set
 
-    fun toast(text: String) {
+    /** «Deshacer», mientras se ve el aviso. */
+    var undo by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
+    fun toast(text: String, onUndo: (() -> Unit)? = null) {
         toastJob?.cancel()
         toast = text
+        undo = onUndo
         toastJob = scope.launch {
-            delay(2600)
+            delay(if (onUndo != null) 5500 else 2600)
             toast = null
         }
     }
 
     // Diálogo "Añadir a playlist"
-    var addToPlaylist by mutableStateOf<Song?>(null)
+    var addToPlaylist by mutableStateOf<List<Song>?>(null)
+
+    /** Canciones que se están eligiendo en una lista. */
+    val pick = com.agomm.music.SongPick()
+    /** Las que se ven en esa pantalla, para Ctrl+A. */
+    var pickAll: (() -> Unit)? = null
 }

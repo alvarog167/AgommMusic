@@ -52,6 +52,14 @@ object AudioCache {
         databaseProvider ?: StandaloneDatabaseProvider(context.applicationContext).also { databaseProvider = it }
     }
 
+    /** Donde se dejan las canciones de SoundCloud que están sonando. */
+    @Volatile var cloudDir: File? = null
+
+    /** Si hay algo guardado de esa canción. */
+    fun hasSome(id: String): Boolean = listOf(streamingCache, downloadsCache).any { c -> c != null && runCatching { c.getCachedSpans(id).isNotEmpty() }.getOrDefault(false) }
+    /** Olvida lo escuchado de esa canción (no toca las descargas). */
+    fun forget(id: String) { runCatching { streamingCache?.removeResource(id) } }
+
     /** Solo puede existir una instancia por carpeta en todo el proceso. */
     fun streaming(context: Context): SimpleCache = streamingCache ?: synchronized(this) {
         streamingCache ?: SimpleCache(
@@ -75,11 +83,11 @@ object AudioCache {
     }
 
     /** Convierte "yt:<id>" en la URL real del audio justo al empezar a descargarlo. */
-    fun resolvingFactory(): ResolvingDataSource.Factory {
+    fun resolvingFactory(context: Context): ResolvingDataSource.Factory {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(NewPipeDownloader.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
-        return ResolvingDataSource.Factory(http) { dataSpec ->
+        return ResolvingDataSource.Factory(DefaultDataSource.Factory(context.applicationContext, http)) { dataSpec ->
             if (dataSpec.uri.scheme == PlaybackService.YT_SCHEME) {
                 dataSpec.withUri(Uri.parse(StreamResolver.resolveAudioUrl(dataSpec.uri.schemeSpecificPart)))
             } else {
@@ -103,7 +111,7 @@ object AudioCache {
     private fun cacheChainFactory(context: Context): CacheDataSource.Factory {
         val streamingLayer = CacheDataSource.Factory()
             .setCache(streaming(context))
-            .setUpstreamDataSourceFactory(resolvingFactory())
+            .setUpstreamDataSourceFactory(resolvingFactory(context))
             .setCacheKeyFactory(keyFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         return CacheDataSource.Factory()
@@ -184,7 +192,7 @@ object AudioCache {
                 if (preloadId != videoId) return@execute // ya se pidió otra
                 val source = CacheDataSource.Factory()
                     .setCache(streaming(app))
-                    .setUpstreamDataSourceFactory(resolvingFactory())
+                    .setUpstreamDataSourceFactory(resolvingFactory(app))
                     .setCacheKeyFactory(keyFactory)
                     .createDataSource()
                 val spec = DataSpec.Builder().setUri("${PlaybackService.YT_SCHEME}:$videoId").setKey(videoId)
@@ -212,6 +220,8 @@ object AudioCache {
     fun clear(context: Context) {
         val cache = streaming(context)
         cache.keys.toList().forEach { cache.removeResource(it) }
+        cloudDir?.listFiles()?.forEach { it.delete() }
+        StreamResolver.moves?.edit()?.clear()?.apply()
     }
 }
 

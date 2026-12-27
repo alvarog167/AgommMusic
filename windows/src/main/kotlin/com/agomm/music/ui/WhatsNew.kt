@@ -29,9 +29,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 33
+private const val VERSION = 34
 
 private val news: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+    Ico.Insights to tr("«Tu año» ahora suena: cada pantalla lleva su canción, por el estribillo. Y trae mucho más: adivina tu canción del año, tu racha, tu descubrimiento, tu artista de cada mes…"),
+    Ico.Search to tr("SoundCloud en el buscador: remixes, maquetas y artistas que no están en otros sitios. Y si una canción falla, la app busca la misma en otro sitio para que siga sonando"),
+    Ico.Mic to tr("Pódcasts: búscalos en Tu biblioteca → Pódcasts, sigue los tuyos y continúa cada episodio justo donde lo dejaste"),
+    Ico.Download to tr("Te avisamos cuando sale un episodio de los pódcasts que sigues, y puedes descargarlos para oírlos sin conexión. Además van con tu cuenta: empiezas en el móvil y sigues en el PC por donde ibas"),
+    Ico.Folder to tr("Carpetas para tus playlists: Gym, Coche, lo que quieras. En Tu biblioteca, pulsa + → Nueva carpeta, y con el botón derecho mueves cada playlist"),
+    Ico.Block to tr("«No me interesa»: pide que no te recomendemos más una canción o a su artista. Está en las opciones de la canción y vale para todos tus aparatos"),
+    Ico.Schedule to tr("Las descargas que llevas meses sin escuchar se pueden quitar solas. Tú eliges cada cuánto en Ajustes → Descargas y espacio"),
+    Ico.Person to tr("Quien solo hace pódcasts tiene su propio perfil, con todos sus pódcasts y todos sus episodios. Y si un músico tiene pódcast, lo verás en el suyo"),
+    Ico.AutoAwesome to tr("Las portadas se mueven en el reproductor: la animación oficial del disco o, si no tiene, el dibujo cobra vida. Se cambia en Ajustes → Apariencia"),
+    Ico.Lock to tr("Política de privacidad al día: los pódcasts que sigues, tus carpetas y lo que no te interesa se guardan ahora con tu cuenta"),
+    Ico.Settings to tr("Ajustes nuevos: por apartados y más fáciles de encontrar"),
+    Ico.QueueMusic to tr("La cola, a tu gusto: repite la cola entera o solo esta canción, guárdala en una playlist o vacíala. Y en aleatorio suenan todas, en el orden que ves"),
+    Ico.CheckCircle to tr("Elige varias canciones de una lista y añádelas a la cola, a una playlist o a Descargas de una vez. Con Ctrl o Mayús y clic, o con clic derecho → Elegir varias"),
+    Ico.CloudOff to tr("Si te quedas sin conexión, la música espera y sigue sola al volver. Y si tienes canciones descargadas, suenan mientras tanto"),
+    Ico.Keyboard to tr("Más atajos de teclado: pulsa F1 para verlos. Y la rueda del ratón sobre el volumen lo sube y lo baja"),
+    Ico.SwapVert to tr("Cada lista recuerda el orden que le pones, y al buscar en ella ya no hace falta poner las tildes"),
+    Ico.CheckCircle to tr("Limpiar la biblioteca: encuentra las canciones repetidas y cambia las que ya no suenan por otra versión. Ajustes → Biblioteca"),
+    Ico.Delete to tr("Si quitas una canción de una playlist sin querer, pulsa Deshacer. Y en Ajustes puedes borrar la biblioteca entera"),
     Ico.Group to tr("Carga una playlist tuya en el Jam: entra de fondo, y lo que alguien añada o vote suena antes. Y ahora el Jam también está en el iPhone"),
     Ico.Insights to tr("«Tu resumen» y «Tu año» estrenan diseño, y puedes volver a ver los años anteriores"),
     Ico.LibraryMusic to tr("Arreglado: importar tus playlists de YouTube Music. Además, tu sesión se guarda cifrada en el aparato para no tener que entrar cada vez"),

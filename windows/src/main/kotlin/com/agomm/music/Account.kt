@@ -162,6 +162,7 @@ object Account {
     fun logout() {
         val r = AccountSync.syncNow(full = false)
         if (r != AccountSync.OK) throw Problem(tr("No se ha podido sincronizar. Conéctate a internet antes de cerrar sesión para no perder cambios"))
+        Extras.sync()
         AccountLink.forget()
         runCatching { post("/acc/logout", JSONObject(), auth = true) }
         LibraryStore.clear()
@@ -201,7 +202,7 @@ object AccountSync {
     fun syncIfDue() {
         if (Account.email == null || Account.mustChange || syncing) return
         // Aunque no toque sincronizar, el PC dice a tu cuenta dónde está (para que el móvil lo encuentre)
-        if (LibraryStore.merged && System.currentTimeMillis() - LibraryStore.lastSync < DAY) return AccountLink.refreshInBackground()
+        if (LibraryStore.merged && System.currentTimeMillis() - LibraryStore.lastSync < DAY) { Extras.soon(1000); return AccountLink.refreshInBackground() }
         background()
     }
 
@@ -215,6 +216,7 @@ object AccountSync {
 
     fun background(then: ((String) -> Unit)? = null) = Thread({
         val r = syncNow()
+        runCatching { Extras.sync() }
         runCatching { AccountLink.refresh() }
         then?.let { f -> javax.swing.SwingUtilities.invokeLater { f(r) } }
     }, "account-sync").apply { isDaemon = true }.start()
@@ -233,6 +235,28 @@ object AccountSync {
         } finally {
             set { syncing = false }
         }
+    }
+
+    /**
+     * Borra la biblioteca entera: aquí, en la cuenta y en tus otros dispositivos. Primero la cuenta: sin conexión no
+     * se borra nada (si no, volvería todo al sincronizar). [then] recibe null si ha ido bien, o el problema.
+     */
+    fun clearLibrary(then: (String?) -> Unit) = Thread({
+        val r = clearLibraryNow()
+        javax.swing.SwingUtilities.invokeLater { then(r) }
+    }, "clear-library").apply { isDaemon = true }.start()
+
+    fun clearLibraryNow(): String? = synchronized(running) {
+        val offline = tr("No se ha borrado nada: hace falta conexión para borrarla también en tu cuenta")
+        // Antes, lo pendiente: si luego algo falla, la cuenta tiene la biblioteca al día y no se pierde nada
+        if (syncNow(full = false) != OK) return offline
+        LibraryStore.askClear()
+        val said = syncNow(full = true)
+        val left = LibraryStore.forgetClear()
+        if (left || said != OK) offline
+        // El servidor contesta con la biblioteca que queda: tiene que estar vacía
+        else if (LibraryStore.playlists.isNotEmpty() || LibraryStore.liked.isNotEmpty()) tr("No se ha podido borrar. Inténtalo más tarde")
+        else { Podcasts.clear(); Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED); null }
     }
 
     private fun set(f: () -> Unit) = if (javax.swing.SwingUtilities.isEventDispatchThread()) f() else javax.swing.SwingUtilities.invokeLater(f)

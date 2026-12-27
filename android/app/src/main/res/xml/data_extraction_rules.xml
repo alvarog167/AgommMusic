@@ -4,11 +4,13 @@
     <cloud-backup>
         <exclude domain="file" path="downloads" />
         <exclude domain="file" path="home_recs.json" />
+        <exclude domain="file" path="asistente.bin" />
         <exclude domain="sharedpref" path="pc_link.xml" />
         <exclude domain="sharedpref" path="yt_music.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="home_recs.json" />
+        <exclude domain="file" path="asistente.bin" />
         <exclude domain="sharedpref" path="pc_link.xml" />
         <exclude domain="sharedpref" path="yt_music.xml" />
     </device-transfer>

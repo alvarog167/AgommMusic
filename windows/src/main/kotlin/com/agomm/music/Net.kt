@@ -79,7 +79,8 @@ object AudioFetcher {
                             }
                         }
                     }
-                    jobs.forEach { it.get() }
+                    // El fallo de un trozo sale tal cual: quien llama espera un IOException para probar otro camino
+                    try { jobs.forEach { it.get() } } catch (e: java.util.concurrent.ExecutionException) { throw e.cause as? IOException ?: IOException(e.cause) }
                 } finally { pool.shutdownNow() }
             }
         }

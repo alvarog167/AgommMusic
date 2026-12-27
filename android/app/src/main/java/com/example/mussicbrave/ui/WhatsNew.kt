@@ -8,13 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,18 +32,42 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.mussicbrave.playback.Assistant
 import com.example.mussicbrave.ui.components.Ico
 import com.example.mussicbrave.ui.theme.SpotifyGreen
 import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 34
+    const val VERSION = 35
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+        Ico.Insights to tr("«Tu año» ahora suena: cada pantalla lleva su canción, por el estribillo. Y trae mucho más: adivina tu canción del año, tu racha, tu descubrimiento, tu artista de cada mes…"),
+        Ico.Mic to tr("Con Gemini también: di «Abre AgommMusic» y la app te escucha para que pidas una canción, un artista o una playlist. Se cambia en Ajustes → Asistente por voz"),
+        Ico.Search to tr("SoundCloud en el buscador: remixes, maquetas y artistas que no están en otros sitios. Y si una canción falla, la app busca la misma en otro sitio para que siga sonando"),
+        Ico.Mic to tr("Pódcasts: búscalos en Buscar → Pódcasts, sigue los tuyos y continúa cada episodio justo donde lo dejaste, con velocidad y saltos de 15 y 30 segundos"),
+        Ico.Download to tr("Te avisamos cuando sale un episodio de los pódcasts que sigues, y puedes descargarlos para oírlos sin conexión. Además van con tu cuenta: empiezas en el móvil y sigues en el PC por donde ibas"),
+        Ico.Folder to tr("Carpetas para tus playlists: Gym, Coche, lo que quieras. En Tu biblioteca, pulsa + y elige Carpeta"),
+        Ico.MoreHoriz to tr("Las opciones de cada canción estrenan diseño, con lo que más usas arriba. Y en tus playlists, desliza una canción hacia la izquierda para quitarla"),
+        Ico.Block to tr("«No me interesa»: pide que no te recomendemos más una canción o a su artista. Está en las opciones de la canción y vale para todos tus aparatos"),
+        Ico.Schedule to tr("Las descargas que llevas meses sin escuchar se pueden quitar solas. Tú eliges cada cuánto en Ajustes → Descargas y espacio"),
+        Ico.Person to tr("Quien solo hace pódcasts tiene su propio perfil, con todos sus pódcasts y todos sus episodios. Y si un músico tiene pódcast, lo verás en el suyo"),
+        Ico.AutoAwesome to tr("Elige cómo se mueve la portada: Canvas, a pantalla completa, animación o quieta. Ajustes → Apariencia"),
+        Ico.Lock to tr("Política de privacidad al día: los pódcasts que sigues, tus carpetas y lo que no te interesa se guardan ahora con tu cuenta"),
+        Ico.Settings to tr("Ajustes nuevos: por apartados y más fáciles de encontrar"),
+        Ico.QueueMusic to tr("La cola, a tu gusto: repite la cola entera o solo esta canción, guárdala en una playlist o vacíala. Y en aleatorio suenan todas, en el orden que ves"),
+        Ico.CheckCircle to tr("Elige varias canciones de una lista y añádelas a la cola, a una playlist o a Descargas de una vez. En los tres puntos → Elegir varias"),
+        Ico.CloudOff to tr("Si te quedas sin conexión, la música espera y sigue sola al volver. Y si tienes canciones descargadas, suenan mientras tanto"),
+        Ico.Search to tr("Buscar enseña también lo que ya tienes en tu biblioteca, aunque no haya conexión"),
+        Ico.SwapVert to tr("Cada lista recuerda el orden que le pones, y al buscar en ella ya no hace falta poner las tildes"),
+        Ico.CheckCircle to tr("Limpiar la biblioteca: encuentra las canciones repetidas y cambia las que ya no suenan por otra versión. Ajustes → Biblioteca y copia"),
+        Ico.Equalizer to tr("Un ecualizador para cada aparato: tus cascos, el coche y el altavoz recuerdan cada uno el suyo"),
+        Ico.PlayArrow to tr("Mantén pulsado el icono de la app para ir directo a Tus me gusta, buscar, Jam o alarmas. Y hay un botón para los ajustes rápidos"),
+        Ico.MusicNote to tr("Saltar silencios: quita el silencio del principio y del final de las canciones. Ajustes → Reproducción y sonido"),
+        Ico.Delete to tr("Si quitas una canción de una playlist sin querer, pulsa Deshacer. Y en Ajustes puedes borrar la biblioteca entera"),
         Ico.AutoAwesome to tr("Las portadas se mueven: en el reproductor, el dibujo de cada canción cobra vida. Y si el disco tiene animación oficial, sale esa. Se quita en Ajustes → Apariencia"),
         Ico.Group to tr("Arreglado: la app ya no se cierra al abrir un Blend con muchas canciones"),
         Ico.Group to tr("Carga una playlist tuya en el Jam: entra de fondo, y lo que alguien añada o vote suena antes. Y ahora el Jam también está en el iPhone"),
@@ -139,8 +168,23 @@ object WhatsNew {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("whats_new", VERSION).apply()
 }
 
+/** Lo más nuevo, lo primero: el asistente, con el botón para activarlo sin buscarlo en Ajustes. */
 @Composable
-fun WhatsNewDialog(onClose: () -> Unit) {
+private fun AssistantNews(onStart: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SpotifyGreen.copy(alpha = 0.15f)).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(SpotifyGreen), contentAlignment = Alignment.Center) { androidx.compose.material3.Icon(Ico.Mic, null, tint = Color.Black, modifier = Modifier.size(24.dp)) }
+            Spacer(Modifier.width(12.dp))
+            Text(tr("Pide música hablando"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(tr("Di «{0}» y pide una canción, un artista, un disco o una playlist, sin tocar el móvil.", Assistant.name), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+        if (Assistant.on) Text(tr("Ya lo tienes activado"), color = SpotifyGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+        else Button(onStart, Modifier.padding(top = 12.dp).fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)) { Text(tr("Activar el asistente"), fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+fun WhatsNewDialog(onAssistant: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = Color(0xFF282828),
@@ -150,6 +194,7 @@ fun WhatsNewDialog(onClose: () -> Unit) {
                 Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                AssistantNews(onAssistant)
                 WhatsNew.items.forEach { (icon, text) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(

@@ -38,8 +38,25 @@ sealed class MusicCollection {
         override val title: String get() = tr("Escuchado recientemente")
     }
 
+    /** Los pódcasts: buscar, los que sigues y los que tienes a medias. */
+    data object Podcasts : MusicCollection() {
+        override val key = "podcasts"
+        override val title: String get() = tr("Pódcasts")
+    }
+
+    data class Show(val podcast: Podcast) : MusicCollection() {
+        override val key = "show-${podcast.id}"
+        override val title = podcast.name
+    }
+
     data class UserPlaylist(val id: Long, val name: String) : MusicCollection() {
         override val key = "playlist-$id"
+        override val title = name
+    }
+
+    /** Una carpeta con playlists tuyas (ver [Folders]). */
+    data class Folder(val id: String, val name: String) : MusicCollection() {
+        override val key = "dir-$id"
         override val title = name
     }
 
@@ -114,6 +131,7 @@ fun songsLabel(count: Int) = if (count == 1) tr("1 canción") else tr("{0} canci
 fun formatTime(seconds: Float): String {
     if (seconds.isNaN() || seconds < 0f) return "0:00"
     val totalSecs = seconds.toInt()
+    if (totalSecs >= 3600) return String.format(java.util.Locale.US, "%d:%02d:%02d", totalSecs / 3600, totalSecs / 60 % 60, totalSecs % 60)
     val mins = totalSecs / 60
     val secs = totalSecs % 60
     return String.format(java.util.Locale.US, "%d:%02d", mins, secs)
@@ -141,3 +159,9 @@ val Categories: List<MusicCategory> get() = listOf(
     MusicCategory("Jazz", Color(0xFF8D67AB), "Jazz Classics"),
     MusicCategory(tr("Para dormir"), Color(0xFF1E3264), "Sleep Music Relaxing")
 )
+
+/** [now] con [song] otra vez en su sitio: detrás de la que tenía delante en [before]. */
+fun putBack(now: List<Song>, before: List<Song>, song: Song): List<Song> {
+    val at = before.take(before.indexOfFirst { it.id == song.id }).asReversed().firstNotNullOfOrNull { p -> now.indexOfFirst { it.id == p.id }.takeIf { it >= 0 } }?.plus(1) ?: 0
+    return now.take(at) + song + now.drop(at)
+}

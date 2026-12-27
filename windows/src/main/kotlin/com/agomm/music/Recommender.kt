@@ -96,7 +96,7 @@ object Recommender {
     /** Tus gustos ahora mismo. Se guardan un par de minutos: leer un año de escuchas tiene su coste. */
     suspend fun taste(fresh: Boolean = false): Taste {
         val liked = LibraryStore.liked.toList(); val listed = LibraryStore.playlists.flatMap { it.songs }; val history = LibraryStore.history.toList()
-        val key = "${PlayLog.version}/${liked.size}/${listed.size}/${history.firstOrNull()?.id}"
+        val key = "${PlayLog.version}/${liked.size}/${listed.size}/${history.firstOrNull()?.id}/${Extras.version}"
         taste?.let { if (!fresh && key == tasteFor && System.currentTimeMillis() - it.now < 120_000) return it }
         return withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
@@ -105,7 +105,7 @@ object Recommender {
             // Lo del historial de antes de que se apuntaran las escuchas también dice algo
             val ids = log.mapTo(HashSet()) { it.song.id }
             val old = history.drop(1).filter { it.id !in ids }.mapIndexed { i, s -> Listen(s, now - 20 * Taste.DAY - i * 300_000L, 120_000) }
-            Taste(listens + old, liked, listed, shown = shown.counts(), now = now)
+            Taste(listens + old, liked, listed, Hidden.songs, Hidden.artists, shown.counts(), now)
         }.also { taste = it; tasteFor = key }
     }
 
@@ -149,12 +149,23 @@ object Recommender {
         return with(Taste) { taste().rank(radios, new = false, random = kotlin.random.Random).filter { trackKey(it) !in have && it.id !in have }.spread(2).take(count) }
     }
 
+    /** Lo que se acaba de marcar como «No me interesa», fuera ya de lo que hay hecho (los mixes duran todo el día). */
+    private fun dropHidden() {
+        fun clean(c: Curated) = Hidden.filter(c.songs).let { l -> if (l.size == c.songs.size) c else c.copy(songs = l, cover = if (l.any { it.thumbnailUrl == c.cover }) c.cover else l.firstOrNull()?.thumbnailUrl) }.takeIf { it.songs.size >= 5 }
+        moment = moment?.let(::clean); mixes = mixes.mapNotNull(::clean); discovery = discovery?.let(::clean)
+        onRepeat = onRepeat?.let(::clean); forgotten = forgotten?.let(::clean)
+        because = because.map { it.first to Hidden.filter(it.second) }.filter { it.second.size >= 5 && Hidden.filter(listOf(it.first)).isNotEmpty() }
+        artists = artists.filter { !Hidden.isHidden(it.name) }
+        newReleases = newReleases.filter { !Hidden.isHidden(it.second) }
+    }
+
     // ------------------------------------------------------------------ Cuándo se recalcula
 
     /** Al arrancar, cuando cambia la biblioteca, al cambiar de parte del día y cada pocas horas. */
     fun start() {
         scope.launch {
             withContext(Dispatchers.IO) { runCatching { load() } }
+            launch { androidx.compose.runtime.snapshotFlow { Hidden.all }.collect { l -> if (l.isNotEmpty()) dropHidden() } }
             while (true) {
                 runCatching { refreshReleases() }
                 refreshIfNeeded()

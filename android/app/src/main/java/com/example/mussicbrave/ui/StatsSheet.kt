@@ -83,7 +83,7 @@ fun StatsSheet(
         }
     }
     var year by remember { mutableStateOf<TasteEngine.YearRecap?>(null) }
-    year?.let { y -> YearStory(y, onPlay = { songs, i, src -> year = null; onPlay(songs, i, src) }, onDismiss = { year = null }) }
+    year?.let { y -> YearStory(y, all.orEmpty(), onPlay = { songs, i, src -> year = null; onPlay(songs, i, src) }, onDismiss = { year = null }) }
 
     SpotifySheet(onDismiss) { dismiss ->
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {

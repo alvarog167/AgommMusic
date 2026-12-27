@@ -176,6 +176,22 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
         return uid
     }
 
+    /** El id de la cuenta de cada una de tus playlists; la que no tenga, lo estrena. */
+    fun uids(ids: List<Long>): Map<Long, String> {
+        val known = HashMap<Long, String>()
+        readableDatabase.rawQuery("SELECT local_id, uid FROM cloud_pl", null).use { c -> while (c.moveToNext()) known[c.getLong(0)] = c.getString(1) }
+        return ids.associateWith { known[it] ?: uidOf(it) }
+    }
+
+    /** Cuándo sonó cada canción por última vez, en cualquiera de tus aparatos. */
+    fun lastHeard(): Map<String, Long> {
+        val all = HashMap<String, Long>()
+        for (table in listOf(TABLE_PLAY_EVENTS, TABLE_HISTORY)) readableDatabase.rawQuery("SELECT $KEY_SONG_ID, MAX($KEY_TIMESTAMP) FROM $table GROUP BY $KEY_SONG_ID", null).use { c ->
+            while (c.moveToNext()) all.merge(c.getString(0), c.getLong(1), ::maxOf)
+        }
+        return all
+    }
+
     /** Playlist de este móvil con ese id de la cuenta (null si no está). */
     fun localIdOf(uid: String): Long? =
         readableDatabase.rawQuery("SELECT c.local_id FROM cloud_pl c JOIN $TABLE_PLAYLISTS p ON p.$KEY_PLAYLIST_ID = c.local_id WHERE c.uid=?", arrayOf(uid))
@@ -518,6 +534,8 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
         }
     }
 
+    fun setLikedByUser(song: Song, on: Boolean) { if (isSongLiked(song.id) != on) toggleLikeSong(song) }
+
     fun isSongLiked(songId: String): Boolean {
         val db = readableDatabase
         val cursor = db.query(
@@ -702,18 +720,20 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
 
     // --- "NO ME INTERESA" ---
 
-    fun hide(type: String, key: String, label: String) {
-        val values = ContentValues().apply {
-            put(KEY_HIDDEN_TYPE, type)
-            put(KEY_HIDDEN_KEY, key)
-            put(KEY_HIDDEN_LABEL, label)
-            put(KEY_TIMESTAMP, System.currentTimeMillis())
-        }
-        writableDatabase.insertWithOnConflict(TABLE_HIDDEN, null, values, SQLiteDatabase.CONFLICT_REPLACE)
-    }
-
-    fun unhide(type: String, key: String) {
-        writableDatabase.delete(TABLE_HIDDEN, "$KEY_HIDDEN_TYPE = ? AND $KEY_HIDDEN_KEY = ?", arrayOf(type, key))
+    /** Desde la 3.14 lo marcado vive en [Hidden]; esta tabla es la de las copias de seguridad. */
+    fun setHidden(items: List<HiddenItem>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_HIDDEN, null, null)
+            items.forEach { x ->
+                db.insertWithOnConflict(TABLE_HIDDEN, null, ContentValues().apply {
+                    put(KEY_HIDDEN_TYPE, x.type); put(KEY_HIDDEN_KEY, x.key); put(KEY_HIDDEN_LABEL, x.label)
+                    put(KEY_TIMESTAMP, x.at)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     fun getHidden(): List<HiddenItem> {
@@ -734,4 +754,4 @@ data class PlayEvent(
     val skipped: Boolean
 )
 
-data class HiddenItem(val type: String, val key: String, val label: String)
+data class HiddenItem(val type: String, val key: String, val label: String, val at: Long = 0)

@@ -49,6 +49,8 @@ object Legal {
         tr("Kotlin y kotlinx.coroutines") to "Apache 2.0",
         tr("OkHttp y Okio") to "Apache 2.0",
         "Coil" to "Apache 2.0",
+        "LiteRT (TensorFlow Lite)" to "Apache 2.0",
+        "speech_embedding (Google), openWakeWord" to "Apache 2.0",
         "Reorderable (Calvin Liang)" to "Apache 2.0",
     )
 }

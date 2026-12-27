@@ -8,11 +8,11 @@ import org.json.JSONObject
 /** Guarda la cola, la canción y la posición para retomar la reproducción al volver a abrir la app. */
 class PlaybackStore(context: Context) {
 
-    data class Session(val queue: List<Song>, val index: Int, val positionMs: Long, val source: String)
+    data class Session(val queue: List<Song>, val index: Int, val positionMs: Long, val source: String, val shuffle: Boolean = false, val repeat: Int = 0)
 
     private val prefs = context.getSharedPreferences("playback_session", Context.MODE_PRIVATE)
 
-    fun save(queue: List<Song>, index: Int, positionMs: Long) {
+    fun save(queue: List<Song>, index: Int, positionMs: Long, shuffle: Boolean, repeat: Int) {
         if (queue.isEmpty()) return
         val array = JSONArray()
         // Guardamos como mucho 300 canciones alrededor de la actual
@@ -31,6 +31,8 @@ class PlaybackStore(context: Context) {
             .putString("queue", array.toString())
             .putInt("index", index - start)
             .putLong("position", positionMs)
+            .putBoolean("shuffle", shuffle)
+            .putInt("repeat", repeat)
             .apply()
     }
 
@@ -51,7 +53,9 @@ class PlaybackStore(context: Context) {
                 queue = queue,
                 index = prefs.getInt("index", 0).coerceIn(0, queue.lastIndex),
                 positionMs = prefs.getLong("position", 0L),
-                source = prefs.getString("source", "").orEmpty()
+                source = prefs.getString("source", "").orEmpty(),
+                shuffle = prefs.getBoolean("shuffle", false),
+                repeat = prefs.getInt("repeat", 0)
             )
         } catch (e: Exception) {
             null

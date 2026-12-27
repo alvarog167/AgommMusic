@@ -275,7 +275,7 @@ private fun Controls(c: PlayerController, song: Song, liked: Boolean, like: () -
         Touch(Ico.SkipPrevious, tr("Anterior"), 34.dp) { c.previous() }
         PlayCircleButton(c.isPlaying, { c.togglePlayPause() }, size = 64.dp, containerColor = Color.White, contentColor = Color.Black)
         Touch(Ico.SkipNext, tr("Siguiente"), 34.dp) { c.next() }
-        Touch(if (c.repeat) Ico.RepeatOne else Ico.Repeat, tr("Repetir"), 27.dp, if (c.repeat) SpotifyGreen else Color.White) { c.repeat = !c.repeat }
+        Touch(if (c.repeat == Player.REPEAT_MODE_ONE) Ico.RepeatOne else Ico.Repeat, tr("Repetir"), 27.dp, if (c.repeat != Player.REPEAT_MODE_OFF) SpotifyGreen else Color.White) { c.cycleRepeat() }
     }
 }
 

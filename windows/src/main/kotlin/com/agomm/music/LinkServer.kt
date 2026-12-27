@@ -185,6 +185,7 @@ object LinkServer {
             .put("dur", Player.durationMs)
             .put("volume", Player.volume.toDouble())
             .put("shuffle", Player.shuffle)
+            .put("repeat", Player.repeat.name)
             .put("song", s?.toJson())
             .put("next", Player.queue.getOrNull(Player.index + 1)?.toJson())
             .put("upNext", Player.queue.drop(Player.index + 1).take(5).toJsonArray())
@@ -232,6 +233,7 @@ object LinkServer {
                     "next" -> Player.next()
                     "prev" -> Player.previous()
                     "shuffle" -> Player.cycleShuffle()
+                    "repeat" -> Player.cycleRepeat()
                     "seek" -> Player.seek(body.optLong("value"))
                     "volume" -> Player.changeVolume(body.optDouble("value", 0.7).toFloat())
                     "play" -> {

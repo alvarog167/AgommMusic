@@ -172,7 +172,7 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                 AsyncImage(
                     url, null, contentScale = ContentScale.Crop,
                     modifier = Modifier.size(210.dp).scale(coverScale).clip(RoundedCornerShape(12.dp)).background(Color(0xFF282828))
-                        .graphicsLayer { val z = if (url.contains("i.ytimg.com")) 1.34f else 1f; scaleX = z; scaleY = z }
+                        .graphicsLayer { val z = if (url.contains("i.ytimg.com/vi")) 1.34f else 1f; scaleX = z; scaleY = z }
                 )
             }
             Spacer(Modifier.height(18.dp))
@@ -200,7 +200,10 @@ fun PcRemoteSheet(onDismiss: () -> Unit) {
                     contentAlignment = Alignment.Center
                 ) { Icon(if (playing) Ico.Pause else Ico.PlayArrow, tr("Reproducir"), tint = Color.Black, modifier = Modifier.size(38.dp)) }
                 IconButton({ send("next") {} }) { Icon(Ico.SkipNext, tr("Siguiente"), tint = Color.White, modifier = Modifier.size(36.dp)) }
-                Spacer(Modifier.size(48.dp))
+                // Un PC sin actualizar no lo manda: entonces no se enseña
+                val repeat = state?.optString("repeat").orEmpty()
+                if (repeat.isEmpty()) Spacer(Modifier.size(48.dp))
+                else IconButton({ send("repeat") {} }) { Icon(if (repeat == "ONE") Ico.RepeatOne else Ico.Repeat, tr("Repetir"), tint = if (repeat == "OFF") Color.White else SpotifyGreen) }
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

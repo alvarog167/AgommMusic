@@ -97,6 +97,7 @@ object LyricsRepository {
     @Volatile var remote: (suspend (Song, Float, Boolean) -> Lyrics?)? = null
 
     suspend fun lyricsFor(song: Song, durationSec: Float): Lyrics? = withContext(Dispatchers.IO) {
+        if (Podcasts.isEpisode(song.id)) return@withContext null // un pódcast no tiene letra
         cache[song.id]?.let { return@withContext it }
         remote?.let { ask -> return@withContext ask(song, durationSec, false)?.also { cache[song.id] = it } }
         if (song.id in missing) return@withContext null

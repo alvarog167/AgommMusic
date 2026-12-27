@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +75,20 @@ fun EqualizerSheet(onDismiss: () -> Unit, onOpenSystemEqualizer: () -> Unit) {
                 )
             }
 
+            // Uno para cada aparato
+            val each by AppEqualizer.perDevice.collectAsState(); val output by AppEqualizer.output.collectAsState()
+            Row(
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f))
+                    .clickable { AppEqualizer.setPerDevice(!each) }.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Uno para cada aparato"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(if (each) tr("Este es el de: {0}", output.label) else tr("Tus cascos, el coche y el altavoz, cada uno con el suyo"), color = SpotifyTextSecondary, fontSize = 13.sp)
+                }
+                Switch(each, { AppEqualizer.setPerDevice(it) }, colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = SpotifyGreen))
+            }
+
             // Curva (se mueve con muelle al cambiar de preajuste)
             val animated = s.levels.mapIndexed { i, v ->
                 animateFloatAsState(v, spring(dampingRatio = 0.7f, stiffness = 200f), label = "eq$i").value
@@ -119,7 +134,7 @@ fun EqualizerSheet(onDismiss: () -> Unit, onOpenSystemEqualizer: () -> Unit) {
             }
 
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                TextButton(onClick = { AppEqualizer.setPreset(tr("Plano")) }) { Text(tr("Restablecer"), color = SpotifyTextSecondary) }
+                TextButton(onClick = { AppEqualizer.setPreset("Plano") }) { Text(tr("Restablecer"), color = SpotifyTextSecondary) }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { dismiss(onOpenSystemEqualizer) }) { Text(tr("Ecualizador del sistema"), color = SpotifyTextSecondary) }
             }

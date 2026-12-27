@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -40,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,7 +63,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mussicbrave.MusicCollection
 import com.example.mussicbrave.songsLabel
+import com.example.mussicbrave.listsLabel
+import com.example.mussicbrave.podcastsLabel
+import com.example.mussicbrave.Folders
 import com.example.mussicbrave.Playlist
+import com.example.mussicbrave.Podcasts
+import com.example.mussicbrave.ui.FolderCover
 import com.example.mussicbrave.ui.AppActions
 import com.example.mussicbrave.ui.LibraryState
 import com.example.mussicbrave.ui.components.Artwork
@@ -69,7 +76,7 @@ import com.example.mussicbrave.ui.FollowedArtists
 import com.example.mussicbrave.ui.PlayerController
 import com.example.mussicbrave.ui.components.GradientCover
 import com.example.mussicbrave.ui.components.DownloadsCover
-import com.example.mussicbrave.ui.components.LocalDownloadedIds
+import com.example.mussicbrave.ui.components.LocalDownloadedSongs
 import com.example.mussicbrave.ui.components.LikedCover
 import com.example.mussicbrave.ui.components.MosaicCover
 import com.example.mussicbrave.ui.components.SpotifyChip
@@ -90,6 +97,11 @@ private data class LibraryEntry(
     val avatarUrl: String? = null
 )
 
+private fun entryOf(p: Playlist) = LibraryEntry("pl-${p.id}", p.name, tr("Playlist · {0}", songsLabel(p.songsCount)), false, MusicCollection.UserPlaylist(p.id, p.name), p)
+
+/** En cuadrícula o en lista; en las carpetas, igual que fuera. */
+private var gridMode by mutableStateOf(false)
+
 @Composable
 fun LibraryScreen(
     controller: PlayerController,
@@ -100,14 +112,15 @@ fun LibraryScreen(
     bottomPadding: Dp
 ) {
     var filter by rememberSaveable { mutableIntStateOf(-1) } // -1 ninguno, 0 playlists, 1 canciones, 2 artistas
-    var gridMode by rememberSaveable { mutableStateOf(false) }
     var addPressedCount by remember { mutableIntStateOf(0) }
     val addRotation by animateFloatAsState(addPressedCount * 90f, label = "addRotation")
     val scrolled by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 } }
     val headerColor by animateColorAsState(if (scrolled) Color(0xFF181818) else SpotifyBackground, label = "libHeader")
 
-    val downloadedCount = LocalDownloadedIds.current.size
-    val entries = remember(library.version, filter, downloadedCount, followed.artists) {
+    val downloadedCount = LocalDownloadedSongs.current.size
+    val podcasts = if (Podcasts.followed.isEmpty() && Podcasts.started.isEmpty() && Podcasts.kept.isEmpty()) null else podcastsLabel()
+    val folders = Folders.all; val placed = Folders.placed()
+    val entries = remember(library.version, filter, downloadedCount, followed.artists, podcasts, folders, placed) {
         buildList {
             if (filter == 2) {
                 followed.artists.forEach { a ->
@@ -119,6 +132,7 @@ fun LibraryScreen(
             if (downloadedCount > 0) {
                 add(LibraryEntry("downloads", tr("Descargas"), tr("Sin conexión · {0}", songsLabel(downloadedCount)), true, MusicCollection.Downloads))
             }
+            if (filter != 0 && filter != 1 && podcasts != null) add(LibraryEntry("podcasts", tr("Pódcasts"), podcasts, true, MusicCollection.Podcasts))
             if (filter != 0) {
                 add(LibraryEntry("history", tr("Escuchado recientemente"), tr("Historial · {0}", songsLabel(library.history.size)), true, MusicCollection.History))
             }
@@ -128,14 +142,12 @@ fun LibraryScreen(
                 }
             }
             if (filter != 1) {
-                library.playlists.forEach { p ->
-                    add(
-                        LibraryEntry(
-                            "pl-${p.id}", p.name, tr("Playlist · {0}", songsLabel(p.songsCount)), false,
-                            MusicCollection.UserPlaylist(p.id, p.name), p
-                        )
-                    )
+                // Las de una carpeta salen dentro de ella
+                val (loose, kept) = library.playlists.partition { placed[library.uids[it.id]] == null }
+                folders.forEach { f ->
+                    add(LibraryEntry("dir-${f.id}", f.name, tr("Carpeta · {0}", listsLabel(kept.count { placed[library.uids[it.id]] == f.id })), false, MusicCollection.Folder(f.id, f.name)))
                 }
+                loose.forEach { add(entryOf(it)) }
             }
         }
     }
@@ -248,62 +260,7 @@ fun LibraryScreen(
                 }
             }
 
-            items(entries, key = { it.key }) { entry ->
-                val onClick = { actions.openCollection(entry.collection) }
-                val onLong = entry.playlist?.let { p -> { actions.showPlaylistOptions(p) } }
-                if (gridMode) {
-                    Column(
-                        Modifier
-                            .animateItem()
-                            .bounceCombinedClick(0.95f, onLongClick = onLong, onClick = onClick)
-                    ) {
-                        EntryCover(entry, library, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
-                        Spacer(Modifier.height(6.dp))
-                        Text(entry.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(entry.subtitle, color = SpotifyTextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                } else {
-                    Row(
-                        Modifier
-                            .animateItem()
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .bounceCombinedClick(0.98f, onLongClick = onLong, onClick = onClick)
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val isSource = controller.source == entry.collection.title && controller.currentSong != null
-                        EntryCover(entry, library, Modifier.size(54.dp), RoundedCornerShape(12.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                entry.title,
-                                color = if (isSource) SpotifyGreen else Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (entry.pinned) {
-                                    Icon(
-                                        Ico.PushPin, null, tint = SpotifyGreen,
-                                        modifier = Modifier
-                                            .size(13.dp)
-                                            .graphicsLayer { rotationZ = 45f }
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                Text(entry.subtitle, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1)
-                            }
-                        }
-                        if (isSource && controller.isPlaying) {
-                            com.example.mussicbrave.ui.components.EqualizerIcon(true, Modifier.padding(end = 8.dp))
-                        }
-                    }
-                }
-            }
+            entries(entries, controller, library, actions)
 
             if (library.playlists.isEmpty() && filter != 1) {
                 item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
@@ -341,6 +298,93 @@ fun LibraryScreen(
     }
 }
 
+private fun LazyGridScope.entries(entries: List<LibraryEntry>, controller: PlayerController, library: LibraryState, actions: AppActions) {
+    items(entries, key = { it.key }) { entry ->
+        val onClick = { actions.openCollection(entry.collection) }
+        val onLong = entry.playlist?.let { p -> { actions.showPlaylistOptions(p) } }
+            ?: (entry.collection as? MusicCollection.Folder)?.let { f -> { actions.showFolderOptions(Folders.Folder(f.id, f.name)) } }
+        if (gridMode) {
+            Column(
+                Modifier
+                    .animateItem()
+                    .bounceCombinedClick(0.95f, onLongClick = onLong, onClick = onClick)
+            ) {
+                EntryCover(entry, library, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(entry.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(entry.subtitle, color = SpotifyTextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else {
+            Row(
+                Modifier
+                    .animateItem()
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .bounceCombinedClick(0.98f, onLongClick = onLong, onClick = onClick)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val isSource = controller.source == entry.collection.title && controller.currentSong != null
+                EntryCover(entry, library, Modifier.size(54.dp), RoundedCornerShape(12.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        entry.title,
+                        color = if (isSource) SpotifyGreen else Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (entry.pinned) {
+                            Icon(
+                                Ico.PushPin, null, tint = SpotifyGreen,
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .graphicsLayer { rotationZ = 45f }
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(entry.subtitle, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+                if (isSource && controller.isPlaying) {
+                    com.example.mussicbrave.ui.components.EqualizerIcon(true, Modifier.padding(end = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Una carpeta, con las playlists que tiene dentro. */
+@Composable
+fun FolderScreen(id: String, controller: PlayerController, library: LibraryState, actions: AppActions, bottomPadding: Dp) {
+    val folder = Folders.all.firstOrNull { it.id == id }
+    if (folder == null) { LaunchedEffect(Unit) { actions.back() }; return } // la acabas de quitar, aquí o en otro aparato
+    val placed = Folders.placed()
+    val inside = library.playlists.filter { placed[library.uids[it.id]] == id }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(actions.back) { Icon(Ico.ArrowBack, tr("Atrás"), tint = Color.White) }
+            Text(folder.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            IconButton({ actions.fillFolder(folder) }) { Icon(Ico.Add, tr("Elegir sus playlists"), tint = SpotifyTextSecondary) }
+            IconButton({ actions.showFolderOptions(folder) }) { Icon(Ico.MoreHoriz, tr("Más opciones"), tint = SpotifyTextSecondary) }
+        }
+        if (inside.isEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 64.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            FolderCover(Modifier.size(72.dp), RoundedCornerShape(18.dp), 34.dp)
+            Text(tr("Aquí aún no hay ninguna playlist"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Box(Modifier.bounceClick(0.93f) { actions.fillFolder(folder) }.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 22.dp, vertical = 10.dp)) {
+                Text(tr("Elegir playlists"), color = Color.Black, fontWeight = FontWeight.Bold)
+            }
+        } else LazyVerticalGrid(
+            GridCells.Fixed(if (gridMode) 3 else 1), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(if (gridMode) 16.dp else 2.dp)
+        ) { entries(inside.map(::entryOf), controller, library, actions) }
+    }
+}
+
 @Composable
 private fun EntryCover(entry: LibraryEntry, library: LibraryState, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp)) {
     when (entry.collection) {
@@ -352,6 +396,8 @@ private fun EntryCover(entry: LibraryEntry, library: LibraryState, modifier: Mod
             modifier,
             shape
         )
+        MusicCollection.Podcasts -> GradientCover(listOf(Color(0xFF6A3BA8), Color(0xFFB5479A)), Ico.Mic, modifier, shape)
+        is MusicCollection.Folder -> FolderCover(modifier, shape)
         is MusicCollection.UserPlaylist -> MosaicCover(library.covers[entry.collection.id].orEmpty(), modifier, shape)
         is MusicCollection.Mix -> MixCover(entry.collection.category, modifier.clip(shape))
         is MusicCollection.Artist -> Artwork(entry.avatarUrl, modifier, CircleShape)

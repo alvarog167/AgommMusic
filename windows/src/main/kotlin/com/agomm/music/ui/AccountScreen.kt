@@ -199,36 +199,25 @@ fun AccountCard() {
     var askDelete by remember { mutableStateOf(false) }
     var delPw by remember { mutableStateOf("") }
     val last = AccountSync.lastSync
-    Column(
-        Modifier.width(640.dp).clip(RoundedCornerShape(12.dp)).background(PanelHover).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Green.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                Icon(Ico.AccountCircle, null, tint = Green)
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(tr("Tu cuenta · ") + (Account.email ?: ""), color = TextMain, fontWeight = FontWeight.Bold)
-                Text(
-                    when {
-                        AccountSync.syncing -> tr("Sincronizando…")
-                        last == 0L -> tr("Aún sin sincronizar")
-                        else -> tr("Biblioteca sincronizada hace {0}", ago(System.currentTimeMillis() - last))
-                    } + (if (LibraryStore.pendingCount > 0) tr(" · {0} cambios por enviar", LibraryStore.pendingCount) else "") +
-                        tr("\nSe sincroniza sola una vez al día con tus otros dispositivos (móvil, iPhone…)."),
-                    color = TextSub, fontSize = 13.sp
-                )
-            }
-            PillButton(if (AccountSync.syncing) tr("Sincronizando…") else tr("Sincronizar ahora")) {
+    SettingsCard {
+        SettingRow(
+            Ico.AccountCircle, Account.email ?: tr("Tu cuenta"),
+            when {
+                AccountSync.syncing -> tr("Sincronizando…")
+                last == 0L -> tr("Aún sin sincronizar")
+                else -> tr("Biblioteca sincronizada hace {0}", ago(System.currentTimeMillis() - last))
+            } + (if (LibraryStore.pendingCount > 0) tr(" · {0} cambios por enviar", LibraryStore.pendingCount) else "") +
+                tr("\nSe sincroniza sola una vez al día con tus otros dispositivos (móvil, iPhone…).")
+        ) {
+            SmallButton(if (AccountSync.syncing) tr("Sincronizando…") else tr("Sincronizar ahora"), filled = true) {
                 if (!AccountSync.syncing) AccountSync.background { r -> if (r == AccountSync.OK) Nav.toast(tr("Biblioteca sincronizada")) else b.error = r }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton(tr("Cerrar sesión"), filled = false) { askLogout = true }
-            PillButton(tr("Borrar mi cuenta"), filled = false) { askDelete = true; delPw = "" }
-        }
-        b.error?.let { Text(it, color = Color(0xFFFF6B6B), fontSize = 13.sp) }
+        RowLine()
+        SettingRow(Ico.Lock, tr("Cerrar sesión"), tr("Tu biblioteca se queda guardada en tu cuenta")) { SmallButton(tr("Cerrar sesión")) { askLogout = true } }
+        RowLine()
+        SettingRow(Ico.Delete, tr("Borrar mi cuenta"), tr("Para siempre, con la biblioteca que guarda"), danger = true) { SmallButton(tr("Borrar"), danger = true) { askDelete = true; delPw = "" } }
+        b.error?.let { Text(it, color = DangerColor, fontSize = 13.sp, modifier = Modifier.padding(start = 56.dp, end = 18.dp, bottom = 14.dp)) }
     }
     if (askLogout) AlertDialog(
         onDismissRequest = { askLogout = false }, containerColor = Elevated,

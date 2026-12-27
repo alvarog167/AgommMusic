@@ -15,7 +15,9 @@ import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import com.example.mussicbrave.Song
+import com.example.mussicbrave.playback.CarQueue
 import com.example.mussicbrave.playback.PlaybackService
+import com.example.mussicbrave.ui.player.CoverMode
 import com.example.mussicbrave.playback.PlaybackStore
 import com.example.mussicbrave.playback.toMediaItem
 import com.example.mussicbrave.playback.clip
@@ -89,13 +91,35 @@ class PlayerController(
         )
     }
 
-    /** La portada en movimiento: la animación oficial del disco o la que se saca de su propio dibujo. */
-    var livingCover by mutableStateOf(settings?.getBoolean("living_cover", true) ?: true)
+    /** Qué hacer cuando la abre Gemini: escucharte, poner tus me gusta, seguir con lo último o nada. */
+    var onGemini by mutableStateOf(settings?.getInt(KEY_GEMINI, GEMINI_LISTEN) ?: GEMINI_LISTEN)
         private set
 
-    fun updateLivingCover(value: Boolean) {
-        livingCover = value
-        settings?.edit()?.putBoolean("living_cover", value)?.apply()
+    fun updateOnGemini(value: Int) {
+        onGemini = value
+        settings?.edit()?.putInt(KEY_GEMINI, value)?.apply()
+    }
+
+    /** Sin el silencio del principio y del final (activado por defecto). */
+    var skipSilence by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_SKIP_SILENCE, true) ?: true)
+        private set
+
+    fun updateSkipSilence(value: Boolean) {
+        skipSilence = value
+        settings?.edit()?.putBoolean(PlaybackService.KEY_SKIP_SILENCE, value)?.apply()
+        player.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_SET_SKIP_SILENCE, Bundle.EMPTY),
+            Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, value) }
+        )
+    }
+
+    /** La portada en movimiento, a elegir en Ajustes → Apariencia. Quien la tenía quitada sigue sin ella. */
+    var coverMode by mutableStateOf(CoverMode.of(settings?.getString("cover_mode", null), settings?.getBoolean("living_cover", true) ?: true))
+        private set
+
+    fun updateCoverMode(value: CoverMode) {
+        coverMode = value
+        settings?.edit()?.putString("cover_mode", value.name)?.apply()
     }
 
     /** Pide al servicio el id de sesión de audio (para abrir el ecualizador del sistema). */
@@ -193,8 +217,8 @@ class PlayerController(
                 .filter { it.id !in known }.take(count)
             if (!smartShuffle || extra.isEmpty()) return@launch
             smartIds = smartIds + extra.map { it.id }
-            // Con el aleatorio activo, el reproductor reparte las nuevas al azar por la cola
-            player.addMediaItems(extra.map { it.toMediaItem() })
+            // Repartidas al azar entre las que quedan por sonar
+            if (!CarQueue.add(extra, mixed = true)) player.addMediaItems(extra.map { it.toMediaItem() })
         }
     }
 
@@ -208,12 +232,18 @@ class PlayerController(
         }
     }
 
-    private var repeatState by mutableStateOf(false)
-    var repeat: Boolean
-        get() = repeatState
-        set(value) {
-            player.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    /** Repetir: nada, la cola entera o la que suena (Player.REPEAT_MODE_…). */
+    var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF)
+        private set
+
+    /** Botón de repetir: apagado → toda la cola → solo esta → apagado. */
+    fun cycleRepeat() {
+        player.repeatMode = when (repeat) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
         }
+    }
 
     private var autoplayState by mutableStateOf(true)
     var autoplay: Boolean
@@ -255,7 +285,7 @@ class PlayerController(
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
-            repeatState = repeatMode == Player.REPEAT_MODE_ONE
+            repeat = repeatMode
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -275,7 +305,7 @@ class PlayerController(
         syncQueue()
         isPlaying = player.playWhenReady
         shuffleState = player.shuffleModeEnabled
-        repeatState = player.repeatMode == Player.REPEAT_MODE_ONE
+        repeat = player.repeatMode
         syncDuration()
         if (currentSong != null) source = store.loadSource().ifBlank { tr("Tu música") }
     }
@@ -351,41 +381,49 @@ class PlayerController(
         player.seekToPrevious()
     }
 
-    fun jumpTo(index: Int) {
-        if (index !in 0 until player.mediaItemCount) return
-        direction = if (index >= currentIndex) 1 else -1
-        player.seekToDefaultPosition(index)
-        player.play()
-    }
+    fun playNext(song: Song) = playNext(listOf(song))
 
-    fun playNext(song: Song) {
+    fun playNext(songs: List<Song>) {
+        if (songs.isEmpty()) return
         if (player.mediaItemCount == 0) {
-            playFrom(listOf(song), 0, song.title)
+            playFrom(songs, 0, songs.first().title)
             return
         }
-        player.addMediaItem(player.currentMediaItemIndex + 1, song.toMediaItem())
+        if (!CarQueue.add(songs, first = true)) player.addMediaItems(player.currentMediaItemIndex + 1, songs.map { it.toMediaItem() })
     }
 
     /** "Añadir a la cola": al final de lo que tengas pendiente. */
-    fun addToQueue(song: Song) {
+    fun addToQueue(song: Song) = addToQueue(listOf(song))
+
+    fun addToQueue(songs: List<Song>) {
+        if (songs.isEmpty()) return
         if (player.mediaItemCount == 0) {
-            playFrom(listOf(song), 0, song.title)
+            playFrom(songs, 0, songs.first().title)
             return
         }
-        player.addMediaItem(song.toMediaItem())
+        if (!CarQueue.add(songs)) player.addMediaItems(songs.map { it.toMediaItem() })
     }
+
+    // Las posiciones de aquí abajo cuentan desde la siguiente, en el orden en que va a sonar (ver [upcoming])
+
+    /** Lo que viene después, en el orden en que va a sonar (también en aleatorio). */
+    fun upcoming(): List<Song> = CarQueue.upcoming()
 
     /** Mover una canción de la cola (arrastrándola). */
-    fun moveInQueue(from: Int, to: Int) {
-        if (from in 0 until player.mediaItemCount && to in 0 until player.mediaItemCount && from != to) {
-            player.moveMediaItem(from, to)
-        }
+    fun moveInQueue(from: Int, to: Int) { CarQueue.move(from, to) }
+
+    fun removeFromQueue(at: Int) { CarQueue.remove(at) }
+
+    fun jumpInQueue(at: Int) {
+        direction = 1
+        CarQueue.jump(at)
     }
 
-    fun removeFromQueue(index: Int) {
-        if (index in 0 until player.mediaItemCount && index != player.currentMediaItemIndex) {
-            player.removeMediaItem(index)
-        }
+    /** Deja solo lo que suena. Devuelve cómo deshacerlo. */
+    fun clearUpcoming(): () -> Unit {
+        val now = currentSong?.id
+        val songs = CarQueue.clear()
+        return { if (currentSong?.id == now) CarQueue.add(songs) }
     }
 
     /** Reproduce una lista en orden aleatorio. */
@@ -393,6 +431,22 @@ class PlayerController(
         if (songs.isEmpty()) return
         player.shuffleModeEnabled = true
         playFrom(songs, songs.indices.random(), sourceName)
+    }
+
+    /** Pone un episodio y, detrás, los que salieron después. Sigue por donde lo dejaste. */
+    fun playEpisode(list: List<com.example.mussicbrave.Episode>, chosen: com.example.mussicbrave.Episode, show: com.example.mussicbrave.Podcast?) {
+        val queue = com.example.mussicbrave.episodesFrom(list, chosen)
+        com.example.mussicbrave.Podcasts.know(queue, show)
+        player.shuffleModeEnabled = false
+        playFrom(queue.map { it.song }, 0, show?.name ?: tr("Pódcasts"), com.example.mussicbrave.Podcasts.resumeAt(chosen.song.id))
+    }
+
+    val speed: Float get() = player.playbackParameters.speed
+
+    /** La velocidad de los pódcasts, y ya la del que suena. */
+    fun changeSpeed(v: Float) {
+        com.example.mussicbrave.Podcasts.changeSpeed(v)
+        player.setPlaybackSpeed(v)
     }
 
     fun seek(seconds: Float) {
@@ -405,5 +459,13 @@ class PlayerController(
     /** Pide al servicio que actualice el corazón de la notificación (tras dar "me gusta" desde la app). */
     fun refreshNotificationLike() {
         player.sendCustomCommand(SessionCommand(PlaybackService.COMMAND_REFRESH_LIKE, Bundle.EMPTY), Bundle.EMPTY)
+    }
+
+    companion object {
+        private const val KEY_GEMINI = "on_gemini"
+        const val GEMINI_LISTEN = 0
+        const val GEMINI_LIKED = 1
+        const val GEMINI_GO_ON = 2
+        const val GEMINI_NOTHING = 3
     }
 }

@@ -36,19 +36,19 @@ object CoverMotion {
 
     /**
      * El vídeo (cuadrado y sin sonido) de la portada animada de [song], guardado en el móvil, o null si su disco no
-     * la tiene. Solo se busca y se baja con Wi-Fi; lo ya guardado vale siempre.
+     * la tiene. Solo se busca y se baja con Wi-Fi; lo ya guardado vale siempre. [big]: para llenar la pantalla.
      */
-    suspend fun file(c: Context, song: Song): File? = withContext(Dispatchers.IO) {
+    suspend fun file(c: Context, song: Song, big: Boolean = false): File? = withContext(Dispatchers.IO) {
         try {
-            val known = prefs(c).getString("song:${song.id}", null)?.let { JSONObject(it).getString("v") }
+            val known = prefs(c).getString(key(song, big), null)?.let { JSONObject(it).getString("v") }
             known?.takeIf { it.isNotEmpty() }?.let { saved(c, it) }?.takeIf { it.exists() }?.let { it.setLastModified(System.currentTimeMillis()); return@withContext it }
             if (!OfflineDownloads.isOnWifi()) return@withContext null
             YouTubeMusic.init(c)
             val artist = primaryArtist(song.artist)
             lock.withLock {
-                val url = remember(c, "song:${song.id}", 14 * DAY) {
+                val url = remember(c, key(song, big), 14 * DAY) {
                     val names = runBlocking { YouTubeMusic.albumsOf(song.title, artist) }
-                    if (names.isEmpty()) "" else search(c, artist, names).orEmpty()
+                    if (names.isEmpty()) "" else search(c, artist, names, big).orEmpty()
                 }
                 if (url.isEmpty()) null else saved(c, url).also { if (!it.exists()) download(url, it) }
             }
@@ -56,12 +56,14 @@ object CoverMotion {
     }
 
     /** El vídeo guardado no se puede ver: la próxima vez se vuelve a buscar. */
-    fun forget(c: Context, song: Song) {
+    fun forget(c: Context, song: Song, big: Boolean = false) {
         val p = prefs(c)
-        val url = p.getString("song:${song.id}", null)?.let { JSONObject(it).getString("v") }.orEmpty()
+        val url = p.getString(key(song, big), null)?.let { JSONObject(it).getString("v") }.orEmpty()
         if (url.isNotEmpty()) saved(c, url).delete()
-        p.edit().remove("song:${song.id}").apply()
+        p.edit().remove(key(song, big)).apply()
     }
+
+    private fun key(song: Song, big: Boolean) = (if (big) "big:" else "song:") + song.id
 
     private fun saved(c: Context, url: String) = File(File(c.applicationContext.cacheDir, "covers"), plain(url.substringAfterLast('/')) + "_" + url.hashCode().toUInt() + ".mp4")
 
@@ -110,10 +112,10 @@ object CoverMotion {
         walk(0, data.size)
     }
 
-    private fun search(c: Context, artist: String, names: List<String>): String? {
+    private fun search(c: Context, artist: String, names: List<String>, big: Boolean): String? {
         val wanted = names.map(::plain)
         val pages = albums(c, artist).filter { plain(it.first) in wanted }.map { it.second }.distinct().take(3)
-        return pages.firstNotNullOfOrNull { page -> remember(c, "album:$page", 30 * DAY) { video(page) }.ifEmpty { null } }
+        return pages.firstNotNullOfOrNull { page -> remember(c, (if (big) "bigalbum:" else "album:") + page, 30 * DAY) { video(page, if (big) 1100 else 800) }.ifEmpty { null } }
     }
 
     /** Los álbumes de un artista: nombre y página. */
@@ -133,10 +135,10 @@ object CoverMotion {
     }
 
     /** El MP4 de la portada animada que hay en la página de un álbum, o "" si no la tiene. */
-    private fun video(page: String): String {
+    private fun video(page: String, max: Int): String {
         val master = videoTag.findAll(get(page)).map { it.value }.firstOrNull { "editorial-video--cover" in it }
             ?.let { src.find(it)?.groupValues?.get(1) }?.replace("&amp;", "&") ?: return ""
-        val list = pick(get(master)) ?: return ""
+        val list = pick(get(master), max) ?: return ""
         val base = master.toHttpUrl().resolve(list) ?: return ""
         // Es un solo archivo, partido en trozos: se lee entero, como un vídeo normal
         val file = mapUri.find(get(base.toString()))?.groupValues?.get(1) ?: return ""
@@ -144,7 +146,7 @@ object CoverMotion {
     }
 
     /** De las calidades de una lista HLS, la H.264 cuadrada más grande sin pasarse de lo que ocupa la portada. */
-    internal fun pick(master: String): String? {
+    internal fun pick(master: String, max: Int = 800): String? {
         val lines = master.lines()
         return lines.indices.mapNotNull { i ->
             val l = lines[i]
@@ -152,7 +154,7 @@ object CoverMotion {
             val (w, h) = size.find(l)?.destructured?.let { (w, h) -> w.toInt() to h.toInt() } ?: return@mapNotNull null
             val rate = rate.find(l)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
             val uri = lines.getOrNull(i + 1)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("#") } ?: return@mapNotNull null
-            if (w == h && h <= 800) Triple(h, rate, uri) else null
+            if (w == h && h <= max) Triple(h, rate, uri) else null
         }.maxWithOrNull(compareBy({ it.first }, { -it.second }))?.third
     }
 

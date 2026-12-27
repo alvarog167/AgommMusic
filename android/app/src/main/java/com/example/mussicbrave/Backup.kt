@@ -17,7 +17,7 @@ import java.io.File
  * Copia de seguridad de tu biblioteca en un archivo (.json) que guardas donde quieras
  * (Drive, Descargas, WhatsApp…). Incluye playlists, me gusta, historial, tus escuchas (de las que
  * salen las recomendaciones), lo que marcaste como "no me interesa", artistas seguidos,
- * búsquedas recientes y ajustes. No incluye el audio descargado (pesa mucho y se vuelve a bajar).
+ * búsquedas recientes, carpetas y ajustes. No incluye el audio descargado (pesa mucho y se vuelve a bajar).
  */
 object Backup {
 
@@ -39,7 +39,25 @@ object Backup {
     /** La biblioteca entera como texto (lo mismo que el archivo de copia); la usa también la copia en la nube. */
     fun buildJson(context: Context): Pair<String, Summary> = build(context)
 
+    private fun type(e: Hidden.Entry) = if (e.isArtist) PlaylistDatabaseHelper.HIDDEN_ARTIST else PlaylistDatabaseHelper.HIDDEN_SONG
+
+    /** Lo marcado como «No me interesa» en una versión anterior pasa a [Hidden]. */
+    fun moveHidden(context: Context) {
+        val prefs = context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean("hidden_moved", false)) return
+        restoreHidden(context, replace = false)
+        prefs.edit().putBoolean("hidden_moved", true).apply()
+    }
+
+    private fun restoreHidden(context: Context, replace: Boolean) {
+        val saved = PlaylistDatabaseHelper(context).getHidden()
+        val now = Hidden.all
+        if (replace) now.filter { e -> saved.none { it.type == type(e) && it.key == e.key } }.forEach(Hidden::show)
+        saved.filter { x -> now.none { type(it) == x.type && it.key == x.key } }.asReversed().forEach { Hidden.put(it.type == PlaylistDatabaseHelper.HIDDEN_ARTIST, it.key, it.label) }
+    }
+
     private fun build(context: Context): Pair<String, Summary> {
+        PlaylistDatabaseHelper(context).setHidden(Hidden.all.map { HiddenItem(type(it), it.key, it.label, it.at) })
         val db = PlaylistDatabaseHelper(context).readableDatabase
         val root = JSONObject().put("format", FORMAT).put("version", VERSION).put("createdAt", System.currentTimeMillis())
         val tables = JSONObject()
@@ -68,6 +86,10 @@ object Backup {
             prefs.put(name, values)
         }
         root.put("prefs", prefs)
+        // Cada playlist, por su número en esta copia: su id de la cuenta puede ser otro al restaurar en otro móvil
+        val inside = Folders.placed(); val where = JSONObject()
+        PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) -> inside[uid]?.let { where.put(id.toString(), it) } }
+        root.put("folders", JSONObject().apply { Folders.all.forEach { put(it.id, it.name) } }).put("placed", where)
 
         return root.toString() to Summary(counts["playlists"] ?: 0, counts["liked_songs"] ?: 0, counts["play_events"] ?: 0)
     }
@@ -228,6 +250,13 @@ object Backup {
                 }
                 editor.commit()
             }
+        }
+        if (tables.has("hidden_items")) restoreHidden(context, replace = true)
+        root.optJSONObject("folders")?.let { saved ->
+            Folders.all.filter { !saved.has(it.id) }.forEach { Folders.remove(it.id) }
+            saved.keys().forEach { Folders.restore(it, saved.optString(it)) }
+            val inside = root.optJSONObject("placed") ?: JSONObject()
+            PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) -> Folders.put(uid, inside.optString(id.toString()).ifEmpty { null }) }
         }
         // Las recomendaciones guardadas eran de la biblioteca anterior: se recalculan
         File(context.filesDir, "home_recs.json").delete()

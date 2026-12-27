@@ -61,7 +61,7 @@ object YouTubeMusic {
     // ------------------------------------------------------------------ API pública
 
     /** Radio automática de una canción: ~50 canciones parecidas (la primera es la propia semilla). */
-    suspend fun radio(videoId: String): List<MusicTrack> =
+    suspend fun radio(videoId: String): List<MusicTrack> = if (com.example.mussicbrave.SoundCloud.isOne(videoId)) twin(videoId)?.let { radio(it) }.orEmpty() else
         cached("radio_$videoId", 3 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
             val data = post("next", JSONObject()
                 .put("videoId", videoId)
@@ -73,6 +73,7 @@ object YouTubeMusic {
 
     /** "También te puede interesar" y "Artistas similares" de una canción. */
     suspend fun related(videoId: String): Pair<List<MusicTrack>, List<RelatedArtist>> {
+        if (com.example.mussicbrave.SoundCloud.isOne(videoId)) return twin(videoId)?.let { related(it) } ?: (emptyList<MusicTrack>() to emptyList())
         val tracks = cached("alsolike_$videoId", 3 * 24 * HOUR, ::encodeTracks, ::decodeTracks) { loadRelated(videoId)?.first }
         val artists = cached("simartists_$videoId", 7 * 24 * HOUR, ::encodeArtists, ::decodeArtists) { loadRelated(videoId)?.second }
         return tracks.orEmpty() to artists.orEmpty()
@@ -126,6 +127,29 @@ object YouTubeMusic {
                 )
             }.takeIf { it.isNotEmpty() }
         }.orEmpty()
+
+    /** Lo más escuchado de un artista, lo primero delante. */
+    suspend fun artistTop(channelId: String): List<MusicTrack> =
+        cached("top_$channelId", 2 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
+            val shelf = post("browse", JSONObject().put("browseId", channelId))?.let { findAll(it, "musicShelfRenderer").firstOrNull() } ?: return@cached null
+            // En su página salen cinco; el título lleva a la lista entera
+            val more = shelf.optJSONObject("title")?.optJSONArray("runs").objects().firstNotNullOfOrNull { it.browseIdOrNull() }
+                ?.let { post("browse", JSONObject().put("browseId", it)) }
+            fun rows(o: JSONObject) = findAll(o, "musicResponsiveListItemRenderer").mapNotNull { row ->
+                parseListTrack(row)?.let { t -> t.copy(song = t.song.copy(thumbnailUrl = lastThumbnail(row) ?: t.song.thumbnailUrl)) }
+            }.distinctBy { it.song.id }
+            (more?.let(::rows)?.takeIf { it.isNotEmpty() } ?: rows(shelf)).takeIf { it.isNotEmpty() }
+        }.orEmpty()
+
+    /** Discos que responden a una búsqueda, con lo que pone debajo («Álbum • Rosalía • 2022»). */
+    suspend fun searchAlbums(query: String): List<Pair<Release, String>> {
+        val data = post("search", JSONObject().put("query", query).put("params", "EgWKAQIYAWoMEA4QChADEAQQCRAF")) ?: return emptyList()
+        return findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+            val id = row.browseIdOrNull()?.takeIf { it.startsWith("MPRE") } ?: return@mapNotNull null
+            val columns = row.optJSONArray("flexColumns").objects().mapNotNull { it.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")?.let(::text) }
+            Release(id, columns.firstOrNull().orEmpty(), null, false, lastThumbnail(row)) to columns.getOrNull(1).orEmpty()
+        }
+    }
 
     /**
      * Búsqueda solo de canciones (filtro "Canciones" de YouTube Music): respuestas pequeñas y con
@@ -265,7 +289,11 @@ object YouTubeMusic {
      * La letra que muestra la propia YouTube Music (pestaña «Letra»), sin sincronizar.
      * Reserva para cuando LRCLIB no tiene la canción. null si no tiene.
      */
+    /** Con la que se hace la radio de una de SoundCloud. */
+    private suspend fun twin(id: String) = com.example.mussicbrave.SoundCloud.twin(id) { q -> searchSongs(q).map { it.song } }
+
     suspend fun lyrics(videoId: String): String? {
+        if (com.example.mussicbrave.SoundCloud.isOne(videoId)) return null
         val next = post("next", JSONObject().put("videoId", videoId)) ?: return null
         val browseId = Regex(""""browseId":"(MPLY[^"]+)"""").find(next.toString())?.groupValues?.get(1) ?: return null
         val page = post("browse", JSONObject().put("browseId", browseId)) ?: return null
@@ -278,7 +306,8 @@ object YouTubeMusic {
 
     // ------------------------------------------------------------------ Red
 
-    private suspend fun post(endpoint: String, body: JSONObject): JSONObject? = limiter.withPermit {
+    /** [visitor]: el que dio YouTube Music en una página, para pedirle lo que cuelga de ella. */
+    internal suspend fun post(endpoint: String, body: JSONObject, hl: String = "es", visitor: String? = null): JSONObject? = limiter.withPermit {
         withContext(Dispatchers.IO) {
             try {
                 val connection = URL("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
@@ -293,8 +322,10 @@ object YouTubeMusic {
                 body.put("context", JSONObject().put("client", JSONObject()
                     .put("clientName", "WEB_REMIX")
                     .put("clientVersion", CLIENT_VERSION)
-                    .put("hl", "es")
-                    .put("gl", "ES")))
+                    .put("hl", hl)
+                    .put("gl", "ES")
+                    .put("visitorData", visitor)))
+                if (visitor != null) connection.setRequestProperty("X-Goog-Visitor-Id", visitor)
                 val started = System.currentTimeMillis()
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }
                 if (connection.responseCode !in 200..299) return@withContext null

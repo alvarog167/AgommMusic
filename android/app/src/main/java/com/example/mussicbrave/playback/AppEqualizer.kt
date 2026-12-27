@@ -61,7 +61,52 @@ object AppEqualizer {
             frequencies = freqs,
             levels = levels
         )
+        _perDevice.value = p.getBoolean("per_device", false)
+        AudioOutput.watch(appContext!!, ::outputChanged)
     }
+
+    internal fun outputChanged(to: AudioOutput) {
+        if (to == _output.value && ready) return
+        ready = true
+        _output.value = to
+        if (_perDevice.value) load(to)
+    }
+
+    // ------------------------------------------------------------------ Uno para cada aparato
+
+    private val _output = MutableStateFlow(AudioOutput.SPEAKER)
+    /** Por dónde suena ahora. */
+    val output: StateFlow<AudioOutput> = _output
+    private val _perDevice = MutableStateFlow(false)
+    /** Cada aparato (cascos, coche, altavoz) recuerda su ecualizador. */
+    val perDevice: StateFlow<Boolean> = _perDevice
+    private var ready = false
+
+    /** Al activarlo, lo que hay puesto queda para el aparato que suena; los demás empiezan igual hasta que los cambies. */
+    fun setPerDevice(on: Boolean) {
+        val p = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
+        p.edit().putBoolean("per_device", on).apply()
+        _perDevice.value = on
+        if (!on) return
+        p.edit().putString("base", pack(_state.value)).apply()
+        if (p.contains(slot(_output.value))) load(_output.value) else save()
+    }
+
+    private fun slot(o: AudioOutput) = "device_" + o.key
+
+    private fun load(o: AudioOutput) {
+        val p = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
+        val saved = p.getString(slot(o), null) ?: p.getString("base", null) ?: return
+        runCatching {
+            val j = org.json.JSONObject(saved)
+            val freqs = parseInts(j.getString("freqs"))!!; val levels = parseFloats(j.getString("levels"))!!
+            val now = _state.value
+            update(now.copy(enabled = j.getBoolean("enabled"), preset = j.getString("preset"), levels = now.frequencies.map { interpolate(freqs, levels, it) }))
+        }
+    }
+
+    private fun pack(s: State) = org.json.JSONObject().put("enabled", s.enabled).put("preset", s.preset)
+        .put("freqs", JSONArray(s.frequencies).toString()).put("levels", JSONArray(s.levels.map { it.toDouble() }).toString()).toString()
 
     /** Engancha el ecualizador a la sesión de audio de un reproductor ("main" / "secondary"). */
     fun attach(context: Context, slot: String, audioSessionId: Int) {
@@ -132,6 +177,7 @@ object AppEqualizer {
             .putString("preset", s.preset)
             .putString("freqs", JSONArray(s.frequencies).toString())
             .putString("levels", JSONArray(s.levels.map { it.toDouble() }).toString())
+            .apply { if (_perDevice.value && ready) putString(slot(_output.value), pack(s)) }
             .apply()
     }
 

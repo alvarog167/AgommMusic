@@ -52,6 +52,7 @@ import com.agomm.music.Player
 import com.agomm.music.Playlist
 import com.agomm.music.RelatedArtist
 import com.agomm.music.Song
+import com.agomm.music.SongList
 import com.agomm.music.songsLabel
 
 private sealed class Jump(val title: String, val subtitle: String, val image: String?) {
@@ -69,15 +70,15 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val results = remember(q, LibraryStore.playlists, LibraryStore.liked, Followed.artists) {
-        val t = q.trim().lowercase()
+        val t = q.trim()
         if (t.isEmpty()) {
             LibraryStore.playlists.take(6).map { Jump.ToPlaylist(it) }
         } else {
-            val pls = LibraryStore.playlists.filter { it.name.lowercase().contains(t) }.take(4).map { Jump.ToPlaylist(it) }
-            val arts = Followed.artists.filter { it.name.lowercase().contains(t) }.take(3).map { Jump.ToArtist(it) }
+            val pls = LibraryStore.playlists.filter { SongList.matches(t, it.name) }.take(4).map { Jump.ToPlaylist(it) }
+            val arts = Followed.artists.filter { SongList.matches(t, it.name) }.take(3).map { Jump.ToArtist(it) }
             val pool = (LibraryStore.liked.map { it to tr("Tus me gusta") } + LibraryStore.playlists.flatMap { p -> p.songs.map { it to p.name } })
                 .distinctBy { it.first.id }
-            val matching = pool.filter { (s, _) -> s.title.lowercase().contains(t) || s.artist.lowercase().contains(t) }
+            val matching = pool.filter { (s, _) -> SongList.matches(t, s.title, s.artist) }
             val songs = matching.take(6).map { (s, src) -> Jump.ToSong(s, src) }
             pls + arts + songs + Jump.Search(q.trim())
         }

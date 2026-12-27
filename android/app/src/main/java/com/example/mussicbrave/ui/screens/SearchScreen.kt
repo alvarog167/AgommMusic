@@ -50,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.withStyle
@@ -61,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
@@ -77,6 +79,9 @@ import com.example.mussicbrave.Categories
 import com.example.mussicbrave.MusicCategory
 import com.example.mussicbrave.MusicCollection
 import com.example.mussicbrave.Song
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.example.mussicbrave.SongList
 import com.example.mussicbrave.YouTubeRepository
 import com.example.mussicbrave.ArtistSummary
 import com.example.mussicbrave.ui.AppActions
@@ -103,6 +108,7 @@ fun SearchScreen(
     bottomPadding: Dp
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    var cloudFor by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
 
     // Sugerencias casi al instante mientras se escribe
     LaunchedEffect(state.query) {
@@ -113,6 +119,14 @@ fun SearchScreen(
         }
         delay(120)
         state.suggestions = YouTubeRepository.suggestions(q)
+    }
+
+    LaunchedEffect(state.lastQuery) {
+        val q = state.lastQuery
+        if (q == cloudFor) return@LaunchedEffect
+        state.cloud = emptyList()
+        if (q.length >= 2) state.cloud = com.example.mussicbrave.SoundCloud.search(q).orEmpty().map { it.song }
+        cloudFor = q
     }
 
     // Búsqueda automática con "debounce" mientras se escribe
@@ -166,25 +180,23 @@ fun SearchScreen(
                 Spacer(Modifier.width(12.dp))
                 Text(tr("Buscar"), style = MaterialTheme.typography.headlineMedium, color = Color.White)
             }
-            // Búsqueda por voz (reconocimiento de voz de Google, en español)
-            val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-            ) { result ->
-                val text = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-                if (!text.isNullOrBlank()) {
-                    state.query = text
-                    state.addRecent(text)
-                }
+            // Hablando se busca; y si es una orden («pon…»), se cumple
+            val listen = com.example.mussicbrave.ui.rememberListener({ actions.notify(tr("Este móvil no tiene reconocimiento de voz"), null) }) { said ->
+                if (com.example.mussicbrave.Voice.isOrder(said.first(), com.example.mussicbrave.Lang.en)) actions.obey(said)
+                else { state.query = said.first(); state.addRecent(said.first()) }
             }
-            val voiceIntent = remember {
-                android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, tr("¿Qué quieres escuchar?"))
+            val field = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(state.focus) {
+                if (!state.focus) return@LaunchedEffect
+                delay(250) // cuando ya se ve la pantalla
+                runCatching { field.requestFocus() }
+                keyboard?.show()
+                state.focus = false
             }
             SearchField(
                 value = state.query,
-                onVoice = { runCatching { voiceLauncher.launch(voiceIntent) } },
+                focus = field,
+                onVoice = listen,
                 onValueChange = { state.query = it },
                 onSearch = { keyboard?.hide() },
                 onClear = {
@@ -197,10 +209,11 @@ fun SearchScreen(
             Spacer(Modifier.height(12.dp))
         }
 
+        val own = rememberOwnMatches(state.query, library)
         val mode = when {
             state.query.trim().length < 2 -> 0
             state.isLoading || state.lastQuery != state.query.trim() -> 1
-            state.results.isEmpty() && state.artist == null -> 2
+            state.results.isEmpty() && state.artist == null && state.cloud.isEmpty() -> 2
             else -> 3
         }
 
@@ -219,7 +232,9 @@ fun SearchScreen(
                 } else {
                     Column { repeat(8) { SongRowSkeleton() } }
                 }
-                2 -> EmptyResults(state.query)
+                2 -> if (own.isEmpty) EmptyResults(state.query) else LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding), modifier = Modifier.fillMaxSize()) {
+                    ownResults(own, controller, library, actions)
+                }
                 else -> {
                     val shown = remember { state.results }
                     val artist = remember { state.artist }
@@ -241,7 +256,7 @@ fun SearchScreen(
                             }
                         )
                     }
-                    SearchResults(shown, artist, playlists, controller, library, recordingActions, bottomPadding)
+                    SearchResults(shown, state.cloud, artist, playlists, own, controller, library, recordingActions, bottomPadding)
                 }
             }
         }
@@ -254,6 +269,7 @@ private fun SearchField(
     onValueChange: (String) -> Unit,
     onSearch: () -> Unit,
     onClear: () -> Unit,
+    focus: androidx.compose.ui.focus.FocusRequester,
     onVoice: (() -> Unit)? = null
 ) {
     Row(
@@ -275,11 +291,11 @@ private fun SearchField(
             cursorBrush = SolidColor(SpotifyGreen),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).focusRequester(focus),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
-                        Text(tr("¿Qué te apetece escuchar?"), color = SpotifyTextSecondary, fontSize = 15.sp)
+                        Text(tr("Canción, artista o un trozo de la letra"), color = SpotifyTextSecondary, fontSize = 15.sp)
                     }
                     inner()
                 }
@@ -355,6 +371,20 @@ private fun BrowseGrid(actions: AppActions, state: SearchState, bottomPadding: D
                             ) { Icon(Ico.Close, tr("Quitar"), tint = SpotifyTextSecondary, modifier = Modifier.size(14.dp)) }
                         }
                     }
+                }
+            }
+        }
+        item(key = "podcasts", span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                Modifier.padding(top = 14.dp).fillMaxWidth().bounceClick(0.97f) { actions.openCollection(MusicCollection.Podcasts) }.clip(RoundedCornerShape(16.dp))
+                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF6A3BA8), Color(0xFFB5479A)))).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Ico.Mic, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Pódcasts"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(tr("Busca, sigue los tuyos y sigue por donde ibas"), color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
                 }
             }
         }
@@ -457,14 +487,17 @@ private fun EmptyResults(query: String) {
 @Composable
 private fun SearchResults(
     results: List<Song>,
+    cloud: List<Song>,
     artist: ArtistSummary?,
     playlists: List<com.example.mussicbrave.AlbumInfo>,
+    own: OwnMatches,
     controller: PlayerController,
     library: LibraryState,
     actions: AppActions,
     bottomPadding: Dp
 ) {
     val source = tr("Búsqueda")
+    var allCloud by remember { androidx.compose.runtime.mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding), modifier = Modifier.fillMaxSize()) {
         if (artist != null) {
             item(key = "top-title") { ResultHeader(tr("Resultado principal")) }
@@ -473,12 +506,11 @@ private fun SearchResults(
                     actions.openCollection(MusicCollection.Artist(artist.name, artist.channelId, artist))
                 }
             }
-        } else {
-            // Durante la animación de salida la lista puede llegar vacía: no hay nada que dibujar
-            val top = results.firstOrNull() ?: return@LazyColumn
+        } else results.firstOrNull()?.let { top ->
             item(key = "top-title") { ResultHeader(tr("Resultado principal")) }
             item(key = "top-${top.id}") { TopSongCard(top, results, controller, actions, source) }
         }
+        if (!own.isEmpty) ownResults(own, controller, library, actions, top = 24.dp)
         if (playlists.isNotEmpty()) {
             item(key = "pl-title") { ResultHeader("Playlists", top = 24.dp) }
             item(key = "pl-row") {
@@ -503,8 +535,7 @@ private fun SearchResults(
                 }
             }
         }
-        if (results.isEmpty()) return@LazyColumn
-        item(key = "songs-title") { ResultHeader(tr("Canciones"), top = 24.dp) }
+        if (results.isNotEmpty()) item(key = "songs-title") { ResultHeader(tr("Canciones"), top = 24.dp) }
         itemsIndexed(results, key = { i, s -> "r-$i-${s.id}" }) { index, song ->
             SongRow(
                 song = song,
@@ -517,6 +548,74 @@ private fun SearchResults(
                 number = index + 1
             )
         }
+        if (cloud.isNotEmpty()) {
+            item(key = "cloud-title") { ResultHeader(tr("En SoundCloud"), top = 24.dp) }
+            itemsIndexed(if (allCloud) cloud else cloud.take(5), key = { _, s -> "c-${s.id}" }) { index, song ->
+                SongRow(
+                    song = song,
+                    isCurrent = controller.currentSong?.id == song.id,
+                    isPlaying = controller.isPlaying,
+                    isLiked = library.isLiked(song.id),
+                    onClick = { actions.play(cloud, index, source) },
+                    onMore = { actions.showSongOptions(song, null) },
+                    number = index + 1
+                )
+            }
+            if (cloud.size > 5) item(key = "cloud-more") {
+                Text(
+                    if (allCloud) tr("Ver menos") else tr("Ver más"), color = SpotifyTextSecondary, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).bounceClick(0.93f) { allCloud = !allCloud }.padding(vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Lo que ya tienes y coincide con lo que buscas: sale aunque no haya conexión. */
+private class OwnMatches(val lists: List<com.example.mussicbrave.Playlist>, val songs: List<Song>) {
+    val isEmpty get() = lists.isEmpty() && songs.isEmpty()
+}
+
+@Composable
+private fun rememberOwnMatches(query: String, library: LibraryState): OwnMatches {
+    val downloaded = com.example.mussicbrave.ui.components.LocalDownloadedSongs.current
+    val all by androidx.compose.runtime.produceState(emptyList<Song>(), library.version, downloaded) {
+        val liked = library.liked
+        value = withContext(Dispatchers.IO) { (liked + library.db.getAllPlaylistSongs() + downloaded).distinctBy { it.id } }
+    }
+    return remember(query, all, library.playlists) {
+        if (query.trim().length < 2) OwnMatches(emptyList(), emptyList())
+        else OwnMatches(
+            library.playlists.filter { SongList.matches(query, it.name) }.take(3),
+            SongList.search(all, query).sortedBy { !SongList.matches(query, it.title) }.take(4) // antes las que lo llevan en el título
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.ownResults(own: OwnMatches, controller: PlayerController, library: LibraryState, actions: AppActions, top: Dp = 4.dp) {
+    item(key = "own-title") { ResultHeader(tr("En tu biblioteca"), top) }
+    items(own.lists, key = { "own-pl-${it.id}" }) { p ->
+        Row(
+            Modifier.fillMaxWidth().bounceClick(0.98f) { actions.openCollection(MusicCollection.UserPlaylist(p.id, p.name)) }.padding(horizontal = 16.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            com.example.mussicbrave.ui.components.MosaicCover(library.covers[p.id].orEmpty(), Modifier.size(46.dp), RoundedCornerShape(6.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(p.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tr("Playlist · {0}", com.example.mussicbrave.songsLabel(p.songsCount)), color = SpotifyTextSecondary, fontSize = 13.sp)
+            }
+        }
+    }
+    itemsIndexed(own.songs, key = { _, s -> "own-${s.id}" }) { index, song ->
+        SongRow(
+            song = song,
+            isCurrent = controller.currentSong?.id == song.id,
+            isPlaying = controller.isPlaying,
+            isLiked = library.isLiked(song.id),
+            onClick = { actions.play(listOf(own.songs[index]), 0, tr("Tu biblioteca")) },
+            onMore = { actions.showSongOptions(song, null) }
+        )
     }
 }
 

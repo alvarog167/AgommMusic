@@ -28,6 +28,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -404,17 +406,40 @@ fun SongRow(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String = song.artist,
-    number: Int? = null
+    number: Int? = null,
+    /** Eligiendo varias: si esta está elegida (null = no se está eligiendo). */
+    picked: Boolean? = null,
+    /** Deslizar hacia la izquierda la quita (solo en tus playlists). */
+    onRemove: (() -> Unit)? = null
 ) {
     val titleColor by animateColorAsState(if (isCurrent) SpotifyGreen else Color.White, label = "rowTitle")
     // Como en Spotify: deslizar la canción hacia la derecha la añade a la cola
-    val addToQueue = LocalAddToQueue.current
+    val addToQueue = LocalAddToQueue.current.takeIf { picked == null }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val offset = remember { androidx.compose.animation.core.Animatable(0f) }
     val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
     var armed by remember { mutableStateOf(false) }
+    val remove by androidx.compose.runtime.rememberUpdatedState(onRemove.takeIf { picked == null })
+    // Desde el borde derecho, deslizar es el gesto de «atrás» de Android
+    val edge = with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(WindowInsets.systemGestures.getRight(this, androidx.compose.ui.unit.LayoutDirection.Ltr), 20.dp.roundToPx()) }
     Box(modifier.fillMaxWidth()) {
+        if (offset.value < -1f) {
+            val red = Color(0xFFD64545)
+            Box(
+                Modifier.matchParentSize().background(if (armed) red else red.copy(alpha = 0.55f)).padding(end = 24.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Icon(
+                    Ico.Delete, tr("Quitar de esta playlist"), tint = Color.White,
+                    modifier = Modifier.graphicsLayer {
+                        val p = (-offset.value / threshold).coerceIn(0f, 1f)
+                        scaleX = 0.6f + 0.4f * p
+                        scaleY = 0.6f + 0.4f * p
+                    }
+                )
+            }
+        }
         if (offset.value > 1f) {
             Box(
                 Modifier
@@ -437,15 +462,27 @@ fun SongRow(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { translationX = offset.value }
-            .background(if (offset.value > 1f) Color(0xFF121212) else Color.Transparent)
+            .background(if (offset.value > 1f || offset.value < -1f) Color(0xFF121212) else Color.Transparent)
             .then(
                 if (addToQueue == null) Modifier else Modifier.pointerInput(song.id) {
+                    var fromEdge = false
                     detectHorizontalDragGestures(
+                        onDragStart = { fromEdge = it.x > size.width - edge },
                         onDragEnd = {
                             if (offset.value >= threshold) {
                                 addToQueue(song)
                             }
+                            val go = remove.takeIf { offset.value <= -threshold }
                             armed = false
+                            if (go != null) {
+                                scope.launch {
+                                    offset.animateTo(-size.width.toFloat(), androidx.compose.animation.core.tween(160))
+                                    go()
+                                    kotlinx.coroutines.delay(500)
+                                    offset.snapTo(0f)
+                                }
+                                return@detectHorizontalDragGestures
+                            }
                             scope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f)) }
                         },
                         onDragCancel = {
@@ -453,9 +490,9 @@ fun SongRow(
                             scope.launch { offset.animateTo(0f) }
                         }
                     ) { change, dragAmount ->
-                        val next = (offset.value + dragAmount * if (offset.value > threshold) 0.35f else 1f).coerceAtLeast(0f)
-                        if (next > 0f) change.consume()
-                        val nowArmed = next >= threshold
+                        val next = (offset.value + dragAmount * if (kotlin.math.abs(offset.value) > threshold) 0.35f else 1f).coerceAtLeast(if (remove == null || fromEdge) 0f else -size.width.toFloat())
+                        if (next != 0f) change.consume()
+                        val nowArmed = kotlin.math.abs(next) >= threshold
                         if (nowArmed && !armed) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         armed = nowArmed
                         scope.launch { offset.snapTo(next) }
@@ -464,14 +501,16 @@ fun SongRow(
             )
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(10.dp))
-            .bounceCombinedClick(0.98f, onLongClick = onMore, onClick = onClick)
+            .bounceCombinedClick(0.98f, onLongClick = if (picked == null) onMore else onClick, onClick = onClick)
+            .background(if (picked == true) Color.White.copy(alpha = 0.1f) else Color.Transparent)
             .padding(start = 8.dp, end = 0.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Como en el PC: número (o barritas si suena), portada pequeña redondeada, título y artista
         if (number != null) {
             Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
-                if (isCurrent) EqualizerIcon(isPlaying)
+                if (picked != null) PickMark(picked)
+                else if (isCurrent) EqualizerIcon(isPlaying)
                 else Text(number.toString(), color = SpotifyTextSecondary, fontSize = 14.sp)
             }
             Spacer(Modifier.width(10.dp))
@@ -513,7 +552,8 @@ fun SongRow(
         if (isLiked) {
             Icon(Ico.Favorite, tr("Te gusta"), tint = SpotifyGreen, modifier = Modifier.padding(horizontal = 4.dp).size(18.dp))
         }
-        IconButton(onClick = onMore) {
+        if (picked != null) Spacer(Modifier.size(48.dp))
+        else IconButton(onClick = onMore) {
             Icon(Ico.MoreHoriz, contentDescription = tr("Más opciones"), tint = SpotifyTextSecondary)
         }
     }

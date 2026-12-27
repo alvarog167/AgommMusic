@@ -57,6 +57,7 @@ object WidgetUpdater {
         val ids = manager.getAppWidgetIds(ComponentName(app, PlayerWidget::class.java))
         lastSong = song
         lastPlaying = playing
+        PlayTile.refresh(app)
         if (ids.isEmpty()) return // no hay widget puesto: no gastamos nada
 
         manager.updateAppWidget(ids, build(app, song, playing))
@@ -112,7 +113,7 @@ object WidgetUpdater {
      * (puede arrancar el servicio aunque la app esté cerrada); siguiente/anterior van directos al
      * servicio, que es quien los atiende (el receptor ignora esas teclas para no fallar en segundo plano).
      */
-    private fun mediaKey(context: Context, keyCode: Int): PendingIntent {
+    internal fun mediaKey(context: Context, keyCode: Int): PendingIntent {
         val event = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         return if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {

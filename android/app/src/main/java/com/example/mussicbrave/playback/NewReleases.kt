@@ -110,6 +110,41 @@ object NewReleases {
     }
 }
 
+/** El aviso de que ha salido algo en los pódcasts que sigues; se mira en la misma tarea que los estrenos. */
+object NewEpisodes {
+    private const val CHANNEL = "episodios"
+    private const val NOTIF_ID = 4731
+
+    suspend fun check(c: Context) {
+        YouTubeMusic.init(c)
+        val new = com.example.mussicbrave.Podcasts.look(6 * 60 * 60 * 1000L)
+        if (new.isNotEmpty()) notify(c, new)
+    }
+
+    internal fun notify(c: Context, new: List<com.example.mussicbrave.Podcasts.Fresh>) {
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val nm = c.getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, tr("Episodios nuevos"), android.app.NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("Cuando sale un episodio de un pódcast que sigues")
+            })
+        }
+        val (title, text) = com.example.mussicbrave.newsLabel(new)
+        val open = android.content.Intent(c, com.example.mussicbrave.MainActivity::class.java).setAction(android.content.Intent.ACTION_VIEW)
+            .setData(android.net.Uri.parse(com.example.mussicbrave.MainActivity.OPEN_PODCASTS_LINK)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pi = PendingIntent.getActivity(c, NOTIF_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notif_logo)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(NOTIF_ID, n) }
+    }
+}
+
 /** Tarea de fondo de [NewReleases]: cada 12 h con internet, aunque la app esté cerrada. */
 class NewReleasesJob : android.app.job.JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -117,6 +152,8 @@ class NewReleasesJob : android.app.job.JobService() {
     override fun onStartJob(params: android.app.job.JobParameters): Boolean {
         scope.launch {
             runCatching { NewReleases.check(applicationContext) }
+            runCatching { NewEpisodes.check(applicationContext) }
+            runCatching { CleanDownloads.run(applicationContext) }
             jobFinished(params, false)
         }
         return true

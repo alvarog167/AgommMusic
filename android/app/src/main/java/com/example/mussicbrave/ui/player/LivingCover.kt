@@ -49,23 +49,43 @@ import com.example.mussicbrave.ui.components.hiResThumbnail
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 
+/** Qué hace la portada grande del reproductor. */
+enum class CoverMode {
+    /** El vídeo oficial del disco ([CoverMotion]); si no tiene, o mientras llega, se anima su dibujo. */
+    CANVAS,
+
+    /** Como [CANVAS], pero llenando la pantalla del reproductor. */
+    SCREEN,
+
+    /** Siempre se anima el propio dibujo de la portada ([CoverRelief]): no busca ni baja nada. */
+    ANIMATION,
+
+    /** Quieta. */
+    OFF;
+
+    companion object {
+        /** [saved]: lo elegido. [before]: el interruptor de la 3.13, que solo tenía sí o no. */
+        fun of(saved: String?, before: Boolean): CoverMode = entries.find { it.name == saved } ?: if (before) CANVAS else OFF
+    }
+}
+
 /**
- * La portada con vida. Todas se animan solas, a partir de su propio dibujo ([CoverRelief]); y si el disco tiene
- * portada animada oficial ([CoverMotion]), sale esa en cuanto está lista. En pausa se queda quieta.
+ * La portada con vida, según lo elegido en Ajustes ([CoverMode]). En pausa se queda quieta.
  *
- * [live]: es la canción que suena y la portada está en grande.
+ * [live]: es la canción que suena y la portada está en grande. [screen]: llena la pantalla (sin sombra y con el
+ * vídeo a más tamaño).
  */
 @Composable
-fun LivingCover(song: Song, controller: PlayerController, live: Boolean, shape: Shape, modifier: Modifier = Modifier) {
+fun LivingCover(song: Song, controller: PlayerController, live: Boolean, shape: Shape, modifier: Modifier = Modifier, screen: Boolean = false) {
     val context = LocalContext.current
     // Con el ahorro de batería, o las animaciones quitadas en el móvil, la portada de siempre
-    val on = live && controller.livingCover && remember(live) { movementAllowed(context) }
+    val on = live && !com.example.mussicbrave.Podcasts.isEpisode(song.id) && controller.coverMode != CoverMode.OFF && remember(live) { movementAllowed(context) }
     var official by remember(song.id) { mutableStateOf(false) }
-    Box(modifier.shadow(34.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape)) {
+    Box((if (screen) modifier else modifier.shadow(34.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)).clip(shape)) {
         Artwork(hiResThumbnail(song.thumbnailUrl), Modifier.fillMaxSize(), RectangleShape, fallbackUrl = song.thumbnailUrl)
         if (on) {
             Moving(song.thumbnailUrl, playedTime(controller.isPlaying && !official))
-            Official(song, controller) { official = it }
+            if (controller.coverMode != CoverMode.ANIMATION) Official(song, controller, screen) { official = it }
         }
     }
 }
@@ -87,6 +107,13 @@ private fun playedTime(running: Boolean): State<Long> {
         }
     }
     return time
+}
+
+/** Una portada que se mueve aunque no sea la que suena («Tu año»). */
+@Composable
+internal fun MovingCover(url: String) {
+    val context = LocalContext.current
+    if (remember { movementAllowed(context) }) Moving(url, playedTime(true))
 }
 
 /** El dibujo de la portada, movido por capas y con un brillo que lo cruza de vez en cuando. */
@@ -115,7 +142,7 @@ private fun Moving(url: String, time: State<Long>) {
 
 /** La portada animada oficial del disco, muda y en bucle, si la tiene. */
 @Composable
-private fun Official(song: Song, controller: PlayerController, onSeen: (Boolean) -> Unit) {
+private fun Official(song: Song, controller: PlayerController, big: Boolean, onSeen: (Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val playing by rememberUpdatedState(controller.isPlaying)
@@ -125,7 +152,7 @@ private fun Official(song: Song, controller: PlayerController, onSeen: (Boolean)
     LaunchedEffect(song.id) {
         // Al pasar canciones deprisa no se busca nada
         delay(500)
-        CoverMotion.file(context, song)?.let { file ->
+        CoverMotion.file(context, song, big)?.let { file ->
             player.value = ExoPlayer.Builder(context).build().apply {
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_ONE
@@ -135,7 +162,7 @@ private fun Official(song: Song, controller: PlayerController, onSeen: (Boolean)
         }
         // La de la siguiente canción, lista ya: al cambiar sale antes
         delay(3_000)
-        controller.nextSong?.let { CoverMotion.file(context, it) }
+        controller.nextSong?.let { CoverMotion.file(context, it, big) }
     }
     DisposableEffect(song.id) { onDispose { player.value?.release(); onSeen(false) } }
 
@@ -144,7 +171,7 @@ private fun Official(song: Song, controller: PlayerController, onSeen: (Boolean)
     DisposableEffect(exo) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() { drawn = true }
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { drawn = false; onSeen(false); CoverMotion.forget(context, song) }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { drawn = false; onSeen(false); CoverMotion.forget(context, song, big) }
         }
         exo.addListener(listener)
         onDispose { exo.removeListener(listener) }

@@ -95,6 +95,7 @@ object VideoFinder {
 
     private fun resolve(videoId: String): Found {
         val asked = try { formatOf(videoId) } catch (e: IOException) {
+            if (com.example.mussicbrave.SoundCloud.isOne(videoId)) throw e
             // Otro camino (el extractor) para los que este cliente no puede ver
             return Found(runCatching { StreamResolver.extractVideo(videoId) }.getOrElse { throw e }, videoId)
         }
@@ -156,6 +157,7 @@ object VideoFinder {
 
     /** El H.264 más alto hasta 720p (a igual altura, el de menos fotogramas), con una dirección que no se corta. */
     private fun formatOf(videoId: String): Answer {
+        if (com.example.mussicbrave.SoundCloud.isOne(videoId)) throw NoVideo(tr("sin vídeo"))
         var bad: String? = null
         var why = tr("sin vídeo")
         repeat(6) {

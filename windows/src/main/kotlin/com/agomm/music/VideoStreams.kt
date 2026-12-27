@@ -155,6 +155,7 @@ object VideoStreams {
 
     /** El H.264 más alto hasta 1080p (a igual altura, el de menos fotogramas), con una dirección que no se corta. */
     private fun formatOf(videoId: String): Answer {
+        if (SoundCloud.isOne(videoId)) throw NoVideo(tr("sin vídeo"))
         var bad: String? = null
         var why = tr("sin vídeo")
         repeat(6) {

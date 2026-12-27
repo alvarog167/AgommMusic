@@ -51,7 +51,7 @@ fun main(args: Array<String>) {
             LaunchedEffect(Unit) {
                 val field = Player::class.java.getDeclaredField("player").apply { isAccessible = true }
                 fun source() = (field.get(Player) as javafx.scene.media.MediaPlayer?)?.let { it.media.source.substringAfterLast('/') + " " + it.status }
-                fun state(name: String) = println("$name: ${Player.current?.title} clip=${Player.clip} archivo=${source()} seg=${Player.positionMs / 1000.0} de ${Player.durationMs / 1000} sonando=${Player.isPlaying} cargando=${Player.isLoading} error=${Player.error}")
+                fun state(name: String) = println("$name: ${Player.current?.title} clip=${Player.clip} archivo=${source()} seg=${Player.positionMs / 1000.0} de ${Player.durationMs / 1000} sonando=${Player.isPlaying} cargando=${Player.isLoading} error=${Nav.toast}")
                 suspend fun until(what: String, max: Long = 15_000, ok: () -> Boolean) {
                     val t = System.currentTimeMillis(); var last = Player.positionMs; var back = 0L
                     while (!ok() && System.currentTimeMillis() - t < max) { delay(20); if (Player.positionMs < last) back = maxOf(back, last - Player.positionMs); last = Player.positionMs }

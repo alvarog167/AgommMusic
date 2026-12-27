@@ -36,7 +36,7 @@ object JamPc {
 /** Una canción compartida: https://music.gomezcloud.es/s/<id>. */
 object SongLink {
     private val re = Regex("""(?:https?://[A-Za-z0-9.:-]+|agomm:/)/s/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])""")
-    fun of(song: Song) = "https://music.gomezcloud.es/s/${song.id}"
+    fun of(song: Song) = if (SoundCloud.isOne(song.id)) SoundCloud.link(song.id) else "https://music.gomezcloud.es/s/${song.id}"
     fun parse(text: String?): String? = text?.let { re.find(it)?.groupValues?.get(1) }
 }
 

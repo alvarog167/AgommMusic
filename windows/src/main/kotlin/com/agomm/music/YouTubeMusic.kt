@@ -64,7 +64,9 @@ object YouTubeMusic {
     suspend fun artistNamed(name: String): Pair<String, String>? {
         knownArtists[name.trim().lowercase()]?.let { return it to name }
         val found = searchArtists(name)
-        return (found.firstOrNull { it.name.equals(name.trim(), true) } ?: found.firstOrNull())?.let { it.channelId to it.name }
+        found.firstOrNull { it.name.equals(name.trim(), true) }?.let { return it.channelId to it.name }
+        Podcasts.creators(name).firstOrNull { SongList.plain(it.name) == SongList.plain(name.trim()) }?.let { return it.id to it.name }
+        return found.firstOrNull()?.let { it.channelId to it.name }
     }
 
     fun init(base: File) {
@@ -81,7 +83,7 @@ object YouTubeMusic {
     // ------------------------------------------------------------------ API pública
 
     /** Radio automática de una canción: ~50 canciones parecidas (la primera es la propia semilla). */
-    suspend fun radio(videoId: String): List<MusicTrack> =
+    suspend fun radio(videoId: String): List<MusicTrack> = if (SoundCloud.isOne(videoId)) twin(videoId)?.let { radio(it) }.orEmpty() else
         cached("radio_$videoId", 3 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
             val data = post("next", JSONObject()
                 .put("videoId", videoId)
@@ -93,6 +95,7 @@ object YouTubeMusic {
 
     /** "También te puede interesar" y "Artistas similares" de una canción. */
     suspend fun related(videoId: String): Pair<List<MusicTrack>, List<RelatedArtist>> {
+        if (SoundCloud.isOne(videoId)) return twin(videoId)?.let { related(it) } ?: (emptyList<MusicTrack>() to emptyList())
         val tracks = cached("alsolike_$videoId", 3 * 24 * HOUR, ::encodeTracks, ::decodeTracks) { loadRelated(videoId)?.first }
         val artists = cached("simartists_$videoId", 7 * 24 * HOUR, ::encodeArtists, ::decodeArtists) { loadRelated(videoId)?.second }
         return tracks.orEmpty() to artists.orEmpty()
@@ -347,6 +350,26 @@ object YouTubeMusic {
         }
     }
 
+    /** Los discos en los que sale una canción (el álbum y, si lo hay, el single), con el mismo título y artista. */
+    suspend fun albumsOf(title: String, artist: String): List<String> {
+        fun plain(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+            .replace(Regex("""\s*[(\[][^)\]]*(official|oficial|video|audio|visuali[sz]er|lyric|letra|feat|ft\.|with|con )[^)\]]*[)\]]"""), "").filter { it.isLetterOrDigit() }
+        val who = plain(artist)
+        val wanted = plain(title).let { t -> t.removePrefix(who).ifEmpty { t } }
+        if (wanted.isEmpty() || who.isEmpty()) return emptyList()
+        return cached("albums_" + (title + "|" + artist).lowercase().hashCode(), 7 * 24 * HOUR, { l: List<String> -> JSONArray(l).toString() },
+            { raw -> runCatching { JSONArray(raw).let { a -> (0 until a.length()).map(a::getString) } }.getOrNull() }) {
+            val data = post("search", JSONObject().put("query", "$artist $title").put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF")) ?: return@cached null
+            findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+                val track = parseListTrack(row) ?: return@mapNotNull null
+                if (plain(track.song.title) != wanted || who !in plain(track.song.artist)) return@mapNotNull null
+                row.optJSONArray("flexColumns").objects()
+                    .flatMap { it.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")?.optJSONArray("runs").objects() }
+                    .firstOrNull { it.browseIdOrNull()?.startsWith("MPRE") == true }?.optString("text")
+            }.distinct().take(3)
+        }.orEmpty()
+    }
+
     /** [sameLength]: dura lo mismo que la canción, así que la imagen cuadra con el audio de esta. */
     class OfficialVideo(val id: String, val sameLength: Boolean)
 
@@ -410,7 +433,11 @@ object YouTubeMusic {
      * La letra que muestra la propia YouTube Music (pestaña «Letra»), sin sincronizar.
      * Reserva para cuando LRCLIB no tiene la canción. null si no tiene.
      */
+    /** Con la que se hace la radio de una de SoundCloud. */
+    private suspend fun twin(id: String) = SoundCloud.twin(id) { q -> searchSongs(q).map { it.song } }
+
     suspend fun lyrics(videoId: String): String? {
+        if (SoundCloud.isOne(videoId)) return null
         val next = post("next", JSONObject().put("videoId", videoId)) ?: return null
         val browseId = Regex(""""browseId":"(MPLY[^"]+)"""").find(next.toString())?.groupValues?.get(1) ?: return null
         val page = post("browse", JSONObject().put("browseId", browseId)) ?: return null
@@ -423,7 +450,8 @@ object YouTubeMusic {
 
     // ------------------------------------------------------------------ Red
 
-    private suspend fun post(endpoint: String, body: JSONObject): JSONObject? = limiter.withPermit {
+    /** [visitor]: el que dio YouTube Music en una página, para pedirle lo que cuelga de ella. */
+    internal suspend fun post(endpoint: String, body: JSONObject, hl: String = "es", visitor: String? = null): JSONObject? = limiter.withPermit {
         withContext(Dispatchers.IO) {
             if (resting) return@withContext null
             try {
@@ -439,8 +467,10 @@ object YouTubeMusic {
                 body.put("context", JSONObject().put("client", JSONObject()
                     .put("clientName", "WEB_REMIX")
                     .put("clientVersion", CLIENT_VERSION)
-                    .put("hl", "es")
-                    .put("gl", "ES")))
+                    .put("hl", hl)
+                    .put("gl", "ES")
+                    .put("visitorData", visitor)))
+                if (visitor != null) connection.setRequestProperty("X-Goog-Visitor-Id", visitor)
                 val started = System.currentTimeMillis()
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }
                 val code = connection.responseCode

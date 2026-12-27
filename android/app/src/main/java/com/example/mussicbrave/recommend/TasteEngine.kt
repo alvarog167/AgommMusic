@@ -3,6 +3,7 @@ package com.example.mussicbrave.recommend
 import com.example.mussicbrave.tr
 import android.content.Context
 import com.example.mussicbrave.Categories
+import com.example.mussicbrave.Hidden
 import com.example.mussicbrave.PlaylistDatabaseHelper
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.primaryArtist
@@ -57,6 +58,19 @@ data class HomeRecs(
     /** La lista de esta hora, si es de ahora (lo de la mañana no se enseña por la noche). */
     val nowMix get() = now?.takeIf { it.key == TasteEngine.nowKey() }
     val isEmpty get() = forYou.isEmpty() && dailyMixes.isEmpty() && discoverWeekly.isEmpty()
+
+    /** Sin lo que se ha marcado como «No me interesa» después de hacerlo (los mixes duran todo el día). */
+    fun withoutHidden(): HomeRecs {
+        fun List<Song>.clean() = Hidden.filter(this)
+        return copy(
+            dailyMixes = dailyMixes.map { m -> m.copy(artists = m.artists.filter { !Hidden.isHidden(it) }, songs = m.songs.clean()) }.filter { it.songs.size >= 5 && it.artists.isNotEmpty() },
+            discoverWeekly = discoverWeekly.clean(), releaseRadar = releaseRadar.clean(), onRepeat = onRepeat.clean(), repeatRewind = repeatRewind.clean(), forYou = forYou.clean(),
+            becauseYouListened = becauseYouListened.filter { listOf(it.seed).clean().isNotEmpty() }.map { it.copy(songs = it.songs.clean()) }.filter { it.songs.size >= 5 },
+            topArtists = topArtists.filter { !Hidden.isHidden(it.name) },
+            similarArtists = similarArtists.filter { !Hidden.isHidden(it.artist) }.map { s -> s.copy(artists = s.artists.filter { !Hidden.isHidden(it.name) }) }.filter { it.artists.isNotEmpty() },
+            now = now?.copy(songs = now.songs.clean())?.takeIf { it.songs.size >= 5 }
+        )
+    }
 }
 
 /**
@@ -75,6 +89,7 @@ object TasteEngine {
     // ------------------------------------------------------------------ Tus gustos
 
     @Volatile private var cached: Taste? = null
+    @Volatile private var cachedFor = -1L
     @Volatile private var shownMemory: ShownMemory? = null
 
     private fun shown(context: Context) = shownMemory ?: ShownMemory(File(context.filesDir, "shown.tsv")).also { shownMemory = it }
@@ -82,17 +97,17 @@ object TasteEngine {
     /** Se guardan 2 minutos: el autoplay los pide a menudo y leer un año de escuchas tiene su coste. */
     fun taste(context: Context, db: PlaylistDatabaseHelper, force: Boolean = false): Taste {
         val now = System.currentTimeMillis()
-        cached?.let { if (!force && now - it.now < 2 * 60 * 1000L) return it }
-        val hidden = db.getHidden()
+        val version = com.example.mussicbrave.Extras.version
+        cached?.let { if (!force && cachedFor == version && now - it.now < 2 * 60 * 1000L) return it }
         return Taste(
             listens = db.getPlayEvents(now - 365 * DAY, limit = 20_000).map { Listen(it.song, it.timestamp, it.listenedMs, it.durationMs, it.skipped) },
             liked = db.getLikedSongs(),
             playlists = db.getAllPlaylistSongs(),
-            hiddenSongs = hidden.filter { it.type == PlaylistDatabaseHelper.HIDDEN_SONG }.map { it.key }.toSet(),
-            hiddenArtists = hidden.filter { it.type == PlaylistDatabaseHelper.HIDDEN_ARTIST }.map { it.key }.toSet(),
+            hiddenSongs = Hidden.songs,
+            hiddenArtists = Hidden.artists,
             shown = shown(context).counts(),
             now = now
-        ).also { cached = it }
+        ).also { cached = it; cachedFor = version }
     }
 
     fun invalidateProfile() {
@@ -224,9 +239,10 @@ object TasteEngine {
     suspend fun compute(
         context: Context,
         db: PlaylistDatabaseHelper,
-        previous: HomeRecs?,
+        before: HomeRecs?,
         onProgress: suspend (HomeRecs) -> Unit = {}
     ): HomeRecs = withContext(Dispatchers.IO) {
+        val previous = before?.withoutHidden()
         YouTubeMusic.init(context)
         val taste = taste(context, db, force = true)
         val now = System.currentTimeMillis()

@@ -165,6 +165,26 @@ object DownloadFiles {
         put(c, id, null)
     }
 
+    /** Lo que ocupa el archivo de una descarga y cuándo se guardó. */
+    class Info(val bytes: Long, val saved: Long)
+
+    /** Los de todas las descargas, de una vez. */
+    fun info(c: Context): Map<String, Info> {
+        val byId = HashMap<Long, Info>()
+        if (Build.VERSION.SDK_INT >= 29) runCatching {
+            val columns = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DATE_ADDED)
+            c.contentResolver.query(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), columns, null, null, null)?.use { q ->
+                while (q.moveToNext()) byId[q.getLong(0)] = Info(q.getLong(1), q.getLong(2) * 1000)
+            }
+        }
+        val o = index(c); val all = HashMap<String, Info>()
+        for (id in o.keys()) {
+            val u = runCatching { Uri.parse(o.getString(id)) }.getOrNull() ?: continue
+            (if (u.scheme == "file") File(u.path.orEmpty()).takeIf { it.exists() }?.let { Info(it.length(), it.lastModified()) } else runCatching { byId[android.content.ContentUris.parseId(u)] }.getOrNull())?.let { all[id] = it }
+        }
+        return all
+    }
+
     /** Canciones descargadas que aún no tienen archivo. */
     fun missing(c: Context): List<Song> { val o = index(c); return OfflineDownloads.downloaded.value.values.filter { !o.has(it.id) && it.id !in OfflineDownloads.auto.value } }
 

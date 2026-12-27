@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.sp
 import com.example.mussicbrave.MusicCollection
 import com.example.mussicbrave.songsLabel
 import com.example.mussicbrave.Song
+import com.example.mussicbrave.SongList
+import com.example.mussicbrave.ui.components.PickBar
 import com.example.mussicbrave.YouTubeRepository
 import com.example.mussicbrave.ui.AppActions
 import com.example.mussicbrave.ui.LibraryState
@@ -115,7 +117,7 @@ fun CollectionScreen(
                         is MusicCollection.Mix -> YouTubeRepository.searchSongs(collection.category.searchQuery)
                         is MusicCollection.YtPlaylist -> YouTubeRepository.playlistSongs(collection.playlistId)
                         is MusicCollection.Radio -> com.example.mussicbrave.recommend.TasteEngine.radioFor(context, library.db, collection.seed)
-                            .ifEmpty { listOf(collection.seed) + YouTubeRepository.radio(collection.seed.id) }
+                            .ifEmpty { listOf(collection.seed) + com.example.mussicbrave.Hidden.filter(YouTubeRepository.radio(collection.seed.id)) }
                         is MusicCollection.ArtistAllSongs -> YouTubeRepository.artistAllSongs(collection.channelId)
                         else -> emptyList()
                     }
@@ -125,6 +127,7 @@ fun CollectionScreen(
             }
             loaded
         }
+        MusicCollection.Podcasts, is MusicCollection.Show, is MusicCollection.Folder -> emptyList() // tienen su propia pantalla
     }
 
     val fallbackColor = when (collection) {
@@ -163,6 +166,7 @@ fun CollectionScreen(
         is MusicCollection.Curated -> collection.subtitle
         is MusicCollection.Artist -> collection.name
         is MusicCollection.ArtistAllSongs -> tr("Todas las canciones de {0}, de la más nueva a la más antigua.", collection.name)
+        MusicCollection.Podcasts, is MusicCollection.Show, is MusicCollection.Folder -> ""
     }
 
     val listState = rememberLazyListState()
@@ -206,23 +210,21 @@ fun CollectionScreen(
     }
     // Buscar y ordenar dentro de la lista
     var filterText by rememberSaveable(collection.key) { mutableStateOf("") }
-    var sortMode by rememberSaveable(collection.key) { mutableIntStateOf(0) } // 0 original, 1 título, 2 artista
-    val shownSongs: List<Song>? = remember(songs, filterText, sortMode) {
-        songs?.let { list ->
-            val q = filterText.trim()
-            val filtered = if (q.isEmpty()) list else list.filter {
-                it.title.contains(q, ignoreCase = true) || it.artist.contains(q, ignoreCase = true)
-            }
-            when (sortMode) {
-                1 -> filtered.sortedBy { it.title.lowercase() }
-                2 -> filtered.sortedBy { it.artist.lowercase() }
-                else -> filtered
-            }
-        }
-    }
+    // En tus listas el orden elegido se recuerda
+    val sortPrefs = remember { context.getSharedPreferences("list_sort", android.content.Context.MODE_PRIVATE) }
+    val mine = collection is MusicCollection.UserPlaylist || collection is MusicCollection.Liked || collection is MusicCollection.Downloads
+    var chosenSort by rememberSaveable(collection.key) { mutableIntStateOf(if (mine) sortPrefs.getInt(collection.key, 0) else 0) }
+    val sortMode = if ((songs?.size ?: 0) >= 6) chosenSort else 0
+    val shownSongs: List<Song>? = remember(songs, filterText, sortMode) { songs?.let { SongList.sort(SongList.search(it, filterText), sortMode) } }
+
+    // Elegir varias
+    val pick = library.pick
+    val picking = pick.list == collection.key
+    androidx.activity.compose.BackHandler(picking) { pick.clear() }
+    androidx.compose.runtime.DisposableEffect(collection.key) { onDispose { if (pick.list == collection.key) pick.clear() } }
 
     val playThis: () -> Unit = {
-        val list = songs.orEmpty()
+        val list = shownSongs.orEmpty().ifEmpty { songs.orEmpty() } // en el orden en que se ve
         when {
             isThisSource -> controller.togglePlayPause()
             list.isNotEmpty() -> actions.play(list, if (controller.shuffle) list.indices.random() else 0, collection.title)
@@ -232,7 +234,7 @@ fun CollectionScreen(
     Box(Modifier.fillMaxSize().background(SpotifyBackground)) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(bottom = bottomPadding),
+            contentPadding = PaddingValues(bottom = bottomPadding + if (picking) 120.dp else 0.dp),
             modifier = Modifier.fillMaxSize()
         ) {
             item(key = "header") {
@@ -278,6 +280,7 @@ fun CollectionScreen(
                             )
                             is MusicCollection.Radio -> RadioCover(collection.seed, coverModifier.clip(coverShape))
                             is MusicCollection.ArtistAllSongs -> Artwork(collection.avatarUrl, coverModifier, CircleShape)
+                            MusicCollection.Podcasts, is MusicCollection.Show, is MusicCollection.Folder -> Unit
                         }
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
@@ -448,7 +451,16 @@ fun CollectionScreen(
                                 text = filterText,
                                 onTextChange = { filterText = it },
                                 sortMode = sortMode,
-                                onSortChange = { sortMode = it }
+                                onSortChange = { mode ->
+                                    chosenSort = mode
+                                    if (mine) sortPrefs.edit().apply { if (mode == 0) remove(collection.key) else putInt(collection.key, mode) }.apply()
+                                },
+                                // En «Tus me gusta» lo último ya va delante
+                                reversedLabel = when (collection) {
+                                    is MusicCollection.UserPlaylist -> tr("Añadidas recientemente")
+                                    MusicCollection.Liked -> tr("Las más antiguas primero")
+                                    else -> null
+                                }
                             )
                         }
                     }
@@ -471,10 +483,12 @@ fun CollectionScreen(
                         isCurrent = controller.currentSong?.id == song.id,
                         isPlaying = controller.isPlaying,
                         isLiked = library.isLiked(song.id),
-                        onClick = { actions.play(list, index, collection.title) },
+                        onClick = { if (picking) pick.toggle(collection.key, song.id) else actions.play(list, index, collection.title) },
                         onMore = { actions.showSongOptions(song, collection) },
                         modifier = Modifier.animateItem().staggeredEnter(index),
-                        number = index + 1
+                        number = index + 1,
+                        picked = if (picking) song.id in pick.ids else null,
+                        onRemove = (collection as? MusicCollection.UserPlaylist)?.let { pl -> { actions.removeFromPlaylist(pl, song) } }
                     )
                     }
                 }
@@ -518,6 +532,11 @@ fun CollectionScreen(
                 }
             }
         }
+
+        PickBar(
+            collection, SongList.sort(songs.orEmpty(), sortMode).filter { it.id in pick.ids }.distinctBy { it.id },
+            shownSongs.orEmpty().map { it.id }.distinct(), library, actions, Modifier.align(Alignment.BottomCenter)
+        )
 
         // Barra superior que aparece con color al hacer scroll
         val barColor = lerp(accent, Color.Black, 0.5f)
@@ -611,6 +630,7 @@ private fun EmptyCollection(collection: MusicCollection, actions: AppActions) {
             is MusicCollection.ArtistAllSongs ->
                 tr("No se ha podido cargar") to tr("Comprueba tu conexión e inténtalo de nuevo.")
             is MusicCollection.Curated -> tr("Aún no hay recomendaciones") to tr("Escucha algo de música y vuelve en un rato.")
+            MusicCollection.Podcasts, is MusicCollection.Show, is MusicCollection.Folder -> "" to ""
         }
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
         Text(text, color = SpotifyTextSecondary, textAlign = TextAlign.Center)
@@ -660,8 +680,8 @@ fun RadioCover(seed: Song, modifier: Modifier = Modifier) {
 
 /** Campo para buscar dentro de la lista y botón para cambiar el orden. */
 @Composable
-private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: Int, onSortChange: (Int) -> Unit) {
-    val sortLabels = listOf(tr("Orden de la lista"), tr("Título"), tr("Artista"))
+private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: Int, onSortChange: (Int) -> Unit, reversedLabel: String?) {
+    val sortLabels = listOfNotNull(tr("Orden de la lista"), tr("Título"), tr("Artista"), reversedLabel)
     Row(
         Modifier
             .fillMaxWidth()

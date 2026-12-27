@@ -1,5 +1,10 @@
 package com.example.mussicbrave.ui.player
 
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.Canvas
 import com.example.mussicbrave.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -94,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
 import com.example.mussicbrave.PcLink
 import com.example.mussicbrave.Lyrics
 import com.example.mussicbrave.LyricsTranslator
@@ -119,10 +125,10 @@ import kotlinx.coroutines.launch
 /** Pasa lo que suena al PC vinculado (misma canción y segundo) y pausa el móvil. */
 fun handOffToPc(ctx: android.content.Context, controller: PlayerController, scope: kotlinx.coroutines.CoroutineScope, onDone: () -> Unit = {}) {
     scope.launch {
-        val queue = controller.queue
-        val idx = controller.currentIndex
+        // Lo que suena y lo que viene, en el orden en que iba a sonar (también con el aleatorio)
+        val queue = listOfNotNull(controller.currentSong) + controller.upcoming()
         val pos = controller.currentPositionMs
-        val ok = PcLink.playOnPc(ctx, queue.drop(idx), 0, controller.source.ifBlank { tr("Desde el móvil") }, pos)
+        val ok = PcLink.playOnPc(ctx, queue, 0, controller.source.ifBlank { tr("Desde el móvil") }, pos)
         if (ok) {
             controller.pause()
             android.widget.Toast.makeText(ctx, tr("Sonando en ") + PcLink.linkedName, android.widget.Toast.LENGTH_SHORT).show()
@@ -206,12 +212,16 @@ fun NowPlayingScreen(
                 )
             }
     ) {
-        CoverBackdrop(song.thumbnailUrl, rememberTicker(controller.isPlaying, 30), Modifier.fillMaxSize())
+        val wide = maxWidth > maxHeight * 1.1f
+        // La portada en movimiento llenando la pantalla (Ajustes → Portada en movimiento)
+        val screen = controller.coverMode == CoverMode.SCREEN && !wide && !video && !com.example.mussicbrave.Podcasts.isEpisode(song.id)
+        if (screen) ScreenCover(controller, song, lyricsOpen, maxHeight)
+        else CoverBackdrop(song.thumbnailUrl, rememberTicker(controller.isPlaying, 30), Modifier.fillMaxSize())
         val controls by animateFloatAsState(if (awake) 1f else 0f, tween(if (awake) 180 else 700), label = "controls")
         val p = Pieces(controller, library, song, accent, onOpenQueue, onOpenSleepTimer, onGoToArtist, onMore, onShare)
         val setVideo = { on: Boolean -> video = on; if (!on) controller.useSongs(current = true) }
-        if (maxWidth > maxHeight * 1.1f) Wide(p, lyrics, video, controls, maxWidth, maxHeight, setVideo, onClose)
-        else Tall(p, lyrics, video, lyricsOpen, if (lyricsOpen) controls else 1f, { lyricsOpen = !lyricsOpen }, setVideo, onClose)
+        if (wide) Wide(p, lyrics, video, controls, maxWidth, maxHeight, setVideo, onClose)
+        else Tall(p, lyrics, video, screen, lyricsOpen, if (lyricsOpen) controls else 1f, { lyricsOpen = !lyricsOpen }, setVideo, onClose)
     }
 }
 
@@ -225,7 +235,7 @@ private class Pieces(
 
 @Composable
 private fun Tall(
-    p: Pieces, lyrics: LyricsState, video: Boolean, lyricsOpen: Boolean, controls: Float, toggleLyrics: () -> Unit, setVideo: (Boolean) -> Unit, onClose: () -> Unit
+    p: Pieces, lyrics: LyricsState, video: Boolean, screen: Boolean, lyricsOpen: Boolean, controls: Float, toggleLyrics: () -> Unit, setVideo: (Boolean) -> Unit, onClose: () -> Unit
 ) = BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
     val density = LocalDensity.current
     val all = maxHeight
@@ -259,7 +269,7 @@ private fun Tall(
     else Box(
         Modifier.graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = coverX.toPx(); translationY = coverY.toPx() }.size(big)
             .then(if (lyricsOpen) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = toggleLyrics) else Modifier)
-    ) { BigCover(p, lerp(26.dp, 17.dp / scale, t), lyricsOpen) }
+    ) { BigCover(p, lerp(26.dp, 17.dp / scale, t), lyricsOpen, if (screen) t else 1f) }
 
     // Título: debajo de la portada, o a su lado cuando está recogida
     val beside = if (video) 0f else t
@@ -345,9 +355,27 @@ private fun Title(p: Pieces, size: Float, artist: Float, modifier: Modifier) = A
     }
 }
 
-/** La portada: se desliza a los lados para cambiar de canción y con dos toques da «me gusta». */
+/** La portada llenando la pantalla, con lo de arriba y lo de abajo oscurecido para que se lea bien. */
 @Composable
-private fun BigCover(p: Pieces, corner: Dp, quiet: Boolean) {
+private fun ScreenCover(controller: PlayerController, song: Song, lyricsOpen: Boolean, high: Dp) = Box(Modifier.fillMaxSize().clipToBounds(), Alignment.Center) {
+    AnimatedContent(song, transitionSpec = { fadeIn(tween(450)) togetherWith fadeOut(tween(450)) }, label = "screen") { s ->
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            LivingCover(s, controller, live = s.id == song.id, RectangleShape, Modifier.requiredSize(high), screen = true)
+        }
+    }
+    val dark by animateFloatAsState(if (lyricsOpen) 0.68f else 0f, tween(350), label = "dark")
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.62f), 0.10f to Color.Black.copy(alpha = 0.50f), 0.24f to Color.Transparent, 0.42f to Color.Transparent, 0.62f to Color.Black.copy(alpha = 0.62f), 0.76f to Color.Black.copy(alpha = 0.80f), 1f to Color.Black.copy(alpha = 0.88f)))
+        if (dark > 0f) drawRect(Color.Black, alpha = dark)
+    }
+}
+
+/**
+ * La portada: se desliza a los lados para cambiar de canción y con dos toques da «me gusta». [seen]: 0 cuando ya se
+ * ve llenando la pantalla ([ScreenCover]) y aquí solo quedan los gestos.
+ */
+@Composable
+private fun BigCover(p: Pieces, corner: Dp, quiet: Boolean, seen: Float = 1f) {
     val controller = p.controller; val song = p.song
     val rest by animateFloatAsState(if (controller.isPlaying || quiet) 1f else 0.9f, spring(dampingRatio = 0.65f, stiffness = 200f), label = "rest")
     var hearts by remember { mutableIntStateOf(0) }
@@ -378,7 +406,8 @@ private fun BigCover(p: Pieces, corner: Dp, quiet: Boolean) {
             label = "cover"
         ) { s ->
             val shape = RoundedCornerShape(corner)
-            LivingCover(s, controller, live = !quiet && s.id == song.id, shape, Modifier.fillMaxSize().graphicsLayer { scaleX = rest; scaleY = rest })
+            if (seen > 0f) LivingCover(s, controller, live = !quiet && seen == 1f && s.id == song.id, shape, Modifier.fillMaxSize().graphicsLayer { scaleX = rest; scaleY = rest; alpha = seen })
+            else Spacer(Modifier.fillMaxSize())
         }
         if (heart.value > 0f) Icon(
             Ico.Favorite, null, tint = Color.White,
@@ -409,8 +438,11 @@ private fun Modifier.swipeToSkip(onNext: () -> Unit, onPrevious: () -> Unit): Mo
 @Composable
 private fun Transport(p: Pieces, size: Dp, modifier: Modifier) = Row(modifier, Arrangement.SpaceBetween, Alignment.CenterVertically) {
     val c = p.controller
+    // En un episodio, en lugar de aleatorio y repetir: atrás 15 s y adelante 30 s
+    val episode = com.example.mussicbrave.Podcasts.isEpisode(p.song.id)
     // Aleatorio → aleatorio inteligente → apagado
-    Box(
+    if (episode) Jump("−15", tr("Atrás 15 segundos")) { c.seek((c.estimatedPosition() - 15f).coerceAtLeast(0f)) }
+    else Box(
         Modifier.size(48.dp).bounceClick(0.8f) { c.cycleShuffle() }.semantics {
             contentDescription = tr("Aleatorio")
             stateDescription = if (c.smartShuffle) tr("Aleatorio inteligente") else if (c.shuffle) tr("Activado") else tr("Desactivado")
@@ -420,11 +452,18 @@ private fun Transport(p: Pieces, size: Dp, modifier: Modifier) = Row(modifier, A
     Skip(Ico.SkipPrevious, tr("Anterior"), size) { c.previous() }
     PlayCircleButton(c.isPlaying, { c.togglePlayPause() }, size = size, containerColor = Color.White, contentColor = Color.Black)
     Skip(Ico.SkipNext, tr("Siguiente"), size) { c.next() }
-    val on by animateColorAsState(if (c.repeat) SpotifyGreen else Bright, label = "repeat")
-    Box(Modifier.size(48.dp).bounceClick(0.8f) { c.repeat = !c.repeat }.semantics { stateDescription = if (c.repeat) tr("Activado") else tr("Desactivado") }, Alignment.Center) {
-        Icon(if (c.repeat) Ico.RepeatOne else Ico.Repeat, tr("Repetir"), tint = on, modifier = Modifier.size(24.dp))
+    val on by animateColorAsState(if (c.repeat != Player.REPEAT_MODE_OFF) SpotifyGreen else Bright, label = "repeat")
+    if (episode) Jump("+30", tr("Adelante 30 segundos")) { c.seek((c.estimatedPosition() + 30f).coerceAtMost((c.duration - 1f).coerceAtLeast(0f))) }
+    else Box(Modifier.size(48.dp).bounceClick(0.8f) { c.cycleRepeat() }.semantics {
+        stateDescription = when (c.repeat) { Player.REPEAT_MODE_ONE -> tr("Solo esta canción"); Player.REPEAT_MODE_ALL -> tr("Toda la cola"); else -> tr("Desactivado") }
+    }, Alignment.Center) {
+        Icon(if (c.repeat == Player.REPEAT_MODE_ONE) Ico.RepeatOne else Ico.Repeat, tr("Repetir"), tint = on, modifier = Modifier.size(24.dp))
     }
 }
+
+@Composable
+private fun Jump(text: String, description: String, onClick: () -> Unit) =
+    Box(Modifier.size(48.dp).bounceClick(0.8f, onClick).semantics { contentDescription = description }, Alignment.Center) { Text(text, color = Bright, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 
 @Composable
 private fun Skip(icon: ImageVector, description: String, size: Dp, onClick: () -> Unit) =
@@ -446,10 +485,21 @@ private fun Actions(p: Pieces, lyricsOpen: Boolean, toggleLyrics: () -> Unit) {
         if (sending) Box(Modifier.size(46.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)) }
         else GlassIcon(Ico.Cast, tr("Escuchar en otro aparato"), active = casting != null) { choosing = true }
         if (choosing) com.example.mussicbrave.ui.DevicesSheet({ sending = true; handOffToPc(context, p.controller, scope) { sending = false } }) { choosing = false }
+        if (com.example.mussicbrave.Podcasts.isEpisode(p.song.id)) SpeedButton(p.controller)
         SleepButton(timer, p.onOpenSleepTimer)
         GlassIcon(Ico.Share, tr("Compartir")) { p.onShare(p.song) }
         GlassIcon(Ico.QueueMusic, tr("Cola"), onClick = p.onOpenQueue)
     }
+}
+
+/** La velocidad de los pódcasts: cada toque, la siguiente. */
+@Composable
+private fun SpeedButton(controller: PlayerController) {
+    val all = com.example.mussicbrave.Podcasts.speeds; val now = com.example.mussicbrave.Podcasts.speed
+    Box(
+        Modifier.size(46.dp).bounceClick(0.85f) { controller.changeSpeed(all[(all.indexOf(now) + 1) % all.size]) }.semantics { contentDescription = tr("Velocidad") },
+        Alignment.Center
+    ) { Text(com.example.mussicbrave.speedLabel(now), color = if (now == 1f) Color.White else SpotifyGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
 
 @Composable

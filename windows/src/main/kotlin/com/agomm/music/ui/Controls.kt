@@ -137,6 +137,26 @@ fun ShuffleButton(active: Boolean, size: Dp, inactive: Color = TextSub, smart: B
     }
 }
 
+/** Repetir, a juego con el aleatorio: verde con su puntito cuando repite la cola, y con un «1» si es solo esta. */
+@Composable
+fun RepeatButton(mode: com.agomm.music.Player.Repeat, size: Dp, inactive: Color = TextSub, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val on = mode != com.agomm.music.Player.Repeat.OFF
+    val tint by animateColorAsState(if (on) Green else if (hovered) Color.White else inactive)
+    val dot by animateDpAsState(if (on) 4.dp else 0.dp)
+    Column(
+        Modifier.size(size + 16.dp).hoverable(src).bounceClick(0.8f, 1.08f, onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+    ) {
+        val one = mode == com.agomm.music.Player.Repeat.ONE
+        Icon(if (one) Ico.RepeatOne else Ico.Repeat, if (one) tr("Repetir esta canción") else if (on) tr("Repetir la cola") else tr("Repetir"), tint = tint, modifier = Modifier.size(size))
+        Spacer(Modifier.height(3.dp))
+        Box(Modifier.size(dot).clip(CircleShape).background(Green))
+    }
+}
+
 /**
  * Me gusta como en el móvil: el corazón da un saltito, se pone verde y suelta un anillo de puntitos
  * (al quitarlo se encoge un momento).

@@ -24,7 +24,7 @@ data class Song(
     }
 }
 
-private val imageHosts = listOf("ytimg.com", "googleusercontent.com", "ggpht.com", "gstatic.com", "youtube.com", "scdn.co")
+private val imageHosts = listOf("ytimg.com", "googleusercontent.com", "ggpht.com", "gstatic.com", "youtube.com", "scdn.co", "sndcdn.com")
 
 /** Solo portadas por https de los servicios de música: nada que llegue de fuera puede hacer que el PC abra otra dirección. */
 fun safeImage(url: String): String? {
@@ -58,7 +58,7 @@ fun songsLabel(count: Int) = if (count == 1) tr("1 canción") else tr("{0} canci
 fun formatTime(ms: Long): String {
     if (ms < 0) return "0:00"
     val total = ms / 1000
-    return "%d:%02d".format(total / 60, total % 60)
+    return if (total >= 3600) "%d:%02d:%02d".format(total / 3600, total / 60 % 60, total % 60) else "%d:%02d".format(total / 60, total % 60)
 }
 
 /** Carpetas de la app en %LOCALAPPDATA%\AgommMusic */
@@ -69,4 +69,10 @@ object AppDirs {
     }
     val audio: File by lazy { File(base, "audio").apply { mkdirs() } }
     val data: File by lazy { File(base, "data").apply { mkdirs() } }
+}
+
+/** [now] con [song] otra vez en su sitio: detrás de la que tenía delante en [before]. */
+fun putBack(now: List<Song>, before: List<Song>, song: Song): List<Song> {
+    val at = before.take(before.indexOfFirst { it.id == song.id }).asReversed().firstNotNullOfOrNull { p -> now.indexOfFirst { it.id == p.id }.takeIf { it >= 0 } }?.plus(1) ?: 0
+    return now.take(at) + song + now.drop(at)
 }

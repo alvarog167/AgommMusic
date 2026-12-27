@@ -23,7 +23,14 @@ class AgommApp : Application(), ImageLoaderFactory {
         runCatching { LyricsRepository.init(this) }
         runCatching { LyricsTranslator.init(filesDir) }
         com.example.mussicbrave.playback.SongSound.init(this)
+        runCatching { Podcasts.init(java.io.File(filesDir, "podcasts.json")) }
         runCatching { AccountSync.init(this) }
+        runCatching {
+            Extras.init(java.io.File(filesDir, "extras.json"), { CloudAccount.email != null && !CloudAccount.mustChange }) { CloudAccount.authed("/acc/x", it) }
+            Podcasts.share()
+            Backup.moveHidden(this)
+        }
+        runCatching { com.example.mussicbrave.playback.Assistant.init(this) }
         JamAndroid.init(this)
         // Tras actualizar la app Android borra sus tareas: volvemos a programar la sincronización con el PC
         if (PcLink.current(this) != null) runCatching { PcSyncJob.schedule(this) }

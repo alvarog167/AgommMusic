@@ -11,6 +11,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -64,6 +65,7 @@ fun main(args: Array<String>) {
     Downloads.migrate()
     Updater.start()
     Presence.start()
+    Chores.start()
 
     application {
         val state = rememberWindowState(size = DpSize(1320.dp, 860.dp), position = WindowPosition.PlatformDefault)
@@ -85,25 +87,7 @@ fun main(args: Array<String>) {
             title = Player.current?.takeIf { Player.isPlaying }?.let { it.title + " · " + it.artist + " — AgommMusic" } ?: "AgommMusic",
             icon = painterResource("icon.png"),
             state = state,
-            onKeyEvent = { e ->
-                if (e.type != KeyEventType.KeyDown) return@Window false
-                when {
-                    e.key == Key.Spacebar && !Nav.textFocused && Nav.screen != Screen.Search && Nav.addToPlaylist == null -> { Player.toggle(); true }
-                    e.key == Key.Escape && com.agomm.music.ui.Nav.nowPlaying -> { com.agomm.music.ui.Nav.nowPlaying = false; true }
-                    e.key == Key.MediaPlayPause -> { Player.toggle(); true }
-                    e.key == Key.MediaNext || (e.isCtrlPressed && e.key == Key.DirectionRight) -> { Player.next(); true }
-                    e.key == Key.MediaPrevious || (e.isCtrlPressed && e.key == Key.DirectionLeft) -> { Player.previous(); true }
-                    e.isAltPressed && e.key == Key.DirectionLeft -> { Nav.back(); true }
-                    e.isCtrlPressed && e.key == Key.L -> { Nav.go(Screen.Search); true }
-                    e.isCtrlPressed && e.key == Key.K -> { com.agomm.music.ui.Nav.showSwitcher = !com.agomm.music.ui.Nav.showSwitcher; true }
-                    e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> { com.agomm.music.ui.Nav.showShortcuts = true; true }
-                    e.isCtrlPressed && e.key == Key.DirectionUp -> { Player.changeVolume(Player.volume + 0.05f); true }
-                    e.isCtrlPressed && e.key == Key.DirectionDown -> { Player.changeVolume(Player.volume - 0.05f); true }
-                    e.isCtrlPressed && e.key == Key.S -> { Player.cycleShuffle(); true }
-                    e.isCtrlPressed && e.key == Key.F -> { if (Player.current != null) com.agomm.music.ui.Nav.nowPlaying = true; true }
-                    else -> false
-                }
-            }
+            onKeyEvent = ::shortcut
         ) {
             window.minimumSize = java.awt.Dimension(980, 640)
             // Barra de título integrada en la app (antes de que se vea la ventana)
@@ -205,8 +189,18 @@ var windowShown by androidx.compose.runtime.mutableStateOf(true)
 
 fun notifySong(song: Song) {
     if (!Settings.songNotifications || windowFocused) return
+    notice = null
     trayIcon?.let { it.toolTip = "AgommMusic · " + song.title; it.displayMessage(song.title, song.artist, java.awt.TrayIcon.MessageType.NONE) }
 }
+
+/** Ha salido algo en los pódcasts que sigues. Tocar el aviso lleva a ellos. */
+fun notifyEpisodes(new: List<Podcasts.Fresh>) {
+    if (!Settings.episodeNotifications) return
+    val (title, text) = newsLabel(new)
+    if (windowFocused) Nav.toast(title) else { notice = System.currentTimeMillis(); trayIcon?.displayMessage(title, text, java.awt.TrayIcon.MessageType.NONE) }
+}
+/** Cuándo salió el último aviso de episodios. */
+private var notice: Long? = null
 
 /** Icono en la bandeja de Windows: reproducir/pausar, siguiente, abrir y salir. */
 private fun setupTray(onOpen: () -> Unit): java.awt.TrayIcon? {
@@ -227,8 +221,43 @@ private fun setupTray(onOpen: () -> Unit): java.awt.TrayIcon? {
     item(tr("Salir")) { if (Jam.active) { Jam.leave(); Thread.sleep(450) }; LinkServer.stop(); Runtime.getRuntime().halt(0) }
     val icon = java.awt.TrayIcon(img, "AgommMusic", menu)
     icon.isImageAutoSize = true
-    icon.addActionListener { javax.swing.SwingUtilities.invokeLater { onOpen() } }
+    icon.addActionListener { javax.swing.SwingUtilities.invokeLater {
+        onOpen()
+        if (System.currentTimeMillis() - (notice ?: 0) < 60_000) { Nav.nowPlaying = false; Nav.go(com.agomm.music.ui.Screen.Podcasts) }
+        notice = null
+    } }
     java.awt.SystemTray.getSystemTray().add(icon)
     trayIcon = icon
     return icon
+}
+
+/** Los atajos de teclado de la ventana (los enseña F1). Devuelve si la tecla era uno. */
+internal fun shortcut(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+    if (e.type != KeyEventType.KeyDown) return false
+    return when {
+        e.key == Key.Spacebar && !Nav.textFocused && Nav.screen != Screen.Search && Nav.addToPlaylist == null -> { Player.toggle(); true }
+        e.key == Key.Escape && !Nav.nowPlaying && Nav.pick.list != null -> { Nav.pick.clear(); true }
+        e.isCtrlPressed && e.key == Key.A && !Nav.nowPlaying && !Nav.textFocused && Nav.pickAll != null -> { Nav.pickAll?.invoke(); true }
+        e.key == Key.Escape && com.agomm.music.ui.Nav.nowPlaying -> { com.agomm.music.ui.Nav.nowPlaying = false; true }
+        e.key == Key.MediaPlayPause -> { Player.toggle(); true }
+        e.key == Key.MediaNext || (e.isCtrlPressed && e.key == Key.DirectionRight) -> { Player.next(); true }
+        e.key == Key.MediaPrevious || (e.isCtrlPressed && e.key == Key.DirectionLeft) -> { Player.previous(); true }
+        e.isAltPressed && e.key == Key.DirectionLeft -> { Nav.back(); true }
+        e.isAltPressed && e.key == Key.DirectionRight -> { Nav.forward(); true }
+        e.isShiftPressed && !Nav.textFocused && Nav.screen != Screen.Search && Player.current != null && (e.key == Key.DirectionRight || e.key == Key.DirectionLeft) -> {
+            val to = Player.positionMs + if (e.key == Key.DirectionRight) 10_000 else -10_000
+            Player.seek(to.coerceIn(0, (Player.durationMs - 1000).coerceAtLeast(0))); true
+        }
+        e.isCtrlPressed && e.key == Key.R -> { Player.cycleRepeat(); true }
+        e.isCtrlPressed && e.key == Key.M -> { Player.toggleMute(); true }
+        e.isCtrlPressed && e.key == Key.G -> { Player.current?.let { com.agomm.music.ui.toggleLike(it) }; true }
+        e.isCtrlPressed && e.key == Key.L -> { Nav.go(Screen.Search); true }
+        e.isCtrlPressed && e.key == Key.K -> { com.agomm.music.ui.Nav.showSwitcher = !com.agomm.music.ui.Nav.showSwitcher; true }
+        e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> { com.agomm.music.ui.Nav.showShortcuts = true; true }
+        e.isCtrlPressed && e.key == Key.DirectionUp -> { Player.changeVolume(Player.volume + 0.05f); true }
+        e.isCtrlPressed && e.key == Key.DirectionDown -> { Player.changeVolume(Player.volume - 0.05f); true }
+        e.isCtrlPressed && e.key == Key.S -> { Player.cycleShuffle(); true }
+        e.isCtrlPressed && e.key == Key.F -> { if (Player.current != null) com.agomm.music.ui.Nav.nowPlaying = true; true }
+        else -> false
+    }
 }

@@ -3,6 +3,7 @@ package com.agomm.music
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.agomm.music.ui.Nav
 import javafx.application.Platform
 import javafx.scene.media.Media
 import javafx.scene.media.MediaPlayer
@@ -48,7 +49,6 @@ object Player {
         private set
     var shuffle by mutableStateOf(false)
         private set
-    var error by mutableStateOf<String?>(null)
     var queueSource by mutableStateOf("")
         private set
     var volume by mutableStateOf(prefs.getFloat("volume", 0.7f))
@@ -73,12 +73,27 @@ object Player {
     /** Lo que suena de verdad. */
     private val heard: String? get() = clip ?: current?.id
 
+    enum class Repeat { OFF, ALL, ONE }
+    /** Repetir: nada, la cola entera o la que suena. */
+    var repeat by mutableStateOf(runCatching { Repeat.valueOf(prefs.get("repeat", "OFF")) }.getOrDefault(Repeat.OFF))
+        private set
+
+    /** Sin internet, esperando a que vuelva para seguir con la misma canción. */
+    var waiting by mutableStateOf(false)
+        private set
+
+    /** Lo que ya ha sonado de esta cola, para que el aleatorio no se deje nada ni lo repita. */
+    private val heardIds = HashSet<String>()
+
     private var player: MediaPlayer? = null
     private var loadJob: Job? = null
     private var originalOrder: List<Song> = emptyList()
     private val resolving = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<File>>()
 
     fun init() {
+        Podcasts.init(File(AppDirs.data, "podcasts.json"))
+        Extras.init(File(AppDirs.data, "extras.json"), { Account.email != null && !Account.mustChange }) { Account.post("/acc/x", it, auth = true) }
+        Podcasts.share()
         NewPipe.init(NewPipeDownloader.instance, Localization("es", "ES"), ContentCountry("ES"))
         runCatching { Platform.startup {} }
         Platform.setImplicitExit(false)
@@ -101,7 +116,10 @@ object Player {
                 delay(5000)
                 if (current != null) {
                     prefs.putLong("pos", positionMs)
+                    if (isPlaying && !isLoading) current?.let { Podcasts.tell(it.id, positionMs, durationMs) }
                     if (durationMs > 0) prefs.putLong("dur", durationMs)
+                    // La cola tal y como está, también si solo la has cambiado tú
+                    if (queue !== savedQueue || index != savedIndex) saveSession()
                 }
             }
         }
@@ -119,6 +137,7 @@ object Player {
         shuffle = shuffled
         smartJob?.cancel()
         smartIds = emptySet()
+        heardIds.clear()
         if (!shuffled) smartShuffle = false
         if (shuffled) {
             val first = songs[start.coerceIn(songs.indices)]
@@ -132,23 +151,52 @@ object Player {
         if (smartShuffle) addSmartSongs()
     }
 
+    /** Pone un episodio y, detrás, los que salieron después. Sigue por donde lo dejaste. */
+    fun playEpisode(list: List<Episode>, chosen: Episode, show: Podcast?) {
+        val q = episodesFrom(list, chosen)
+        Podcasts.know(q, show)
+        play(q.map { it.song }, 0, show?.name ?: tr("Pódcasts"))
+    }
+
     fun toggle() {
+        if (waiting) { // sin internet: ya no se espera
+            loadJob?.cancel()
+            waiting = false; isLoading = false; isPlaying = false
+            return
+        }
         val p = player
         if (p == null) {
             if (current != null) load(autoPlay = true)
             return
         }
-        if (isPlaying) fx { p.pause() } else fx { p.play() }
+        if (isPlaying) { fx { p.pause() }; current?.let { Podcasts.tell(it.id, positionMs, durationMs); if (Podcasts.isEpisode(it.id)) Extras.soon() } } else fx { p.play() }
         isPlaying = !isPlaying
     }
 
     fun next() {
-        if (index < queue.lastIndex) {
-            index++
+        val to = nextIndex()
+        if (to >= 0) {
+            index = to
             load(autoPlay = true)
         } else {
             autoplayRadio()
         }
+    }
+
+    /** La que viene después (repitiendo la cola, tras la última va la primera), o -1. */
+    private fun nextIndex(): Int = when {
+        index < queue.lastIndex -> index + 1
+        repeat == Repeat.ALL && queue.isNotEmpty() -> 0
+        else -> -1
+    }
+
+    /** Botón de repetir: apagado → toda la cola → solo esta → apagado. */
+    fun cycleRepeat() {
+        repeat = Repeat.entries[(repeat.ordinal + 1) % Repeat.entries.size]
+        prefs.put("repeat", repeat.name)
+        // Repetir la cola es repetir lo tuyo: fuera lo que se había añadido solo y aún no ha sonado
+        if (repeat == Repeat.ALL && index >= 0 && current?.id !in autoAdded) queue = queue.take(index + 1) + queue.drop(index + 1).filter { it.id !in autoAdded }
+        if (current != null) prefetch()
     }
 
     fun previous() {
@@ -241,27 +289,30 @@ object Player {
     fun toggleShuffle() {
         val cur = current ?: return
         shuffle = !shuffle
-        if (shuffle) {
-            val rest = queue.drop(index + 1).shuffled()
-            queue = queue.take(index + 1) + rest
-        } else {
-            val pos = originalOrder.indexOfFirst { it.id == cur.id }
-            if (pos >= 0) {
-                queue = originalOrder
-                index = pos
-            }
-        }
-    }
-
-    fun playNext(song: Song) {
-        if (current == null) return play(listOf(song))
-        queue = queue.take(index + 1).filter { it.id != song.id || it == current } + song + queue.drop(index + 1).filter { it.id != song.id }
+        if (shuffle) originalOrder = queue
+        val (q, at) = if (shuffle) QueueRules.shuffled(queue, index, heardIds + cur.id) else QueueRules.unshuffled(queue, index, originalOrder, autoAdded)
+        queue = q
+        index = at
         prefetch()
     }
 
-    fun addToQueue(song: Song) {
-        if (current == null) return play(listOf(song))
-        queue = queue + song
+    fun playNext(song: Song) = playNext(listOf(song))
+
+    fun playNext(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        if (current == null) return play(songs)
+        autoAdded -= songs.map { it.id }.toSet() // ahora las has elegido tú
+        queue = QueueRules.next(queue, index, songs)
+        prefetch()
+    }
+
+    fun addToQueue(song: Song) = addToQueue(listOf(song))
+
+    fun addToQueue(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        if (current == null) return play(songs)
+        autoAdded -= songs.map { it.id }.toSet()
+        queue = queue + songs
     }
 
     private var jamIds = emptySet<String>()
@@ -275,6 +326,7 @@ object Player {
             return
         }
         if (shuffle) { smartJob?.cancel(); smartShuffle = false; smartIds = emptySet(); shuffle = false } // con aleatorio, los votos no valdrían
+        repeat = Repeat.OFF
         queue = queue.take(index + 1) + songs + queue.drop(index + 1).filter { it.id !in jamIds && it.id !in want }
         jamIds = want
         prefetch()
@@ -292,10 +344,13 @@ object Player {
         if (i < index) index--
     }
 
-    /** Deja solo lo que suena ahora. */
-    fun clearUpcoming() {
-        if (index < 0) return
+    /** Deja solo lo que suena ahora. Devuelve cómo deshacerlo. */
+    fun clearUpcoming(): () -> Unit {
+        if (index < 0) return {}
+        val now = current
+        val next = queue.drop(index + 1)
         queue = queue.take(index + 1)
+        return { if (current?.id == now?.id) queue = queue.take(index + 1) + next }
     }
 
     /** Baja el volumen poco a poco y pausa (temporizador para dormir). */
@@ -356,19 +411,33 @@ object Player {
         val songs = runCatching { org.json.JSONArray(raw).songs() }.getOrNull().orEmpty()
         if (songs.isEmpty()) return
         queue = songs
-        originalOrder = songs
         index = prefs.getInt("index", 0).coerceIn(songs.indices)
+        // Con el aleatorio puesto, el orden de la lista va aparte
+        val order = runCatching { org.json.JSONArray(java.io.File(AppDirs.data, "order.json").readText()) }.getOrNull()
+        shuffle = order != null
+        val byId = songs.associateBy { it.id }
+        originalOrder = order?.let { o -> (0 until o.length()).mapNotNull { byId[o.optString(it)] } } ?: songs
         queueSource = prefs.get("source", "")
         positionMs = prefs.getLong("pos", 0)
         durationMs = prefs.getLong("dur", 0)
         resumeAt = positionMs
     }
 
+    private var savedQueue: List<Song>? = null
+    private var savedIndex = -1
+
     private fun saveSession() {
+        savedQueue = queue
+        savedIndex = index
         val start = (index - 50).coerceAtLeast(0)
         val part = queue.subList(start, (start + 300).coerceAtMost(queue.size))
         runCatching { java.io.File(AppDirs.data, "queue.json").writeText(part.toJsonArray().toString()) }
         prefs.putInt("index", index - start)
+        val order = java.io.File(AppDirs.data, "order.json")
+        runCatching {
+            if (shuffle) { val ids = part.mapTo(HashSet()) { it.id }; order.writeText(org.json.JSONArray(originalOrder.map { it.id }.filter { it in ids }).toString()) }
+            else order.delete()
+        }
         prefs.put("source", queueSource)
     }
 
@@ -380,7 +449,9 @@ object Player {
     /** Guarda cuánto rato sonó la canción anterior (para "Tu resumen"). */
     private fun flushListened() {
         val s = listenedSong
-        if (s != null && listenedMs > 0) PlayLog.record(s, listenedMs, listenedOf)
+        // Un pódcast no dice qué música te gusta, ni es música para tu resumen
+        if (s != null && listenedMs > 0 && Podcasts.isEpisode(s.id)) Podcasts.tell(s.id, positionMs, listenedOf)
+        else if (s != null && listenedMs > 0) PlayLog.record(s, listenedMs, listenedOf)
         listenedMs = 0
         listenedOf = 0
         listenedSong = current
@@ -390,15 +461,16 @@ object Player {
         val song = current ?: return
         loadJob?.cancel()
         swapJob?.cancel()
+        waiting = false
         clip = null
         cancelCrossfade()
         disposePlayer()
         flushListened()
+        if (resumeAt == 0L) resumeAt = Podcasts.resumeAt(song.id) // un episodio sigue por donde iba
         isLoading = true
         isPlaying = autoPlay
         positionMs = 0
         durationMs = 0
-        error = null
         loadJob = scope.launch {
             try {
                 // Con el videoclip a la vista, directamente con su audio si es distinto (sin él, el de la canción)
@@ -423,37 +495,60 @@ object Player {
                 }
                 if (autoPlay) fx { p.play() }
                 file.setLastModified(System.currentTimeMillis())
-                if (!Settings.privateSession) LibraryStore.recordPlay(song)
+                if (!Settings.privateSession && !Podcasts.isEpisode(song.id)) LibraryStore.recordPlay(song)
                 if (autoPlay) notifySong(song)
+                heardIds += song.id
                 saveSession()
                 prefetch()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 e.printStackTrace()
+                if (!withContext(Dispatchers.IO) { Online.check() }) return@launch waitForNet(song, autoPlay)
                 isLoading = false
-                error = "«" + song.title + tr("» no está disponible")
+                Nav.toast("«" + song.title + tr("» no está disponible"))
                 delay(1200)
                 if (current?.id == song.id) next()
             }
         }
     }
 
+    /**
+     * Sin internet: suena lo próximo que haya en el PC y, si no hay nada, se espera aquí mismo y sigue sola
+     * cuando vuelve. Si no, cada canción que falla pasaría a la siguiente y la cola se iría entera.
+     */
+    private suspend fun waitForNet(song: Song, autoPlay: Boolean) {
+        val saved = if (autoPlay) (index + 1..queue.lastIndex).firstOrNull { onDisk(queue[it].id) != null } else null
+        if (saved != null) {
+            Nav.toast(tr("Sin conexión: suena lo que tienes guardado en el PC"))
+            index = saved
+            return load(autoPlay = true)
+        }
+        Nav.toast(tr("Sin conexión: la música seguirá sola en cuanto vuelva"))
+        waiting = true
+        while (!withContext(Dispatchers.IO) { Online.check() }) delay(3000)
+        if (current?.id == song.id) load(autoPlay)
+    }
+
+    /** El audio de una canción si ya está en el PC (descargada o en la caché). */
+    private fun onDisk(id: String): File? = Downloads.fileFor(id) ?: File(AppDirs.audio, "$id.m4a").takeIf { it.exists() && it.length() > 10_000 }
+
     private fun attach(p: MediaPlayer, file: File) {
         fx { configureEq(p) }
         p.setOnEndOfMedia {
             scope.launch {
+                current?.let { Podcasts.tell(it.id, 0, durationMs, ended = true); if (Podcasts.isEpisode(it.id)) listenedMs = 0 }
                 if (SleepTimer.consumeEndOfSong()) {
                     isPlaying = false
                     fx { p.pause(); p.seek(Duration.ZERO) }
-                } else next()
+                } else if (repeat == Repeat.ONE) load(autoPlay = true) else next()
             }
         }
         p.setOnError {
             scope.launch {
                 if (player !== p) return@launch
                 file.delete()
-                if (clip != null) useSong() else { error = tr("No se ha podido reproducir"); next() }
+                if (clip != null) useSong() else { Nav.toast(tr("No se ha podido reproducir")); next() }
             }
         }
     }
@@ -494,7 +589,7 @@ object Player {
         swapJob = scope.launch {
             val done = try { swap(song, audioFile(song), null) { true } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
             // Sin conexión y sin guardar: sigue el videoclip, salvo que sea él el que ha fallado
-            if (!done && current?.id == song.id && player?.error != null) { error = tr("No se ha podido reproducir"); next() }
+            if (!done && current?.id == song.id && player?.error != null) { Nav.toast(tr("No se ha podido reproducir")); next() }
         }
     }
 
@@ -568,10 +663,11 @@ object Player {
         val secs = Settings.crossfadeSec
         if (secs <= 0 || Casting.active || fadeJob != null || !isPlaying || isLoading || durationMs <= 0) return
         if (durationMs - positionMs > secs * 1000L || durationMs < secs * 3000L) return
-        if (SleepTimer.endOfSong) return
-        val nextSong = queue.getOrNull(index + 1) ?: return
+        if (SleepTimer.endOfSong || repeat == Repeat.ONE) return
+        val to = nextIndex()
+        val nextSong = queue.getOrNull(to) ?: return
         if (videoShown && VideoStreams.known(nextSong.id)?.ownAudio == true) return // entrará con el audio de su videoclip
-        val nextFile = Downloads.fileFor(nextSong.id) ?: File(AppDirs.audio, nextSong.id + ".m4a").takeIf { it.exists() && it.length() > 10_000 } ?: return
+        val nextFile = onDisk(nextSong.id) ?: return
         val old = player ?: return
         val oldTarget = level(heard)
         val target = level(nextSong.id)
@@ -583,7 +679,8 @@ object Player {
         old.onEndOfMedia = null
         flushListened()
         swapJob?.cancel()
-        index++
+        index = to
+        heardIds += nextSong.id
         clip = null
         player = incoming
         attach(incoming, nextFile)
@@ -614,8 +711,9 @@ object Player {
 
     private fun prefetch() {
         extendAhead()
-        queue.getOrNull(index + 1)?.let { s -> scope.launch { runCatching { Loudness.fetch(s.id) }; runCatching { audioFile(s) } } }
-        if (videoShown) queue.getOrNull(index + 1)?.let { s -> scope.launch { VideoStreams.find(s.id).await()?.takeIf { it.ownAudio }?.let { clipFile(it); AudioSync.offsetsFor(s, it) } } }
+        if (current?.let { Podcasts.isEpisode(it.id) } == true) return // el siguiente episodio, cuando toque: son cientos de megas
+        queue.getOrNull(nextIndex())?.let { s -> scope.launch { runCatching { Loudness.fetch(s.id) }; runCatching { audioFile(s) } } }
+        if (videoShown) queue.getOrNull(nextIndex())?.let { s -> scope.launch { VideoStreams.find(s.id).await()?.takeIf { it.ownAudio }?.let { clipFile(it); AudioSync.offsetsFor(s, it) } } }
     }
 
     /** Las que se han añadido solas al acabarse la cola: no cuentan como elegidas por ti. */
@@ -628,12 +726,13 @@ object Player {
     /** Con la última de la cola sonando, busca ya las siguientes: así no hay silencio al acabar. */
     private fun extendAhead() {
         val seed = current ?: return
-        if (!Settings.autoplay || index != queue.lastIndex || (extendingFor == seed.id && extending?.isActive == true)) return
+        if (Podcasts.isEpisode(seed.id)) return
+        if (!Settings.autoplay || repeat == Repeat.ALL || index != queue.lastIndex || (extendingFor == seed.id && extending?.isActive == true)) return
         extending?.cancel()
         extendingFor = seed.id
         extending = scope.launch {
             val more = runCatching { Recommender.next(queue, index, chosen()) }.getOrDefault(emptyList())
-            if (more.isEmpty() || current?.id != seed.id || index != queue.lastIndex) return@launch
+            if (more.isEmpty() || current?.id != seed.id || index != queue.lastIndex || repeat == Repeat.ALL) return@launch
             autoAdded += more.map { it.id }
             queue = queue + more
             prefetch()
@@ -643,7 +742,7 @@ object Player {
     /** Al acabar la cola, sigue con canciones parecidas (como en el móvil). */
     private fun autoplayRadio() {
         val seed = current ?: return
-        if (!Settings.autoplay) {
+        if (!Settings.autoplay || Podcasts.isEpisode(seed.id)) {
             isPlaying = false
             player?.let { p -> fx { p.pause() } }
             return
@@ -666,16 +765,15 @@ object Player {
         }
     }
 
+    /** El audio de una canción, para oír un trozo aparte («Tu año»). */
+    internal suspend fun audioFor(song: Song): File = audioFile(song)
+
     private suspend fun audioFile(song: Song): File {
-        Downloads.fileFor(song.id)?.let { return it }
+        onDisk(song.id)?.let { return it }
         val file = File(AppDirs.audio, song.id + ".m4a")
-        if (file.exists() && file.length() > 10_000) return file
         val job = resolving.getOrPut(song.id) {
             scope.async(Dispatchers.IO) {
-                try { AudioFetcher.download(streamUrl(song.id), file) {} } catch (e: java.io.IOException) {
-                    // YouTube corta a algunos visitantes: con el que ya se sabe que funciona
-                    AudioFetcher.downloadParallel(VideoStreams.audioUrl(song.id) ?: throw e, file)
-                }
+                fetchAudio(song, file)
                 trimCache()
                 file
             }
@@ -687,9 +785,33 @@ object Player {
         }
     }
 
+    /** Baja el audio de [song] a [file]. Si YouTube no lo da, el de la misma canción en otro sitio (ver [Spare]). */
+    suspend fun fetchAudio(song: Song, file: File) {
+        if (SoundCloud.isOne(song.id)) return SoundCloud.save(SoundCloud.track(song.id), file)
+        try {
+            if (Podcasts.isEpisode(song.id)) AudioFetcher.downloadParallel(streamUrl(song.id), file, 12) // horas de audio
+            else fromYouTube(song.id, file)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (Podcasts.isEpisode(song.id) || Spare.offline(e)) throw e
+            val same = runCatching { Spare.onYouTube(song) { q -> YouTubeMusic.searchSongs(q).map { it.song to it.durationSec } } }.getOrDefault(Spare.Same(emptyList(), 0))
+            for (id in same.ids) if (runCatching { fromYouTube(id, file) }.isSuccess) return println("Respaldo de ${song.id}: YouTube $id")
+            val t = runCatching { Spare.onSoundCloud(song, same.seconds) }.getOrNull() ?: throw e
+            if (runCatching { SoundCloud.save(t, file) }.isFailure) throw e
+            println("Respaldo de ${song.id}: ${t.song.id} «${t.song.title}» de ${t.song.artist}")
+        }
+    }
+
+    private fun fromYouTube(id: String, file: File) = try { AudioFetcher.download(streamUrl(id), file) {} } catch (e: Exception) {
+        // YouTube corta a algunos visitantes: con el que ya se sabe que funciona
+        AudioFetcher.downloadParallel(runCatching { VideoStreams.audioUrl(id) }.getOrNull() ?: throw e, file)
+    }
+
     fun streamUrlFor(videoId: String): String = streamUrl(videoId)
 
     private fun streamUrl(videoId: String): String {
+        if (SoundCloud.isOne(videoId)) throw java.io.IOException("de SoundCloud: no hay una dirección única")
         val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         ex.fetchPage()
         val usable = ex.audioStreams.filter { !it.content.isNullOrBlank() && it.isUrl }

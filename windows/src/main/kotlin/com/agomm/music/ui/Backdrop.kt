@@ -70,7 +70,7 @@ internal suspend fun softCover(url: String?): SoftArt? {
             val bytes = com.agomm.music.http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { it.body!!.bytes() }
             val image = javax.imageio.ImageIO.read(bytes.inputStream()) ?: return@runCatching null
             // Las de YouTube (4:3) traen franjas negras arriba y abajo
-            val crop = if ("i.ytimg.com" in url) (minOf(image.width, image.height) * 0.74f).toInt() else minOf(image.width, image.height)
+            val crop = if ("i.ytimg.com/vi" in url) (minOf(image.width, image.height) * 0.74f).toInt() else minOf(image.width, image.height)
             val n = SOFT; val ch = Array(3) { FloatArray(n * n) }
             for (y in 0 until n) for (x in 0 until n) {
                 val x0 = (image.width - crop) / 2 + x * crop / n; val y0 = (image.height - crop) / 2 + y * crop / n; val s = (crop / n).coerceAtLeast(1)

@@ -8,6 +8,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
+import com.example.mussicbrave.Podcasts
 import com.example.mussicbrave.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +112,8 @@ object OfflineDownloads {
                 try {
                     // Un solo archivo: lo pasamos a Música/AgommMusic y quitamos la copia interna.
                     // Hasta entonces la canción ya suena desde la copia interna.
-                    if (song.id in _downloaded.value && DownloadFiles.export(appContext, song)) {
+                    // Los episodios se quedan en la interna: son enormes y no pintan nada entre la música.
+                    if (song.id in _downloaded.value && !Podcasts.isEpisode(song.id) && DownloadFiles.export(appContext, song)) {
                         runCatching { cache.removeResource(song.id) }
                     }
                 } catch (e: Exception) {
@@ -128,6 +130,9 @@ object OfflineDownloads {
 
     fun isDownloaded(id: String) = id in _downloaded.value
 
+    /** Las canciones que has descargado tú: ni las de los mixes del día ni los episodios. */
+    val music: List<Song> get() = _downloaded.value.values.filter { it.id !in _auto.value && !Podcasts.isEpisode(it.id) }
+
     /**
      * Antes cada descarga ocupaba el doble: una copia interna (para sonar) y otra como archivo
      * normal. Ahora hay un solo archivo. Al arrancar unificamos lo descargado antes: nos aseguramos
@@ -136,13 +141,19 @@ object OfflineDownloads {
     private fun migrateToSingleFile() {
         scope.launch {
             val cache = AudioCache.downloads(appContext)
+            // Copias que se quedaron a medias porque se cerró la app
+            runCatching { appContext.cacheDir.listFiles { f -> f.name.startsWith("export_") && f.lastModified() < System.currentTimeMillis() - 3_600_000 }?.forEach { it.delete() } }
+            val broken = ArrayList<Song>()
             _downloaded.value.values.filter { it.id !in _auto.value }.forEach { song ->
                 runCatching {
-                    val hasFile = DownloadFiles.has(appContext, song.id) || DownloadFiles.export(appContext, song)
-                    val hasCacheCopy = cache.getCachedBytes(song.id, 0, Long.MAX_VALUE) > 0
-                    if (hasFile && hasCacheCopy) cache.removeResource(song.id)
+                    val hasFile = DownloadFiles.has(appContext, song.id) || (!Podcasts.isEpisode(song.id) && DownloadFiles.export(appContext, song))
+                    val cached = cache.getCachedBytes(song.id, 0, Long.MAX_VALUE)
+                    if (hasFile) { if (cached > 0) cache.removeResource(song.id) }
+                    else if (cached < ContentMetadata.getContentLength(cache.getContentMetadata(song.id))) broken += song
                 }
             }
+            // Le falta un trozo (se cerró la app mientras se guardaba): se baja otra vez
+            if (broken.isNotEmpty()) { _downloaded.update { it - broken.map { s -> s.id }.toSet() }; saveIndex(); enqueue(broken) }
         }
     }
 
@@ -171,6 +182,7 @@ object OfflineDownloads {
             setAuto(_auto.value - kept.map { it.id }.toSet())
             kept.filter { isDownloaded(it.id) }.forEach { exportsInFlight.incrementAndGet(); exportQueue.trySend(it) }
         }
+        songs.forEach { if (Podcasts.isEpisode(it.id)) Podcasts.keep(it) }
         add(songs)
     }
 
@@ -234,6 +246,7 @@ object OfflineDownloads {
         _pending.update { it - ids }
         _failed.update { it - ids }
         if (_auto.value.any { it in ids }) setAuto(_auto.value - ids)
+        Podcasts.drop(ids)
         saveIndex(); savePending(); saveFailed()
         updateNotice()
     }
@@ -249,15 +262,17 @@ object OfflineDownloads {
 
     private fun updateNotice() {
         if (!::appContext.isInitialized) return
-        DownloadNotice.update(appContext, _pending.value.keys.count { it !in _auto.value }, _progress.value.filterKeys { it !in _auto.value }.values.maxOrNull() ?: 0f)
+        val left = _pending.value.keys.filter { it !in _auto.value }
+        DownloadNotice.update(appContext, left.size, left.all(Podcasts::isEpisode), _progress.value.filterKeys { it !in _auto.value }.values.maxOrNull() ?: 0f)
     }
 
     /** Devuelve true si la canción quedó descargada entera. */
     private fun downloadNow(song: Song): Boolean {
+        StreamResolver.know(song)
         val cache = AudioCache.downloads(appContext)
         val dataSource = CacheDataSource.Factory()
             .setCache(cache)
-            .setUpstreamDataSourceFactory(AudioCache.resolvingFactory())
+            .setUpstreamDataSourceFactory(AudioCache.resolvingFactory(appContext))
             .setCacheKeyFactory(AudioCache.keyFactory)
             .createDataSource()
         try {
@@ -433,15 +448,15 @@ private object DownloadNotice {
         return android.app.PendingIntent.getActivity(c, 0, i, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    fun update(c: Context, remaining: Int, currentProgress: Float) {
+    fun update(c: Context, remaining: Int, episodes: Boolean, currentProgress: Float) {
         val nm = c.getSystemService(android.app.NotificationManager::class.java) ?: return
         if (remaining <= 0) { runCatching { nm.cancel(PROGRESS_ID) }; return }
         if (!canNotify(c)) return
         ensureChannel(c)
-        val text = if (remaining == 1) tr("Queda 1 canción") else tr("Quedan {0} canciones", remaining)
+        val text = if (episodes) (if (remaining == 1) tr("Queda 1 episodio") else tr("Quedan {0} episodios", remaining)) else if (remaining == 1) tr("Queda 1 canción") else tr("Quedan {0} canciones", remaining)
         val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(com.example.mussicbrave.R.drawable.ic_notif_logo)
-            .setContentTitle(tr("Descargando música"))
+            .setContentTitle(if (episodes) tr("Descargando pódcasts") else tr("Descargando música"))
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

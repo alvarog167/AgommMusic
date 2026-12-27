@@ -368,22 +368,6 @@ fun ImportDialog(onDismiss: () -> Unit) {
 
 // ====================================================================== Tu resumen
 
-// ====================================================================== Ajustes extra
-
-@Composable
-fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.width(640.dp).clip(RoundedCornerShape(12.dp)).background(PanelHover).clickable { onChange(!checked) }.padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = TextMain, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = TextSub, fontSize = 13.sp)
-        }
-        Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Green, checkedThumbColor = Color.White))
-    }
-}
-
 @Suppress("unused") private val keepAlign = TextAlign.Center
 @Suppress("unused") private val keepHeight = Modifier.heightIn(max = 1.dp)
 @Suppress("unused") private fun keepDownloads() = Downloads.ids
@@ -396,12 +380,18 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
         tr("Espacio") to tr("Reproducir / pausa"),
         "Ctrl + → / ←" to tr("Siguiente / anterior"),
         tr("Ctrl + ↑ / ↓") to tr("Subir / bajar volumen"),
+        tr("Mayús + → / ←") to tr("Adelantar / atrasar 10 segundos"),
+        "Ctrl + M" to tr("Silenciar"),
         "Ctrl + S" to tr("Aleatorio"),
+        "Ctrl + R" to tr("Repetir"),
+        "Ctrl + G" to tr("Me gusta"),
         "Ctrl + L" to tr("Buscar"),
         "Ctrl + K" to tr("Ir rápido a playlist, canción o artista"),
         "Ctrl + F" to tr("Pantalla completa"),
-        "Esc" to tr("Salir de pantalla completa"),
-        "Alt + ←" to tr("Atrás"),
+        tr("Ctrl + clic / Mayús + clic") to tr("Elegir varias canciones de una lista"),
+        "Ctrl + A" to tr("Elegir todas las de la lista"),
+        "Esc" to tr("Salir de pantalla completa o dejar de elegir"),
+        "Alt + ← / →" to tr("Atrás / adelante"),
         "F1" to tr("Ver estos atajos")
     )
     AlertDialog(
@@ -450,7 +440,7 @@ internal fun UpNext() {
                                     Icon(Ico.AutoAwesome, tr("Recomendada"), tint = Green, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
                                 }
-                                ArtistLink(s.artist, TextMain.copy(alpha = 0.7f), 14.sp) { Nav.nowPlaying = false }
+                                ArtistLink(s.artist, TextMain.copy(alpha = 0.7f), 14.sp, s.id) { Nav.nowPlaying = false }
                             }
                         }
                     }

@@ -358,7 +358,7 @@ private fun Picker(
 ) {
     val liked = account.library.firstOrNull { it.id == null }
     val q = query.trim().lowercase()
-    fun matches(e: SpotifyAccount.Entry) = q.isEmpty() || e.name.lowercase().contains(q) || e.owner.lowercase().contains(q)
+    fun matches(e: SpotifyAccount.Entry) = com.example.mussicbrave.SongList.matches(q, e.name, e.owner)
     val playlists = account.library.filter { it.id != null }
     val mine = playlists.filter { it.owner.equals(account.name, ignoreCase = true) && matches(it) }
     val followed = playlists.filter { !it.owner.equals(account.name, ignoreCase = true) && matches(it) }

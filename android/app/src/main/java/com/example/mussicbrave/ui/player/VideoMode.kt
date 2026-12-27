@@ -132,7 +132,7 @@ fun VideoSurface(song: Song, controller: PlayerController, modifier: Modifier = 
                         abs(diff) > 60 -> 1f + (diff / 1000f).coerceIn(-0.12f, 0.12f)
                         else -> 1f
                     }
-                    if (video.playbackParameters.speed != speed) video.playbackParameters = PlaybackParameters(speed)
+                    (speed * controller.speed).let { if (video.playbackParameters.speed != it) video.playbackParameters = PlaybackParameters(it) }
                 }
                 // Acabó (es más corto que la canción) y se ha vuelto atrás
                 if (video.playbackState == Player.STATE_ENDED && target < video.duration - 1_000) video.seekTo(target + 200)

@@ -75,7 +75,7 @@ class ArtworkProvider : ContentProvider() {
 
     companion object {
         const val AUTHORITY = "com.example.mussicbrave.artwork"
-        private val ALLOWED_HOSTS = listOf("ytimg.com", "ggpht.com", "googleusercontent.com", "youtube.com")
+        private val ALLOWED_HOSTS = listOf("ytimg.com", "ggpht.com", "googleusercontent.com", "youtube.com", "sndcdn.com")
 
         private fun allowed(url: String) = Uri.parse(url).let { u -> u.scheme == "https" && ALLOWED_HOSTS.any { u.host == it || u.host.orEmpty().endsWith(".$it") } }
 

@@ -95,7 +95,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(song.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(2.dp))
-                        ArtistLink(song.artist, Color.White.copy(alpha = 0.62f), 17.sp) { Nav.nowPlaying = false }
+                        ArtistLink(song.artist, Color.White.copy(alpha = 0.62f), 17.sp, song.id) { Nav.nowPlaying = false }
                     }
                     LikeButton(LibraryStore.isLiked(song.id), 25.dp, Color.White.copy(alpha = 0.8f)) { toggleLike(song) }
                 }
@@ -109,10 +109,12 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                         Text(formatTime(dur), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                        ShuffleButton(Player.shuffle, 22.dp, Color.White.copy(alpha = 0.8f), Player.smartShuffle) { Player.cycleShuffle() }
+                        val episode = com.agomm.music.Podcasts.isEpisode(song.id)
+                        if (episode) JumpButton(-15) else ShuffleButton(Player.shuffle, 22.dp, Color.White.copy(alpha = 0.8f), Player.smartShuffle) { Player.cycleShuffle() }
                         ControlIcon(Ico.SkipPrevious, tr("Anterior"), 30.dp) { Player.previous() }
                         PlayCircleButton(Player.isPlaying, 60.dp, Player.isLoading && Player.isPlaying) { Player.toggle() }
                         ControlIcon(Ico.SkipNext, tr("Siguiente"), 30.dp) { Player.next() }
+                        if (episode) JumpButton(30) else RepeatButton(Player.repeat, 22.dp, Color.White.copy(alpha = 0.8f)) { Player.cycleRepeat() }
                         SleepTimerButton(Color.White.copy(alpha = 0.8f))
                     }
                 }
@@ -145,7 +147,7 @@ private fun BigCover(song: Song, size: Dp) {
     val scale by animateFloatAsState(if (Player.isPlaying) 1f else 0.94f, spring(dampingRatio = 0.7f, stiffness = 180f))
     val shape = RoundedCornerShape(20.dp)
     Box(Modifier.size(size).scale(scale).shadow(44.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)) {
-        Crossfade(song.thumbnailUrl, animationSpec = tween(500, easing = FastOutSlowInEasing)) { url -> Thumb(url, Modifier.fillMaxSize(), 20.dp) }
+        Crossfade(song.thumbnailUrl, animationSpec = tween(500, easing = FastOutSlowInEasing)) { url -> LivingCover(song, url, live = url == song.thumbnailUrl && !com.agomm.music.Podcasts.isEpisode(song.id)) }
     }
 }
 

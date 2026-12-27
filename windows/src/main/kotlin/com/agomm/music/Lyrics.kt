@@ -89,6 +89,7 @@ object LyricsRepository {
     private const val UNSURE_MS = 20L * 60 * 1000
 
     suspend fun lyricsFor(song: Song, durationSec: Float): Lyrics? = withContext(Dispatchers.IO) {
+        if (Podcasts.isEpisode(song.id)) return@withContext null // un pódcast no tiene letra
         cache[song.id]?.let { return@withContext it }
         if (song.id in missing) return@withContext null
         val saved = readDisk(song.id)

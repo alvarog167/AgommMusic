@@ -62,9 +62,11 @@ import androidx.compose.ui.unit.sp
 import com.example.mussicbrave.ArtistPage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.async
 import com.example.mussicbrave.AlbumInfo
 import com.example.mussicbrave.ArtistSummary
 import com.example.mussicbrave.MusicCollection
+import com.example.mussicbrave.Podcasts
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.YouTubeRepository
 import com.example.mussicbrave.ui.AppActions
@@ -86,7 +88,10 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 private sealed class ArtistLoad {
     data object Loading : ArtistLoad()
     data object Error : ArtistLoad()
-    data class Loaded(val page: ArtistPage, val summary: ArtistSummary?) : ArtistLoad()
+    /** [podcasts]: los que publica, si publica alguno. */
+    data class Loaded(val page: ArtistPage, val summary: ArtistSummary?, val podcasts: Podcasts.Channel?) : ArtistLoad()
+    /** Solo hace pódcasts: su perfil son ellos y todos sus episodios. */
+    data class OnlyPodcasts(val channel: Podcasts.Channel) : ArtistLoad()
 }
 
 @Composable
@@ -106,8 +111,17 @@ fun ArtistScreen(
             summary = YouTubeRepository.search(artist.name).artist
             summary?.channelId
         }
-        val page = channelId?.let { YouTubeRepository.artist(it) }
-        value = if (page != null) ArtistLoad.Loaded(page, summary) else ArtistLoad.Error
+        value = kotlinx.coroutines.coroutineScope {
+            val podcasts = async { channelId?.let { Podcasts.channel(it) } }
+            val music = async { channelId?.let { YouTubeRepository.artist(it) } }
+            val p = podcasts.await()
+            if (p?.only == true) { music.cancel(); return@coroutineScope ArtistLoad.OnlyPodcasts(p) }
+            music.await()?.let { ArtistLoad.Loaded(it, summary, p) } ?: ArtistLoad.Error
+        }
+    }
+    (load as? ArtistLoad.OnlyPodcasts)?.let { o ->
+        ShowScreen(o.channel.self.copy(name = o.channel.self.name.ifEmpty { artist.name }), controller, actions, followed, bottomPadding)
+        return
     }
 
     val loaded = load as? ArtistLoad.Loaded
@@ -285,6 +299,7 @@ fun ArtistScreen(
 
             when (val state = load) {
                 ArtistLoad.Loading -> items(6) { SongRowSkeleton() }
+                is ArtistLoad.OnlyPodcasts -> Unit
                 ArtistLoad.Error -> item(key = "error") {
                     Column(
                         Modifier
@@ -469,6 +484,20 @@ fun ArtistScreen(
                                 }
                             }
                         }
+                    }
+
+                    val shows = state.podcasts?.shows.orEmpty()
+                    if (shows.isNotEmpty()) {
+                        item(key = "pods-title") {
+                            Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.Bottom) {
+                                Box(Modifier.weight(1f)) { SectionTitle(tr("Pódcasts")) }
+                                Text(
+                                    tr("Todos los episodios"), color = SpotifyTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.bounceClick(0.93f) { actions.openCollection(MusicCollection.Show(state.podcasts!!.self)) }.padding(top = 8.dp, bottom = 12.dp)
+                                )
+                            }
+                        }
+                        item(key = "pods") { ShowShelf(shows, actions) }
                     }
 
                     if (page.playlists.isNotEmpty()) {

@@ -9,8 +9,8 @@ import androidx.media3.exoplayer.source.ShuffleOrder
 import com.example.mussicbrave.Song
 
 /**
- * La cola tal y como va a sonar, para el coche: con el aleatorio puesto, en el orden del aleatorio, y
- * moverla cambia de verdad lo que suena después. Todo en el hilo principal.
+ * La cola tal y como va a sonar, para la app y el coche: con el aleatorio puesto, en el orden del aleatorio,
+ * y moverla cambia de verdad lo que suena después. Todo en el hilo principal.
  */
 @OptIn(UnstableApi::class)
 object CarQueue {
@@ -52,6 +52,45 @@ object CarQueue {
         return true
     }
 
+    /**
+     * Mete canciones en la cola: [first] justo después de la que suena (si ya venía más adelante, se
+     * adelanta en vez de repetirse), si no, al final. Con el aleatorio, Media3 les daría un turno al azar, que
+     * hasta podría haber pasado ya: aquí van donde se ha pedido. [mixed]: repartidas entre las que quedan.
+     */
+    fun add(songs: List<Song>, first: Boolean = false, mixed: Boolean = false): Boolean {
+        val p = player ?: return false
+        if (p.mediaItemCount == 0 || songs.isEmpty()) return false
+        if (first) {
+            val ids = songs.mapTo(HashSet()) { it.id }
+            next(p).filter { p.getMediaItemAt(it).mediaId in ids }.sortedDescending().forEach { p.removeMediaItem(it) }
+        }
+        val before = turns(p)
+        val now = p.currentMediaItemIndex
+        val at = if (first) now + 1 else p.mediaItemCount
+        p.addMediaItems(at, songs.map { it.toMediaItem() })
+        if (p.shuffleModeEnabled) order(p, turnsAfterAdding(before, now, at, songs.size, first, mixed))
+        return true
+    }
+
+    /** Quita todo lo que venía detrás. Devuelve lo que había, en su orden. */
+    fun clear(): List<Song> {
+        val p = player ?: return emptyList()
+        val next = next(p)
+        val songs = next.map { p.getMediaItemAt(it).toSong() }
+        next.sortedDescending().forEach { p.removeMediaItem(it) }
+        return songs
+    }
+
+    /**
+     * Baraja la cola. Lo que ya ha sonado ([heard]) queda detrás de la actual y todo lo demás, delante: si no,
+     * Media3 le da a la que suena un turno al azar y las que caen antes no suenan nunca.
+     */
+    fun shuffle(heard: Set<String> = emptySet()) {
+        val p = player ?: return
+        if (!p.shuffleModeEnabled || p.mediaItemCount == 0) return
+        order(p, shuffledTurns((0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }, p.currentMediaItemIndex, heard))
+    }
+
     fun remove(at: Int): Boolean {
         val p = player ?: return false
         p.removeMediaItem(next(p).getOrNull(at) ?: return false)
@@ -64,4 +103,23 @@ object CarQueue {
         p.prepare()
         p.play()
     }
+}
+
+/** Los turnos del aleatorio: lo ya escuchado, la que suena y el resto, barajado. */
+internal fun shuffledTurns(ids: List<String>, now: Int, heard: Set<String>): List<Int> {
+    val (past, rest) = ids.indices.filter { it != now }.partition { ids[it] in heard && ids[it] != ids.getOrNull(now) }
+    return past + now + rest.shuffled()
+}
+
+/** Los turnos tras meter [count] canciones en la posición [at] de la lista ([turns], los de antes; [now], la que suena). */
+internal fun turnsAfterAdding(turns: List<Int>, now: Int, at: Int, count: Int, first: Boolean, mixed: Boolean): List<Int> {
+    val moved = turns.mapTo(ArrayList()) { if (it >= at) it + count else it }
+    val new = (at until at + count).toList()
+    val upcoming = moved.indexOf(if (now >= at) now + count else now) + 1
+    when {
+        first -> moved.addAll(upcoming, new)
+        mixed -> new.forEach { moved.add(kotlin.random.Random.nextInt(upcoming, moved.size + 1), it) }
+        else -> moved.addAll(new)
+    }
+    return moved
 }

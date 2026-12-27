@@ -129,9 +129,46 @@ object LibraryStore {
         addOp(JSONObject().put("type", "reorder").put("pl", uid).put("ids", JSONArray(songs.map { it.id })))
     }
 
-    fun removeFromPlaylist(playlistId: Long, songId: String) {
-        val uid = uidOf(playlistId) ?: return
+    /** Devuelve cómo deshacerlo: la canción vuelve a su sitio. */
+    fun removeFromPlaylist(playlistId: Long, songId: String): () -> Unit {
+        val uid = uidOf(playlistId) ?: return {}
+        val before = playlist(playlistId)?.songs.orEmpty()
         addOp(JSONObject().put("type", "remove").put("pl", uid).put("songId", songId))
+        return {
+            val now = playlist(playlistId)?.songs
+            val song = before.firstOrNull { it.id == songId }
+            if (now != null && song != null && addToPlaylist(playlistId, song)) reorderPlaylist(playlistId, putBack(now, before, song))
+        }
+    }
+
+    /** Quita varias de una vez. Devuelve cómo deshacerlo: cada una vuelve a su sitio. */
+    fun removeManyFromPlaylist(playlistId: Long, ids: Set<String>): () -> Unit {
+        val uid = uidOf(playlistId) ?: return {}
+        val before = playlist(playlistId)?.songs.orEmpty()
+        val gone = before.filter { it.id in ids }.distinctBy { it.id }
+        gone.forEach { addOp(JSONObject().put("type", "remove").put("pl", uid).put("songId", it.id)) }
+        return {
+            val now = playlist(playlistId)?.songs
+            if (now != null && addManyToPlaylist(playlistId, gone) > 0) {
+                reorderPlaylist(playlistId, gone.fold(now) { l, s -> if (l.any { it.id == s.id }) l else putBack(l, before, s) })
+            }
+        }
+    }
+
+    /** Aplica lo elegido en «Limpiar la biblioteca» (ver [LibraryCleaner]). */
+    fun clean(repeated: List<LibraryCleaner.Repeated>, gone: List<LibraryCleaner.Gone>) {
+        repeated.forEach { r -> r.shelf.id?.let { removeFromPlaylist(it, r.extra.id) } ?: run { if (isLiked(r.extra.id)) toggleLike(r.extra) } }
+        for (id in playlists.map { it.id }) for (g in gone) {
+            val songs = playlist(id)?.songs ?: continue
+            if (songs.none { it.id == g.song.id }) continue
+            g.other?.let { addToPlaylist(id, it) }
+            removeFromPlaylist(id, g.song.id)
+            if (g.other != null) reorderPlaylist(id, LibraryCleaner.swapped(songs, g.song.id, g.other))
+        }
+        for (g in gone) if (isLiked(g.song.id)) {
+            toggleLike(g.song)
+            g.other?.let { if (!isLiked(it.id)) toggleLike(it) }
+        }
     }
 
     fun createPlaylist(name: String): Long {
@@ -163,6 +200,14 @@ object LibraryStore {
         LanSync.own(JSONObject().put("type", "played").put("songs", JSONArray().put(song.toJson())).put("oid", oid))
         changed()
     }
+
+    fun clearHistory() = addOp(JSONObject().put("type", "clearhistory"))
+
+    /** Pide a la cuenta que lo borre todo (solo lo usa [AccountSync.clearLibrary]). */
+    fun askClear() { synchronized(lock) { pending += JSONObject().put("type", "clear") }; save() }
+
+    /** Si no llegó a mandarse, fuera: nada de borrar más tarde sin avisar. Devuelve true si seguía pendiente. */
+    fun forgetClear(): Boolean = synchronized(lock) { pending.removeAll { it.optString("type") == "clear" } }.also { if (it) save() }
 
     private fun addOp(op: JSONObject) {
         op.put("oid", LanSync.newOid())
@@ -300,6 +345,8 @@ object LibraryStore {
             pending.clear(); uidToId.clear(); nextId = 1; shareMap = JSONObject(); uploaded.clear()
             since = 0; psince = 0; playAt = 0; merged = false; lastSync = 0
         }
+        Podcasts.clear()
+        Extras.forget()
         LanSync.reset()
         changed()
     }

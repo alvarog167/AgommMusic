@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         }
 
         handleShareIntent(getIntent())
+        if (savedInstanceState == null) checkGemini(getIntent())
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -96,10 +97,18 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val OPEN_ALARMS_LINK = "agomm://alarms"
+        const val OPEN_PODCASTS_LINK = "agomm://podcasts"
+        /** Gemini va dentro de la app de Google; la suya propia solo es la puerta. */
+        private val GEMINI = setOf("com.google.android.googlequicksearchbox", "com.google.android.apps.bard")
     }
+
+    override fun onStart() { super.onStart(); com.example.mussicbrave.playback.Assistant.seen(this, true) }
+
+    override fun onStop() { com.example.mussicbrave.playback.Assistant.seen(this, false); super.onStop() }
 
     override fun onResume() {
         super.onResume()
+        runCatching { com.example.mussicbrave.ui.AppShortcuts.set(this) }
         val pending = com.example.mussicbrave.playback.NativeAlarmMix.pendingDefault(this) ?: return
         if (com.example.mussicbrave.playback.NativeAlarmMix.makeDefault(this, pending.first)) {
             com.example.mussicbrave.playback.NativeAlarmMix.setPendingDefault(this, null, null)
@@ -111,6 +120,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShareIntent(intent)
+        checkGemini(intent)
+    }
+
+    /**
+     * «Abre AgommMusic»: Gemini sabe abrir la app, pero no pedirle música. Si la abre él, la app te escucha (o hace lo
+     * que hayas elegido en Ajustes).
+     */
+    private fun checkGemini(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_MAIN || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (CloudAccount.available && (CloudAccount.email == null || CloudAccount.mustChange)) return
+        fun named(i: Intent?) = i?.let { androidx.core.content.IntentCompat.getParcelableExtra(it, Intent.EXTRA_REFERRER, android.net.Uri::class.java) ?: it.getStringExtra(Intent.EXTRA_REFERRER_NAME)?.let(android.net.Uri::parse) }
+        // getReferrer() mira antes el intent con el que se creó la pantalla: si aquel traía un nombre, diría siempre ese
+        val who = named(intent) ?: if (named(getIntent()) == null) referrer else null
+        if (who?.scheme == "android-app" && who.host in GEMINI) sharedText = com.example.mussicbrave.ui.AppShortcuts.GEMINI
     }
 
     private fun handleShareIntent(intent: Intent?) {
@@ -125,17 +148,17 @@ class MainActivity : ComponentActivity() {
             sharedText = intent.dataString
         }
         if (intent?.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
-            playFromVoice(intent.getStringExtra(SearchManager.QUERY).orEmpty())
+            playFromVoice(intent.getStringExtra(SearchManager.QUERY).orEmpty(), intent.extras)
         }
     }
 
     /** "Ok Google, pon … en AgommMusic": el servicio busca la canción y empieza a sonar. */
-    private fun playFromVoice(query: String) {
+    private fun playFromVoice(query: String, extras: Bundle?) {
         val future = controllerFuture ?: return
         future.addListener({
             val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
             val request = MediaItem.Builder()
-                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(query).build())
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(query).setExtras(extras).build())
                 .build()
             controller.setMediaItem(request)
             controller.prepare()

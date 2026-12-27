@@ -2,6 +2,8 @@
 <full-backup-content>
     <exclude domain="file" path="downloads" />
     <exclude domain="file" path="home_recs.json" />
+    <!-- Cómo suena la voz de cada uno al llamar al asistente: no sale del móvil -->
+    <exclude domain="file" path="asistente.bin" />
     <!-- La clave del PC no sale del móvil -->
     <exclude domain="sharedpref" path="pc_link.xml" />
     <exclude domain="sharedpref" path="yt_music.xml" />

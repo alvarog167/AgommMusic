@@ -33,9 +33,13 @@ android {
             // R8: optimiza Compose/Kotlin (la interfaz va más fluida y la app pesa mucho menos).
             // El resto (NewPipe, Coil, OkHttp, la app) se deja tal cual: ver proguard-rules.pro
             isMinifyEnabled = true
+            // Los móviles son todos ARM: sin las otras versiones la app pesa menos
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+    // La pieza que reconoce el nombre del asistente, comprimida: 3 MB menos que descargar en cada actualización
+    packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
@@ -66,6 +70,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // Reordenar listas arrastrando (playlists y cola)
     implementation("sh.calvin.reorderable:reorderable:2.4.3")
+    // Reconocer el nombre del asistente en el propio móvil
+    implementation("com.google.ai.edge.litert:litert:1.0.1")
     // Escáner de QR incluido en la app (no depende de Play Services) para vincular con el PC
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -90,7 +90,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
             )
         }
         parentId == PLAYLISTS -> buildList {
-            val downloads = OfflineDownloads.downloaded.value.values.filter { it.id !in OfflineDownloads.auto.value }
+            val downloads = OfflineDownloads.music
             if (downloads.isNotEmpty()) {
                 add(folder(DOWNLOADS, tr("Descargas"), downloads.firstOrNull()?.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST,
                     subtitle = songsLabel(downloads.size), group = tr("Sin conexión")))
@@ -140,7 +140,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         parentId == QUEUE -> withContext(Dispatchers.Main) { CarQueue.all() }
         parentId == RECENT -> db.getRecentHistory(50)
         parentId == LIKED -> db.getLikedSongs()
-        parentId == DOWNLOADS -> OfflineDownloads.downloaded.value.values.filter { it.id !in OfflineDownloads.auto.value }.asReversed()
+        parentId == DOWNLOADS -> OfflineDownloads.music.asReversed()
         parentId == NOW -> homeRecs().now?.songs.orEmpty()
         parentId == FOR_YOU_SONGS -> homeRecs().forYou
         parentId == DISCOVER -> homeRecs().discoverWeekly
@@ -158,38 +158,6 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         }
         else -> emptyList()
     }
-
-    // ------------------------------------------------------------------ Voz: tu biblioteca por nombre
-
-    /**
-     * "Pon mi playlist Tecno Gym", "pon Me gusta", "pon Daily Mix 2", "pon mis descargas"…:
-     * si lo pedido es algo de tu biblioteca, lo devolvemos en vez de buscarlo en YouTube.
-     */
-    suspend fun libraryMatch(query: String): List<Song>? {
-        val stop = setOf("pon", "ponme", "reproduce", "escuchar", "escucha", "mi", "mis", "la", "el", "lo", "las", "los",
-            tr("lista"), "playlist", "de", "en", "agommmusic", "agomm", "music", "por", "favor")
-        val words = clean(query).split(" ").filter { it.isNotBlank() && it !in stop }
-        if (words.isEmpty()) return null
-        val q = words.joinToString(" ")
-        return when {
-            q in setOf("me gusta", "megusta", "favoritos", "favoritas", "canciones que me gustan", "tus me gusta", "likes") -> db.getLikedSongs()
-            q.startsWith("descarga") || q == "sin conexion" -> songsOf(DOWNLOADS)
-            q == "recientes" || q == "escuchado recientemente" -> songsOf(RECENT)
-            q.contains("descubrimiento") -> songsOf(DISCOVER)
-            q.contains("radar") || q == "novedades" -> songsOf(RADAR)
-            q.contains("repeticion") -> songsOf(ON_REPEAT)
-            else -> Regex("""(?:daily )?mix (\d+)""").find(q)?.let { m -> songsOf(MIX_PREFIX + m.groupValues[1]) }
-                ?: db.getAllPlaylists().let { all ->
-                    all.firstOrNull { clean(it.name) == q } ?: all.firstOrNull { q.length >= 3 && clean(it.name).contains(q) }
-                }?.let { db.getSongsForPlaylist(it.id) }
-        }?.takeIf { it.isNotEmpty() }
-    }
-
-    private fun clean(text: String): String =
-        java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
-            .replace(Regex("""\p{Mn}+"""), "")
-            .replace(Regex("""[^a-z0-9 ]"""), " ")
-            .replace(Regex("""\s+"""), " ").trim()
 
     // ------------------------------------------------------------------ Búsqueda
 

@@ -99,7 +99,7 @@ fun Thumb(url: String?, modifier: Modifier = Modifier, corner: Dp = 6.dp) {
         if (url.isNullOrBlank()) {
             Icon(Ico.MusicNote, null, tint = TextSub, modifier = Modifier.align(Alignment.Center).fillMaxSize(0.45f))
         } else {
-            val zoom = if (url.contains("i.ytimg.com")) 1.34f else 1f
+            val zoom = if (url.contains("i.ytimg.com/vi")) 1.34f else 1f // la de un pódcast ya es cuadrada
             AsyncImage(
                 model = url,
                 contentDescription = null,
