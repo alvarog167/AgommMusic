@@ -146,8 +146,8 @@ val SampleSongs = listOf(
 )
 
 val Categories: List<MusicCategory> get() = listOf(
-    MusicCategory(tr("Pop Latino"), Color(0xFFE8115B), "Pop Latino Exitos", "kJQP7kiw5Fk"),
-    MusicCategory("Reggaeton", Color(0xFFE1118C), "Reggaeton 2024"),
+    MusicCategory(tr("Pop Latino"), Color(0xFFE8115B), "Pop Latino", "kJQP7kiw5Fk"),
+    MusicCategory("Reggaeton", Color(0xFFE1118C), "Reggaeton"),
     MusicCategory(tr("Rock Clásico"), Color(0xFFBA5D07), "Rock Clasicos", "fJ9rUzIMcZQ"),
     MusicCategory("Chill", Color(0xFF477D95), "Lo Fi Beats Chill"),
     MusicCategory(tr("Electrónica"), Color(0xFF7358FF), "EDM Music Festival", "3JZ_D3ELwOQ"),
@@ -157,7 +157,7 @@ val Categories: List<MusicCategory> get() = listOf(
     MusicCategory("Hip Hop", Color(0xFFBC5900), "Hip Hop Hits"),
     MusicCategory("Indie", Color(0xFF608108), "Indie Hits"),
     MusicCategory("Jazz", Color(0xFF8D67AB), "Jazz Classics"),
-    MusicCategory(tr("Para dormir"), Color(0xFF1E3264), "Sleep Music Relaxing")
+    MusicCategory(tr("Para dormir"), Color(0xFF1E3264), "Música para dormir")
 )
 
 /** [now] con [song] otra vez en su sitio: detrás de la que tenía delante en [before]. */

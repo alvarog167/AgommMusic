@@ -46,10 +46,6 @@ class PlayerController(
     fun updateCrossfade(seconds: Int) {
         crossfadeSeconds = seconds
         settings?.edit()?.putInt(PlaybackService.KEY_CROSSFADE_SECONDS, seconds)?.apply()
-        player.sendCustomCommand(
-            SessionCommand(PlaybackService.COMMAND_SET_CROSSFADE, Bundle.EMPTY),
-            Bundle().apply { putInt(PlaybackService.KEY_CROSSFADE_SECONDS, seconds) }
-        )
     }
 
     // ---- Sesión privada (como en Spotify): lo que escuches no cuenta para el historial ni las recomendaciones
@@ -59,10 +55,6 @@ class PlayerController(
     fun updatePrivateSession(enabled: Boolean) {
         privateSession = enabled
         settings?.edit()?.putBoolean(PlaybackService.KEY_PRIVATE_SESSION, enabled)?.apply()
-        player.sendCustomCommand(
-            SessionCommand(PlaybackService.COMMAND_SET_PRIVATE, Bundle.EMPTY),
-            Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, enabled) }
-        )
     }
 
     // ---- Calidad de audio: 0 = baja (ahorra datos), 1 = normal, 2 = alta
@@ -72,10 +64,6 @@ class PlayerController(
     fun updateAudioQuality(value: Int) {
         audioQuality = value
         settings?.edit()?.putInt(PlaybackService.KEY_AUDIO_QUALITY, value)?.apply()
-        player.sendCustomCommand(
-            SessionCommand(PlaybackService.COMMAND_SET_QUALITY, Bundle.EMPTY),
-            Bundle().apply { putInt(PlaybackService.KEY_AUDIO_QUALITY, value) }
-        )
     }
 
     /** Igualar el volumen entre canciones (activado por defecto). */
@@ -85,10 +73,6 @@ class PlayerController(
     fun updateLevelVolume(value: Boolean) {
         levelVolume = value
         settings?.edit()?.putBoolean(PlaybackService.KEY_LEVEL_VOLUME, value)?.apply()
-        player.sendCustomCommand(
-            SessionCommand(PlaybackService.COMMAND_SET_LEVEL_VOLUME, Bundle.EMPTY),
-            Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, value) }
-        )
     }
 
     /** Qué hacer cuando la abre Gemini: escucharte, poner tus me gusta, seguir con lo último o nada. */
@@ -107,19 +91,15 @@ class PlayerController(
     fun updateSkipSilence(value: Boolean) {
         skipSilence = value
         settings?.edit()?.putBoolean(PlaybackService.KEY_SKIP_SILENCE, value)?.apply()
-        player.sendCustomCommand(
-            SessionCommand(PlaybackService.COMMAND_SET_SKIP_SILENCE, Bundle.EMPTY),
-            Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, value) }
-        )
     }
 
     /** La portada en movimiento, a elegir en Ajustes → Apariencia. Quien la tenía quitada sigue sin ella. */
-    var coverMode by mutableStateOf(CoverMode.of(settings?.getString("cover_mode", null), settings?.getBoolean("living_cover", true) ?: true))
+    var coverMode by mutableStateOf(CoverMode.of(settings?.getString(KEY_COVER, null), settings?.getBoolean("living_cover", true) ?: true))
         private set
 
     fun updateCoverMode(value: CoverMode) {
         coverMode = value
-        settings?.edit()?.putString("cover_mode", value.name)?.apply()
+        settings?.edit()?.putString(KEY_COVER, value.name)?.apply()
     }
 
     /** Pide al servicio el id de sesión de audio (para abrir el ecualizador del sistema). */
@@ -159,6 +139,8 @@ class PlayerController(
     }
 
     /** "Quiere sonar" (incluye mientras carga), que es lo que debe reflejar el botón de play. */
+    /** Han pedido ver la letra desde fuera del reproductor. */
+    var lyricsAsked by mutableStateOf(false)
     var isPlaying by mutableStateOf(false)
         private set
     var isBuffering by mutableStateOf(false)
@@ -166,6 +148,10 @@ class PlayerController(
     var duration by mutableFloatStateOf(0f)
         private set
     var source by mutableStateOf("")
+        private set
+
+    /** Cambia cada vez que la canción salta a otro punto: en pausa, la barra solo se mueve entonces. */
+    var jumps by mutableIntStateOf(0)
         private set
 
     /** 1 = hacia delante, -1 = hacia atrás. Se usa para animar el cambio de portada. */
@@ -245,16 +231,27 @@ class PlayerController(
         }
     }
 
-    private var autoplayState by mutableStateOf(true)
+    private var autoplayState by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_AUTOPLAY, true) ?: true)
     var autoplay: Boolean
         get() = autoplayState
         set(value) {
             autoplayState = value
-            player.sendCustomCommand(
-                SessionCommand(PlaybackService.COMMAND_SET_AUTOPLAY, Bundle.EMPTY),
-                Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, value) }
-            )
+            settings?.edit()?.putBoolean(PlaybackService.KEY_AUTOPLAY, value)?.apply()
         }
+
+    /** Los ajustes los aplica el servicio, que mira dónde se guardan. Si se cambian hablando, aquí se vuelven a leer. */
+    private val settingsWatch = android.content.SharedPreferences.OnSharedPreferenceChangeListener { s, key ->
+        when (key) {
+            PlaybackService.KEY_CROSSFADE_SECONDS -> crossfadeSeconds = s.getInt(key, 0)
+            PlaybackService.KEY_PRIVATE_SESSION -> privateSession = s.getBoolean(key, false)
+            PlaybackService.KEY_AUDIO_QUALITY -> audioQuality = s.getInt(key, 2)
+            PlaybackService.KEY_LEVEL_VOLUME -> levelVolume = s.getBoolean(key, true)
+            PlaybackService.KEY_SKIP_SILENCE -> skipSilence = s.getBoolean(key, true)
+            PlaybackService.KEY_AUTOPLAY -> autoplayState = s.getBoolean(key, true)
+            KEY_COVER -> coverMode = CoverMode.of(s.getString(key, null), true)
+        }
+    }
+    init { settings?.registerOnSharedPreferenceChangeListener(settingsWatch) }
 
     private val listener = object : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) = syncQueue()
@@ -272,6 +269,8 @@ class PlayerController(
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             isPlaying = playWhenReady
         }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) { jumps++ }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             isBuffering = playbackState == Player.STATE_BUFFERING
@@ -312,6 +311,7 @@ class PlayerController(
 
     fun release() {
         player.removeListener(listener)
+        settings?.unregisterOnSharedPreferenceChangeListener(settingsWatch)
     }
 
     private fun syncQueue() {
@@ -463,6 +463,7 @@ class PlayerController(
 
     companion object {
         private const val KEY_GEMINI = "on_gemini"
+        const val KEY_COVER = "cover_mode"
         const val GEMINI_LISTEN = 0
         const val GEMINI_LIKED = 1
         const val GEMINI_GO_ON = 2

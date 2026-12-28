@@ -41,8 +41,8 @@ class VozTest {
 
     @Test fun artistasYDiscos() {
         es("pon a Quevedo", Ask(FREE, "quevedo")); es("pon al Alfa", Ask(FREE, "el alfa"))
-        es("pon música de Quevedo", Ask(FROM, "quevedo")); es("Pon lo mejor de La Oreja de Van Gogh", Ask(FROM, "la oreja de van gogh")); es("canciones de los 80", Ask(FROM, "los 80"))
-        es("pon todas las canciones de Estopa", Ask(FROM, "estopa")); es("algo de rock", Ask(FROM, "rock"))
+        es("pon música de Quevedo", Ask(FROM, "quevedo")); es("Pon lo mejor de La Oreja de Van Gogh", Ask(FROM, "la oreja de van gogh")); es("canciones de los 80", Ask(MOOD, "los 80"))
+        es("pon todas las canciones de Estopa", Ask(FROM, "estopa")); es("algo de rock", Ask(MOOD, "rock"))
         es("pon lo último de Bad Bunny", Ask(ARTIST, "bad bunny", last = true)); es("pon la última canción de Aitana", Ask(ARTIST, "aitana", last = true))
         es("pon el disco Un verano sin ti de Bad Bunny", Ask(ALBUM, "un verano sin ti de bad bunny", "bad bunny"))
         es("pon el álbum Motomami", Ask(ALBUM, "motomami")); es("pon el último disco de Rosalía", Ask(ALBUM, by = "rosalia", last = true)); es("pon canciones del disco Motomami", Ask(ALBUM, "motomami"))

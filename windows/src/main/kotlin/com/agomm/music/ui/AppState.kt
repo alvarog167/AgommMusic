@@ -30,6 +30,7 @@ sealed class Screen {
     data class ArtistView(val channelId: String, val name: String) : Screen()
     data class AlbumView(val browseId: String, val title: String, val cover: String?, val artist: String) : Screen()
     data class ArtistSongs(val channelId: String, val name: String) : Screen()
+    data class GenreView(val title: String, val query: String, val color: Long) : Screen()
 }
 
 enum class SidePanel { None, Lyrics, Queue }

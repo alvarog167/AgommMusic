@@ -2,144 +2,73 @@ package com.example.mussicbrave.ui.player
 
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.animation.core.snap
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.AnimatedContent
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animate
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.composed
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.Velocity
-import com.example.mussicbrave.LyricsRepository
-import com.example.mussicbrave.primaryArtist
-import com.example.mussicbrave.playback.SleepTimer
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import android.os.SystemClock
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.mussicbrave.Song
-import com.example.mussicbrave.formatTime
 import com.example.mussicbrave.ui.LibraryState
 import com.example.mussicbrave.ui.PlayerController
 import com.example.mussicbrave.ui.components.Artwork
 import com.example.mussicbrave.ui.components.LikeButton
-import com.example.mussicbrave.ui.components.PlayCircleButton
-import com.example.mussicbrave.ui.components.bounceClick
-import com.example.mussicbrave.ui.components.hiResThumbnail
 import com.example.mussicbrave.ui.components.rememberDominantColor
-import com.example.mussicbrave.ui.theme.SpotifyGreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.withFrameNanos
+import kotlin.math.exp
 
 val MiniPlayerHeight = 64.dp
 
@@ -288,8 +217,7 @@ fun MiniPlayer(
 
 @Composable
 private fun MiniProgressBar(controller: PlayerController, modifier: Modifier = Modifier) {
-    val position = rememberPlaybackPosition(controller)
-    val fraction = if (controller.duration > 0f) (position / controller.duration).coerceIn(0f, 1f) else 0f
+    val at = rememberProgress(controller, 5) // no llega a un punto cada vez
     Box(
         modifier
             .padding(horizontal = 8.dp)
@@ -299,26 +227,42 @@ private fun MiniProgressBar(controller: PlayerController, modifier: Modifier = M
             .background(Color.White.copy(alpha = 0.2f))
             .drawWithContent {
                 drawContent()
-                drawRect(Color.White, size = Size(size.width * fraction, size.height))
+                drawRect(Color.White, size = Size(size.width * at.floatValue, size.height))
             }
     )
 }
 
-/** Posición de reproducción que se actualiza en cada fotograma para que la barra avance sin tirones. */
+/**
+ * Por dónde va la canción, de 0 a 1. Léelo al dibujar, no al componer. Avanza [fps] veces por segundo; si la mueven de
+ * golpe, llega hasta allí deslizándose; y en pausa no gasta nada: solo vuelve a mirar si la mueven. En [second] deja el
+ * segundo por el que va: al reproductor solo se le puede preguntar desde aquí.
+ */
 @Composable
-fun rememberPlaybackPosition(controller: PlayerController): Float {
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(controller) {
+fun rememberProgress(controller: PlayerController, fps: Int, second: MutableIntState? = null): MutableFloatState {
+    fun real(): Float {
+        val s = controller.estimatedPosition()
+        second?.intValue = s.toInt()
+        return if (controller.duration > 0f) (s / controller.duration).coerceIn(0f, 1f) else 0f
+    }
+    val at = remember(controller) { mutableFloatStateOf(real()) }
+    // Más que esto es que la han movido
+    val far = maxOf(0.004f, 3f / fps / controller.duration.coerceAtLeast(1f))
+    LaunchedEffect(controller, controller.isPlaying, controller.jumps, controller.duration) {
+        var last = withFrameNanos { it }
         while (true) {
-            if (controller.isPlaying) {
-                withFrameMillis { now = SystemClock.elapsedRealtime() }
+            val gap = real() - at.floatValue
+            if (abs(gap) < far) {
+                at.floatValue += gap
+                if (!controller.isPlaying) break
+                last = nextFrame(fps, last)
             } else {
-                // En pausa basta con refrescar de vez en cuando (p. ej. tras mover la barra)
-                delay(250)
-                now = SystemClock.elapsedRealtime()
+                val t = withFrameNanos { it }
+                at.floatValue += gap * (1 - exp((last - t) / 1.2e8f)); last = t
             }
         }
+        // Al parar, el reproductor aún tarda un poco en decir dónde se ha quedado
+        delay(400)
+        at.floatValue = real()
     }
-    // Leemos "now" para que se vuelva a calcular en cada fotograma
-    return now.let { controller.estimatedPosition() }
+    return at
 }

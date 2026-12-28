@@ -3,13 +3,14 @@ package com.example.mussicbrave.playback
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheKeyFactory
@@ -83,17 +84,74 @@ object AudioCache {
     }
 
     /** Convierte "yt:<id>" en la URL real del audio justo al empezar a descargarlo. */
-    fun resolvingFactory(context: Context): ResolvingDataSource.Factory {
+    fun resolvingFactory(context: Context): DataSource.Factory {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(NewPipeDownloader.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
-        return ResolvingDataSource.Factory(DefaultDataSource.Factory(context.applicationContext, http)) { dataSpec ->
-            if (dataSpec.uri.scheme == PlaybackService.YT_SCHEME) {
-                dataSpec.withUri(Uri.parse(StreamResolver.resolveAudioUrl(dataSpec.uri.schemeSpecificPart)))
-            } else {
-                dataSpec
+        VideoFinder.init(context) // el visitante que funciona se guarda de una vez para otra
+        val net = DefaultDataSource.Factory(context.applicationContext, http)
+        return DataSource.Factory { InPieces(net.createDataSource()) }
+    }
+
+    /**
+     * Pide el audio de YouTube a trozos: si se le pide de una vez lo que queda de uno largo lo da a cámara lenta (32 KB/s: un pódcast
+     * a mitad tardaba 6 segundos en arrancar, y al doble de velocidad ni alcanzaba). Y si no da por buena la dirección, pide otra al
+     * momento en vez de insistir con la misma. Mientras valga, se sigue con ella: si se cambia la calidad a media canción, no se mezclan.
+     */
+    private class InPieces(private val net: DataSource) : DataSource {
+        private lateinit var spec: DataSpec
+        private val id: String get() = spec.uri.schemeSpecificPart
+        private var url: Uri = Uri.EMPTY
+        private var all = 0L // lo que pesa entero, según la dirección; 0 si no lo dice
+        private var at = 0L
+        private var end = 0L
+        private var left = -1L // lo que queda del trozo abierto; -1, va de una vez
+
+        override fun open(dataSpec: DataSpec): Long {
+            spec = dataSpec; at = dataSpec.position; left = -1
+            if (dataSpec.uri.scheme != PlaybackService.YT_SCHEME) return net.open(dataSpec)
+            var tries = 3
+            while (true) {
+                find()
+                end = if (dataSpec.length == C.LENGTH_UNSET.toLong()) all else minOf(all, at + dataSpec.length)
+                try { if (all <= at) return net.open(dataSpec.withUri(url)); next(); return end - at }
+                catch (e: HttpDataSource.InvalidResponseCodeException) { if (!dead(e) || tries-- <= 0) throw e }
+                another()
             }
         }
+
+        private fun find() { url = Uri.parse(StreamResolver.resolveAudioUrl(id)); all = url.getQueryParameter("clen")?.toLongOrNull() ?: 0 }
+        private fun dead(e: HttpDataSource.InvalidResponseCodeException) = e.responseCode in setOf(403, 404, 410)
+        private fun another() { left = -1; runCatching { net.close() }; StreamResolver.invalidate(id) }
+
+        private fun next() {
+            // El primero, pequeño: al empezar y al saltar solo se lee un poco, y así la conexión vale para lo siguiente
+            val n = if (at == spec.position && end - at > PIECE) PIECE / 8 else minOf(PIECE, end - at)
+            net.open(spec.buildUpon().setUri(url).setPosition(at).setLength(n).build()); left = n
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (left < 0 || length == 0) return net.read(buffer, offset, length)
+            if (left == 0L) {
+                if (at >= end) return C.RESULT_END_OF_INPUT
+                net.close()
+                try { next() } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                    // Con otra dirección del mismo audio se sigue; por la mitad de otro, no
+                    if (!dead(e)) throw e
+                    val had = all; another(); find(); if (all != had) throw e
+                    next()
+                }
+            }
+            val n = net.read(buffer, offset, minOf(length.toLong(), left).toInt())
+            if (n == C.RESULT_END_OF_INPUT) throw java.io.EOFException("Se ha cortado en $at de $end")
+            at += n; left -= n
+            return n
+        }
+
+        override fun addTransferListener(transferListener: TransferListener) = net.addTransferListener(transferListener)
+        override fun getUri(): Uri? = net.uri
+        override fun getResponseHeaders(): Map<String, List<String>> = net.responseHeaders
+        override fun close() = net.close()
     }
 
     /**
@@ -172,6 +230,7 @@ object AudioCache {
 
     /** Lo que se baja por adelantado: ~1 min de audio, suficiente para que empiece al instante. */
     private const val PRELOAD_BYTES = 1_200_000L
+    private const val PIECE = 2L * 1024 * 1024
     private val preloadExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "audio-preload").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
     @Volatile private var preloadWriter: CacheWriter? = null
     @Volatile private var preloadId: String? = null
@@ -205,6 +264,12 @@ object AudioCache {
                 if (preloadId == videoId) preloadId = null
             }
         }
+    }
+
+    /** Es casi seguro que [song] va a sonar: ir viendo ya de dónde sacarla. */
+    fun ready(context: Context, song: com.example.mussicbrave.Song) {
+        if (DownloadFiles.has(context.applicationContext, song.id) || streaming(context).isCached(song.id, 0, PRELOAD_BYTES)) return
+        StreamResolver.know(song); StreamResolver.prefetch(listOf(song.id))
     }
 
     fun cancelPreload() {

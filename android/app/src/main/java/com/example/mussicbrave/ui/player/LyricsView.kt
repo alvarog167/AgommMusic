@@ -109,8 +109,10 @@ fun LyricsView(lyrics: Lyrics, clock: LyricsClock, look: LyricsLook, modifier: M
     val current by remember(lyrics, motion) { derivedStateOf { lyrics.currentIndex(motion.ms + EARLY_MS) } }
     LaunchedEffect(clock.playing) { motion.wake() }
     LaunchedEffect(motion, sheets) {
+        var last = 0L
         while (true) {
-            if (clock.playing || motion.moving) clock.frame { t ->
+            if (clock.playing || motion.moving) clock.frame(if (motion.moving) 0 else last) { t ->
+                last = t
                 val calm = !motion.moving
                 motion.step(t, clock.at(t), list)
                 // En los ratos quietos se prepara lo que viene, para no hacerlo mientras se mueve

@@ -1,0 +1,56 @@
+# Octava tanda del 28 de diciembre de 2026: más español de América, escrita después de arreglar la séptima y sin tocar nada.
+# es
+MUSIC:bad bunny|che poné Bad Bunny
+MUSIC:bad bunny|oye ponme unas rolas de Bad Bunny wey
+MUSIC:bad bunny|ponme una rola de Bad Bunny
+MUSIC:bad bunny|quiero oír puro Bad Bunny
+MUSIC:bad bunny|me pones a Bad Bunny
+MUSIC:bad bunny|me puedes colocar a Bad Bunny
+MUSIC:bad bunny|podés poner a Bad Bunny
+MUSIC:bad bunny|podrías poner Bad Bunny por fa
+MUSIC:bad bunny|quiero que me pongas a Bad Bunny
+MUSIC:bad bunny|ponele play a Bad Bunny
+MUSIC:tusa|dale play a Tusa
+MUSIC:tusa|ponme Tusa de volada
+MUSIC:tusa|cambiale y pon Tusa
+MUSIC:tusa|colocá Tusa
+MUSIC:tusa|vos poneme Tusa
+MOOD|poneme unos tangos
+MOOD|ponme banda sinaloense
+MOOD|poné rock nacional
+MOOD|ponme música de antro
+MOOD|ponme algo pa la pachanga
+MOOD|ponme algo para echar la hueva
+MOOD|quiero escuchar vallenatos
+MOOD|poné música para el asado
+MOOD|ponme unas de despecho
+ANYTHING|poné algo
+ANYTHING|ponme algo padre
+ANYTHING|poné cualquier cosa
+HIDE|no me late esta
+NEXT|quitale a esta
+NEXT|la próxima porfa
+NEXT|pasale a la otra
+NEXT|cambiá de tema
+PREVIOUS|regrésale a la de antes
+PREVIOUS|la que estaba antes
+PAUSE|callate un rato
+PAUSE|ya párale
+PAUSE|frená la música
+RESUME|dale continuá
+RESUME|reanudá
+VOLUME:+|más duro
+VOLUME:+|súbele que no escucho
+VOLUME:-|más quedito
+VOLUME:-|bajale que está muy fuerte
+VOLUME:=100|a todo volumen
+LIKE|me re gusta esta canción
+LIKE|qué buena rola
+LIKE|esta rola está bien chida
+HIDE|no me pongas más esta rola
+ADD:asado|metela en la lista del asado
+TIMER:3600|apagate en una hora
+WHAT|qué está sonando
+WHAT:who|de quién es esta rola
+REMOVE:asado|sacala de la lista asado
+QUEUE:tusa|después poné Tusa

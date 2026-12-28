@@ -1,0 +1,164 @@
+# Séptima tanda del 28 de diciembre de 2026: español de América y más inglés, de una vez y sin tocar nada.
+# es
+MUSIC:quevedo|poné a Quevedo
+MUSIC:quevedo|poneme algo de Quevedo
+MUSIC:quevedo|ponele Quevedo
+MUSIC:quevedo|colócame a Quevedo
+MUSIC:quevedo|coloca una de Quevedo
+MUSIC:quevedo|ponme unas rolas de Quevedo
+MUSIC:quevedo|quiero escuchar unas rolitas de Quevedo
+MUSIC:quevedo|póngame a Quevedo por favor
+MUSIC:quevedo|ponga música de Quevedo
+MUSIC:quevedo|dale con Quevedo
+MUSIC:columbia|reproducí Columbia
+MUSIC:columbia|tocame Columbia
+MUSIC:columbia|ponme la rola Columbia
+MUSIC:columbia|échame Columbia
+MUSIC:columbia|quiero que pongas la de Columbia
+MUSIC:columbia|buscá Columbia y ponela
+MOOD|ponme unas rancheras
+MOOD|poné cumbia
+MOOD|ponme algo chido para manejar
+MOOD|ponme unas cumbias pa bailar
+MOOD|poneme algo tranqui
+MOOD|ponme puras románticas
+MOOD|ponme corridos tumbados
+MOOD|música para el carro
+ANYTHING|poneme música
+ANYTHING|ponme cualquier vaina
+ANYTHING|poné lo que quieras
+ANYTHING|ponte algo chévere
+LIKED|poné mis favoritas
+NEXT|pasala
+NEXT|cambiale
+NEXT|cámbiale a la que sigue
+NEXT|la que sigue
+NEXT|pasá a la siguiente
+NEXT|saltate esta
+NEXT|siguiente rola
+PREVIOUS|regrésale
+PREVIOUS|regresa a la anterior
+PREVIOUS|volvé a la anterior
+PREVIOUS|devolvete una
+PAUSE|pará
+PAUSE|párale
+PAUSE|pausale
+PAUSE|cortala
+PAUSE|apagale a la música
+RESUME|dale play
+RESUME|seguí
+RESUME|continuá con la música
+RESUME|síguele
+VOLUME:+|súbele
+VOLUME:+|subile
+VOLUME:+|súbele al volumen
+VOLUME:+|subile un poquito
+VOLUME:+|súbele a la música
+VOLUME:-|bájale
+VOLUME:-|bajale un poco
+VOLUME:-|bajale el volumen
+VOLUME:-|bájale tantito
+VOLUME:=50|ponle al cincuenta
+LIKE|me late esta rola
+LIKE|me copa este tema
+LIKE|está chida esta canción
+LIKE|agregala a favoritos
+ADD:tecno gym|agregala a Tecno Gym
+ADD:tecno gym|metela en Tecno Gym
+SHUFFLE:1|mezclala
+SHUFFLE:1|poné aleatorio
+LOOP:one|repetila
+TIMER:1800|apagate en media hora
+TIMER:1800|parate en media hora
+WHAT|qué rola es esta
+WHAT|cómo se llama esta rola
+WHAT|qué tema es este
+WHAT:who|quién la canta
+OPEN:lyrics|mostrame la letra
+OPEN:queue|mostrame la cola
+DOWNLOAD|descargala
+DOWNLOAD|bajate este tema
+CREATE:asado|creá una lista que se llame asado
+FOLLOW:quevedo|seguí a Quevedo
+RADIO|poné algo parecido
+CANCEL|dejalo
+UNDO|deshacé eso
+TALK:joke|contame un chiste
+# en
+MUSIC:shallow|could we listen to Shallow
+MUSIC:shallow by lady gaga|play Shallow by Lady Gaga
+MUSIC:shallow|play Shallow again
+MUSIC:shallow|my mom loves Shallow play it
+MUSIC:shallow|can we hear Shallow
+MUSIC:shallow|switch to Shallow
+MUSIC:shallow|change it to Shallow
+MUSIC:shallow|skip this and play Shallow
+MUSIC:coldplay|play a Coldplay song
+MUSIC:coldplay|play a song by Coldplay
+MUSIC:coldplay|play a couple of Coldplay songs
+MUSIC:coldplay|put Coldplay on shuffle
+MUSIC:coldplay|shuffle Coldplay
+MUSIC:coldplay|play the best of Coldplay
+MUSIC:coldplay|play Coldplay's greatest hits
+MUSIC:coldplay|something from Coldplay please
+MUSIC:coldplay|do you have anything by Coldplay
+MUSIC:coldplay|play everything by Coldplay
+MUSIC:coldplay|play that new Coldplay song
+MOOD|play something to dance to
+MOOD|play some eighties music
+MOOD|play some reggaeton
+MOOD|play some lo-fi beats
+MOOD|i want to dance
+MOOD|help me sleep
+MOOD|help me focus
+MOOD|play something for the gym
+MOOD|play something slow
+MOOD|play music for cooking
+MOOD|play some movie soundtracks
+ANYTHING|just play something
+ANYTHING|play me something good
+ANYTHING|i want to listen to music
+NEXT|boring next
+NEXT|i'm tired of this song
+NEXT|skip to the next one
+NEXT|go to the next track
+PREVIOUS|play the one before
+PREVIOUS|go back to the last song
+PAUSE|can you stop
+PAUSE|shut it off
+RESUME|resume playback
+RESUME|start again where we left off
+VOLUME:+|a bit louder
+VOLUME:+|raise the volume
+VOLUME:-|not so loud
+VOLUME:-|quieter
+VOLUME:-|lower the volume a little
+VOLUME:=20|volume at twenty
+LIKE|this is my favorite song
+LIKE|heart this song
+LIKE|i really like this one
+UNLIKE|i don't like this song anymore
+UNLIKE|remove this from my favorites
+QUEUE:shallow|play Shallow after this one
+QUEUE:shallow|put Shallow in the queue
+SHUFFLE:0|turn off shuffle
+LOOP:one|loop this song
+TIMER:2700|go to sleep in forty five minutes
+TIMER:off|cancel the sleep timer
+WHAT|which song is this
+WHAT|what am i listening to
+WHAT:who|who made this song
+WHAT:next|what are you playing next
+OPEN:lyrics|what are the lyrics
+OPEN:equalizer|open the equalizer
+OPEN:stats|show me my stats
+SAME:artist|play something else by them
+RADIO|start a radio from this song
+RADIO|more like this please
+DISCOVER|play something i haven't heard
+CREATE:beach|create a playlist called beach
+UNDO|undo
+UNDO|go back to what was playing before
+OTHER|not that song the other one
+TALK:thanks|thank you so much
+TALK:joke|tell me a joke

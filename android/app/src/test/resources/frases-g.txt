@@ -1,0 +1,119 @@
+# Cuarta tanda del 28 de diciembre de 2026, escrita después de arreglar la F y sin tocar nada, para ver si de verdad ha mejorado.
+# es
+MUSIC:aitana|uf qué calor pon algo de Aitana
+MUSIC:aitana|he discutido con mi novio ponme a Aitana
+MUSIC:aitana|oye mejor pon a Aitana
+MUSIC:melendi|esta no la conozco pon algo de Melendi
+MUSIC:melendi|vale pues entonces pon Melendi
+MUSIC:tiroteo|ponme la canción de Tiroteo anda porfa
+MUSIC:tiroteo|a mi hermana le gusta Tiroteo ponla
+MUSIC:la playa de la oreja de van gogh|pon La playa de La Oreja de Van Gogh
+MUSIC:la oreja de van gogh|quiero algo de La Oreja de Van Gogh
+MUSIC:bad bunny|pónmelo de Bad Bunny
+MUSIC:bad bunny|quiero escuchar un rato a Bad Bunny
+MUSIC:shakira|cuando puedas pon algo de Shakira
+MUSIC:shakira|pon algo de Shakira para la fiesta
+MOOD|llego a casa cansado pon algo relajante
+MOOD|estamos de fiesta pon algo movido
+MOOD|que estoy cocinando ponme algo
+MOOD|vamos a hacer yoga pon música
+MOOD|los niños están dormidos pon algo suavecito
+MOOD|pon algo para leer
+MOOD|hazme bailar
+ANYTHING|ponme algo chulo
+ANYTHING|algo de música por favor
+ANYTHING|me aburro pon música
+LIKED|quiero oír las canciones que me gustan
+LIKED|pon mis favoritas
+RECENT|qué estaba escuchando ayer ponlo
+PLAYLIST:tecno gym|vamos al gimnasio pon la lista Tecno Gym
+PLAYLIST:verano|venga pon la de Verano que es mi lista
+NEXT|venga siguiente
+NEXT|esta la tengo muy oída pasa
+NEXT|qué pesada esta canción cámbiala
+NEXT|no me gusta mucho pon la siguiente
+PREVIOUS|me he pasado vuelve a la anterior
+PREVIOUS|esa molaba vuelve atrás
+RESTART|no la he oído bien ponla desde el principio
+RESTART|me encanta otra vez
+PAUSE|que me llaman para la música
+PAUSE|me voy apaga la música
+PAUSE|silencio silencio
+RESUME|ya he vuelto sigue con la música
+RESUME|ponla otra vez en marcha
+VOLUME:+|no me entero sube el volumen
+VOLUME:+|sube sube sube
+VOLUME:-|que hay gente durmiendo baja el volumen
+VOLUME:-|baja un poquito la música que estoy hablando
+VOLUME:=20|déjalo al veinte
+VOLUME:=0|sin sonido
+LIKE|qué buena es esta guárdala
+LIKE|esta la quiero en favoritos
+LIKE|me la guardas en favoritos
+HIDE|madre mía qué mala no la vuelvas a poner
+HIDE|esta canción no la quiero volver a oír
+ADD:tecno gym|esta para el gimnasio añádela a Tecno Gym
+ADD:coche|mete esta canción en la playlist Coche
+CREATE:cumple|crea una lista nueva que se llame Cumple
+QUEUE:thriller|luego pon Thriller
+QUEUE:thriller|añade Thriller a la cola
+QUEUE:thriller|que la siguiente sea Thriller
+TIMER:2700|me voy a dormir apágate en cuarenta y cinco minutos
+TIMER:600|en diez minutos para la música
+TIMER:end|para cuando acabe esta
+ALARM:420|mañana despiértame a las siete
+ALARM:420|pon una alarma a las siete de la mañana
+WHAT|no sé cuál es esta canción
+WHAT|esta me suena cómo se llama
+WHAT:who|quién canta esto que suena
+WHAT:who|esta voz de quién es
+WHAT:year|esta canción es de hace mucho en qué año salió
+WHAT:album|a qué disco pertenece esta canción
+WHAT:next|qué canción viene después de esta
+WHAT:prev|cuál ha sido la última que has puesto
+WHAT:prev|cómo se llama la que sonaba antes
+WHAT:long|cuánto dura esta canción
+WHAT:left|cuánto falta para que acabe la canción
+WHAT:topartist|cuál es mi artista más escuchado
+WHAT:topsong|qué canción he escuchado más este mes
+WHAT:minutes|cuántas horas de música he escuchado este año
+WHAT:likes|cuántas canciones tengo en favoritos
+WHAT:lists|qué listas tengo
+SHUFFLE:1|mezcla la lista
+SHUFFLE:0|quita el aleatorio
+LOOP:one|esta la quiero en bucle
+LOOP:all|repite la lista entera
+RADIO|ponme canciones que se parezcan a esta
+SAME:artist|ponme otra de los mismos
+OPEN:lyrics|abre la letra de la canción
+OPEN:equalizer|abre el ecualizador
+OPEN:stats|enséñame mis estadísticas
+OPEN:settings|llévame a los ajustes
+DOWNLOAD|descárgame esta para el avión
+SPEED:=100|ponlo a velocidad normal
+SEEK:+60|avanza un minuto
+SEEK:=0|ve al minuto cero
+UNDO|ay no que me he equivocado deshaz eso
+CANCEL|da igual
+OTHER|no me refería a esa
+HELP|dime qué sabes hacer
+FOLLOW:quevedo|quiero seguir a Quevedo
+TALK:joke|cuéntame algo gracioso
+EQ:graves|quiero más graves
+SET:cover|pon la carátula en movimiento
+MUSIC:aitana&TIMER:1800|pon a Aitana y apágalo en media hora
+LIKE&ADD:coche|me gusta añádela a Coche
+# en
+MUSIC:taylor swift|I had a bad day play some Taylor Swift
+MUSIC:taylor swift|actually play Taylor Swift
+MUSIC:thriller|you know what play Thriller
+MOOD|we're having dinner play something soft
+NEXT|I've heard this too much next song
+PAUSE|someone's calling pause the music
+VOLUME:-|the baby is sleeping turn it down
+LIKE|this is so good save it
+WHAT:prev|what song was that before
+WHAT:who|I love this voice who is it
+TIMER:1800|I'm going to bed turn off in thirty minutes
+QUEUE:thriller|play Thriller next
+OPEN:lyrics|I want to sing show me the lyrics

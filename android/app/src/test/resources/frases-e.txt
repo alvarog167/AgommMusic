@@ -1,0 +1,136 @@
+# Pedir música sin decir un nombre: escritas de una vez el 28 de diciembre, antes de tocar las reglas
+MOOD|pon una balada
+MOOD|ponme una balada romántica
+MOOD|pon una canción triste
+MOOD|pon una canción alegre
+MOOD|pon una canción lenta
+MOOD|pon una canción de amor
+MOOD|pon canciones de amor
+MOOD|pon canciones de desamor
+MOOD|pon canciones para llorar
+MOOD|pon una bachata
+MUSIC:romeo santos|pon una bachata de Romeo Santos
+MOOD|pon una salsa
+MOOD|pon una ranchera
+MOOD|pon un bolero
+MOOD|pon una sevillana
+MOOD|pon un pasodoble
+MOOD|pon un villancico
+MOOD|pon canciones infantiles
+MOOD|pon música infantil
+MOOD|pon canciones para niños
+MOOD|pon música para los niños
+MUSIC:disney|pon canciones de Disney
+ALBUM:interstellar|pon la banda sonora de Interstellar
+ALBUM:el rey leon|pon la banda sonora de El rey león
+ALBUM:harry potter|ponme la BSO de Harry Potter
+ALBUM:la la land|pon la música de la película La La Land
+ALBUM:stranger things|pon la música de la serie Stranger Things
+MUSIC:harry potter|pon la música de Harry Potter
+MUSIC:titanic|pon la canción de Titanic
+MUSIC:titanic|pon la canción de la película Titanic
+ALBUM:motomami|pon Motomami entero
+ALBUM:motomami|pon el disco entero de Motomami
+ALBUM:el mal querer|pon El mal querer completo
+ALBUM:el mal querer|quiero escuchar El mal querer entero
+MUSIC:estopa|pon la discografía de Estopa
+MUSIC:estopa|pon toda la discografía de Estopa
+MOOD|pon lo más escuchado en España
+MOOD|pon los éxitos del momento
+MOOD|pon lo que más suena ahora
+MOOD|pon los éxitos de España
+MOOD|pon el top 50 de España
+MOOD|pon el top 50
+MOOD|pon lo más viral
+MOOD|pon lo más escuchado del mundo
+MOOD|pon los éxitos del verano
+MOOD|pon éxitos de los 90
+MOOD|pon música actual
+MOOD|pon música de ahora
+MOOD|pon música en inglés
+MOOD|pon canciones en español
+MOOD|pon música en catalán
+MOOD|pon música de los años 60
+MOOD|pon canciones antiguas
+MOOD|pon música vieja
+MOOD|pon música clásica
+MOOD|pon algo de música clásica
+MOOD|pon música de piano
+MOOD|pon música instrumental
+MOOD|pon música sin letra
+MOOD|pon música de fondo
+MOOD|pon música para cenar
+MOOD|pon música para una fiesta
+MOOD|pon música para conducir
+MOOD|pon música para limpiar la casa
+MOOD|pon música para bailar
+MOOD|pon música para dormir al bebé
+MOOD|pon nanas
+MOOD|pon canciones de cuna
+MOOD|pon algo para relajarme
+MOOD|pon algo para animarme
+MOOD|pon algo animado
+MOOD|pon algo movidito
+MOOD|pon algo suave
+MOOD|pon algo con ritmo
+MOOD|pon algo cañero
+MOOD|ponme algo romántico
+MOOD|pon música triste
+MOOD|pon música alegre
+MOOD|pon música de Navidad
+MOOD|pon villancicos flamencos
+MOOD|pon cumbia
+MOOD|pon heavy metal
+MOOD|pon rap español
+MOOD|pon pop en español
+MOOD|pon rock en español
+MOOD|pon indie español
+MOOD|pon música latina
+MOOD|pon copla
+MOOD|pon jotas
+MOOD|pon bulerías
+MOOD|pon música de discoteca
+MOOD|pon música de los 2000
+MOOD|pon k-pop
+MUSIC:la flaca en directo|pon La flaca en directo
+MUSIC:vetusta morla|pon algo parecido a Vetusta Morla
+MUSIC:quevedo|pon música parecida a la de Quevedo
+MUSIC:estopa|pon algo del estilo de Estopa
+MUSIC:rosalia|pon canciones que se parezcan a Rosalía
+MUSIC:quevedo|pon la radio de Quevedo
+MUSIC:queen|pon las mejores de Queen
+MUSIC:queen|pon las mejores canciones de Queen
+MUSIC:columbia remix|pon un remix de Columbia
+MUSIC:shallow version acustica|pon la versión acústica de Shallow
+MOOD:verano|pon la canción del verano
+PODCAST:noticias|pon las noticias
+PODCAST:noticias|pon las noticias de hoy
+MOOD|pon flamenco fusión
+# en
+MOOD|play a sad song
+MOOD|play a love song
+MOOD|play love songs
+MOOD|play some ballads
+MOOD|play a ballad
+MOOD|play kids songs
+ALBUM:interstellar|play the Interstellar soundtrack
+ALBUM:the lion king|play the soundtrack of The Lion King
+ALBUM:frozen|play the music from the movie Frozen
+ALBUM:motomami|play the whole Motomami album
+ALBUM:thriller|play the entire album Thriller
+MOOD|play the top hits
+MOOD|play what's popular right now
+MOOD|play today's hits
+MOOD|play the top 50
+MOOD|play classical music
+MOOD|play piano music
+MOOD|play something upbeat
+MOOD|play songs in Spanish
+MOOD|play old songs
+MOOD|play music from the 60s
+MOOD|play Christmas songs
+MOOD|play lullabies
+MOOD|play music to fall asleep
+MUSIC:coldplay|play something like Coldplay
+MUSIC:coldplay|play music similar to Coldplay
+MUSIC:coldplay|play Coldplay radio

@@ -180,8 +180,9 @@ fun SearchScreen(
                 Spacer(Modifier.width(12.dp))
                 Text(tr("Buscar"), style = MaterialTheme.typography.headlineMedium, color = Color.White)
             }
-            // Hablando se busca; y si es una orden («pon…»), se cumple
-            val listen = com.example.mussicbrave.ui.rememberListener({ actions.notify(tr("Este móvil no tiene reconocimiento de voz"), null) }) { said ->
+            // Hablando se busca; y si es una orden («pon…»), se cumple. Con el asistente encendido, con su burbuja
+            val talkContext = androidx.compose.ui.platform.LocalContext.current
+            val dictate = com.example.mussicbrave.ui.rememberListener({ actions.notify(tr("Este móvil no tiene reconocimiento de voz"), null) }) { said ->
                 if (com.example.mussicbrave.Voice.isOrder(said.first(), com.example.mussicbrave.Lang.en)) actions.obey(said)
                 else { state.query = said.first(); state.addRecent(said.first()) }
             }
@@ -196,7 +197,10 @@ fun SearchScreen(
             SearchField(
                 value = state.query,
                 focus = field,
-                onVoice = listen,
+                onVoice = {
+                    val assistant = com.example.mussicbrave.playback.Assistant
+                    if (!assistant.on || !assistant.talk(talkContext) { state.query = it; state.addRecent(it) }) dictate()
+                },
                 onValueChange = { state.query = it },
                 onSearch = { keyboard?.hide() },
                 onClear = {

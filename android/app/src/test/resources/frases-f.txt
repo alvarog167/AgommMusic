@@ -1,0 +1,185 @@
+# Tercera tanda del 28 de diciembre de 2026: como se habla de verdad, con dudas, rodeos y dos cosas a la vez. Escrita de una vez antes de tocar las reglas.
+# es
+MUSIC:columbia de quevedo|eh pon la de Columbia de Quevedo
+MUSIC:columbia de quevedo|a ver ponme esa de Quevedo que se llama Columbia
+MUSIC:quevedo|oye ponme algo de Quevedo anda
+MUSIC:quevedo|pues no sé pon algo de Quevedo
+MUSIC:quevedo|me apetece escuchar a Quevedo
+MUSIC:quevedo|quiero que me pongas algo de Quevedo
+MUSIC:quevedo|podrías ponerme algo de Quevedo por favor
+MUSIC:quevedo|a ver si puedes poner algo de Quevedo
+MUSIC:rosalia|no esa no pon algo de Rosalía
+MUSIC:rosalia|mejor pon a Rosalía
+MUSIC:rosalia|cambia y pon algo de Rosalía
+MUSIC:rosalia|quita esto y pon a Rosalía
+MUSIC:despacito|vuelve a poner Despacito
+MUSIC:despacito|ponme otra vez Despacito
+MUSIC:despacito|busca Despacito y ponla
+MUSIC:la bachata de manuel turizo|pon la bachata de Manuel Turizo
+MUSIC:estopa|ponme música de Estopa para el coche
+MUSIC:estopa|empieza con algo de Estopa
+MUSIC:melendi|y ahora pon a Melendi
+MUSIC:melendi|venga ahora algo de Melendi
+MUSIC:melendi|toca algo de Melendi
+MOOD|ponme algo para animarme que estoy fatal
+MOOD|estoy triste pon algo alegre
+MOOD|tengo sueño pon algo tranquilito
+MOOD|vamos a cenar pon algo suave
+MOOD|que empiece la fiesta
+MOOD|pon música que esté bien para correr
+MOOD|estoy estudiando ponme algo
+MOOD|voy a entrenar pon algo cañero
+MOOD|ponme algo que me ayude a dormir
+ANYTHING|pon lo que tú quieras
+DISCOVER|sorpréndeme
+ANYTHING|pon música y ya está
+ANYTHING|pues pon cualquier cosa
+ANYTHING|venga pon musiquita
+ANYTHING|elige tú
+LIKED|pon las que me gustan
+LIKED|ponme mis canciones favoritas en aleatorio
+DISCOVER|enséñame música nueva
+DISCOVER|pon algo que no haya escuchado nunca
+RECENT|pon lo que estaba escuchando ayer
+PLAYLIST:tecno gym|pon mi lista esa de Tecno Gym
+PLAYLIST:tecno gym|abre y pon la lista Tecno Gym
+PLAYLIST:tecno gym|reproduce Tecno Gym que es una lista mía
+NEXT|esta no la siguiente
+NEXT|esta ya me aburre
+NEXT|quita quita pon otra
+NEXT|buf otra por favor
+NEXT|sáltate esta canción
+PREVIOUS|no espera la de antes
+PREVIOUS|la de antes la de antes
+SEEK:-15|échala para atrás
+RESTART|ponla otra vez desde el principio
+RESTART|otra vez esta
+RESTART|que empiece de nuevo la canción
+PAUSE|para para para
+PAUSE|para un momento por favor
+PAUSE|espera que me están hablando
+PAUSE|calla un momento
+PAUSE|ya no quiero más música
+RESUME|vale ya puedes seguir
+RESUME|ya está sigue
+RESUME|dale que siga la música
+VOLUME:+|sube que casi no se escucha
+VOLUME:+|más alto más alto
+VOLUME:+|dale más volumen
+VOLUME:-|baja que me vas a dejar sordo
+VOLUME:-|un poco más bajo porfa
+VOLUME:-|eso está muy fuerte
+VOLUME:=50|ponlo a la mitad
+VOLUME:=100|súbelo a tope
+VOLUME:=30|ponme el volumen al treinta
+LIKE|esta me encanta guárdala
+LIKE|ay cómo me gusta esta canción
+LIKE|a favoritos
+LIKE|guárdame esta que mola mucho
+UNLIKE|ya no me gusta tanto quítala de favoritos
+HIDE|esta no me la pongas nunca más
+HIDE|no la soporto no la pongas más
+ADD:verano|mete esta en la lista de verano
+ADD:verano|guárdamela en Verano
+CREATE:navidad|hazme una lista que se llame Navidad
+QUEUE:columbia|después de esta pon Columbia
+QUEUE:columbia|cuando acabe esta pon Columbia
+QUEUE:columbia|pon luego Columbia
+TIMER:1800|apágate en media hora
+TIMER:1800|para la música dentro de media hora
+TIMER:end|cuando termine esta canción para
+TIMER:left|cuánto falta para que se apague
+ALARM:450|despiértame mañana a las siete y media
+ALARM:450|ponme el despertador a las siete y media con música
+ALARM:off|quita el despertador
+WHAT|cómo se llama esto que suena
+WHAT|qué estoy escuchando
+WHAT|y esta canción cuál es
+WHAT|dime el nombre de esta canción
+WHAT:who|quién es el que canta
+WHAT:who|de quién es este tema
+WHAT:year|de cuándo es esta canción
+WHAT:year|en qué año salió esto
+WHAT:album|en qué disco está esta canción
+WHAT:next|cuál es la próxima
+WHAT:next|qué viene ahora
+WHAT:prev|qué ha sonado antes
+WHAT:prev|cómo se llamaba la canción de antes
+WHAT:prev|cuál era la anterior
+WHAT:prev|qué canción acaba de sonar
+WHAT:left|cuánto le queda a la canción
+WHAT:long|cuánto dura
+WHAT:times|cuántas veces he puesto esta
+WHAT:topsong|cuál es la canción que más escucho
+WHAT:topartist|a quién escucho más
+WHAT:minutes|cuánto tiempo llevo escuchando música este año
+WHAT:bio|cuéntame quién es este cantante
+WHAT:bio|háblame de Quevedo
+WHAT:queue|cuántas canciones quedan en la cola
+SHUFFLE:1|ponlas mezcladas
+SHUFFLE:1|barájalas
+SHUFFLE:0|ponlas en orden
+LOOP:one|ponla en bucle
+LOOP:one|que se repita esta todo el rato
+LOOP:off|deja de repetirla
+RADIO|pon más como esta
+RADIO|sigue con cosas de este rollo
+SAME:artist|pon más de este tío
+SAME:artist|más canciones de este grupo
+SAME:album|pon el disco entero de esta canción
+OPEN:lyrics|ponme la letra
+OPEN:lyrics|quiero cantarla enséñame la letra
+OPEN:share|mándale esta canción a un amigo
+OPEN:queue|enséñame lo que viene
+DOWNLOAD|bájame esta canción
+DOWNLOAD|guárdala para escucharla sin internet
+SPEED:=150|ponlo a uno y medio
+SEEK:+30|adelanta treinta segundos
+SEEK:-10|vuelve diez segundos atrás
+UNDO|uy no deshazlo
+UNDO|no era eso déjalo como estaba
+CANCEL|nada nada déjalo
+CANCEL|olvídalo
+OTHER|esa no es la que quería
+OTHER|te has equivocado de canción
+HELP|qué puedes hacer
+HELP|qué cosas te puedo pedir
+TALK:thanks|muchas gracias guapa
+TALK:hello|hola qué tal
+MUSIC:quevedo&VOLUME:+|pon algo de Quevedo y sube el volumen
+LIKE&NEXT|dale me gusta y pasa a la siguiente
+VOLUME:-&TIMER:1200|baja un poco y apágate en veinte minutos
+MUSIC:estopa&TIMER:3600|pon a Estopa y para dentro de una hora
+MUSIC:columbia&LOOP:one|pon Columbia y repítela todo el rato
+ADD:verano&NEXT|añádela a Verano y pon la siguiente
+# en
+MUSIC:drake|uh play something by Drake please
+MUSIC:drake|can you put on some Drake
+MUSIC:drake|I want to hear Drake
+MUSIC:blinding lights|could you play Blinding Lights for me
+MUSIC:queen|let's listen to Queen
+MOOD|I'm working out play something loud
+MOOD|play something to help me sleep
+DISCOVER|surprise me
+ANYTHING|just play whatever
+NEXT|not this one next
+NEXT|skip it please
+PREVIOUS|go back to the one before
+RESTART|start it over
+PAUSE|hold on a second
+PAUSE|stop stop
+RESUME|okay you can keep going
+VOLUME:+|I can't hear it turn it up
+VOLUME:-|it's too loud
+LIKE|oh I love this one
+HIDE|I never want to hear this again
+WHAT|what's this song called
+WHAT:who|who's singing this
+WHAT:prev|what was the last song
+WHAT:next|what's coming up next
+QUEUE:columbia|play Columbia after this one
+TIMER:1800|turn off in half an hour
+LOOP:one|keep repeating this song
+RADIO|play more like this
+OPEN:lyrics|show me the words
+UNDO|no undo that

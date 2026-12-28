@@ -5,6 +5,8 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.AudioProcessorChain
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -12,9 +14,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -26,8 +28,9 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 class EdgeSilence(private val player: ExoPlayer, private val scope: CoroutineScope) {
     var enabled = true
-        set(value) { field = value; apply() }
+        set(value) { field = value; apply(); changes.again() }
 
+    private val changes = PlayerChanges(player)
     private var job: Job? = null
     private val listener = object : Player.Listener {
         // Antes de que llegue el primer sonido de la nueva
@@ -36,11 +39,16 @@ class EdgeSilence(private val player: ExoPlayer, private val scope: CoroutineSco
 
     fun start() {
         player.addListener(listener)
-        apply()
-        job = scope.launch { while (isActive) { delay(500); if (player.isPlaying) apply() } }
+        job = scope.launch { while (isActive) { apply(); changes.await(next()) } }
     }
 
-    fun release() { job?.cancel(); player.removeListener(listener) }
+    fun release() { job?.cancel(); player.removeListener(listener); changes.release() }
+
+    /** Lo que falta para el siguiente cambio: que acabe el principio o que empiece el final. null: nada hasta la siguiente. */
+    private fun next(): Long? {
+        val at = player.currentPosition; val end = player.duration
+        return if (!enabled) null else if (at < START_MS) START_MS - at else if (end != C.TIME_UNSET && end - at > END_MS) end - at - END_MS else null
+    }
 
     private fun apply() {
         val on = enabled && atEdge(player.currentPosition, player.duration)
@@ -73,14 +81,14 @@ class EdgeSilence(private val player: ExoPlayer, private val scope: CoroutineSco
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessorChain(
-                        DefaultAudioSink.DefaultAudioProcessorChain(
-                            arrayOf(),
-                            skipper(),
-                            SonicAudioProcessor()
-                        )
-                    )
+                    .setAudioProcessorChain(Heard(DefaultAudioSink.DefaultAudioProcessorChain(arrayOf(), skipper(), SonicAudioProcessor())))
                     .build()
         }
+    }
+
+    /** Lo de siempre y, al final, una copia para el asistente: así puede quitar la música de lo que oye. */
+    private class Heard(private val base: AudioProcessorChain) : AudioProcessorChain by base {
+        private val all = base.audioProcessors + TeeAudioProcessor(SoundTap())
+        override fun getAudioProcessors(): Array<AudioProcessor> = all
     }
 }

@@ -1,5 +1,7 @@
 package com.example.mussicbrave.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -55,6 +57,7 @@ import com.example.mussicbrave.playback.Assistant
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import com.example.mussicbrave.ui.player.CoverMode
+import com.example.mussicbrave.ui.player.movementAllowed
 import com.example.mussicbrave.ui.theme.SpotifyGreen
 import com.example.mussicbrave.ui.theme.SpotifySheet
 import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
@@ -304,7 +307,8 @@ private fun LookSettings(controller: PlayerController) {
         RowLine()
         SettingBlock(
             Ico.Image, tr("Portada en movimiento"),
-            when (controller.coverMode) {
+            if (controller.coverMode != CoverMode.OFF && remember { !movementAllowed(ctx) }) tr("Ahora está quieta: el móvil tiene puesto el ahorro de batería o quitadas las animaciones")
+            else when (controller.coverMode) {
                 CoverMode.CANVAS -> tr("El vídeo oficial del disco, con Wi-Fi. Si no tiene, se anima el dibujo de la portada")
                 CoverMode.SCREEN -> tr("Llena la pantalla del reproductor: el vídeo oficial con Wi-Fi o, si no tiene, el dibujo animado")
                 CoverMode.ANIMATION -> tr("Se anima siempre el dibujo de la portada, sin descargar vídeos")
@@ -352,6 +356,30 @@ private fun SoundSettings(controller: PlayerController, onEqualizer: () -> Unit)
     }
 }
 
+/** Que la burbuja del asistente salga también fuera de la app: el permiso lo da cada uno en los ajustes de Android. */
+@Composable
+private fun FloatRow() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(AssistantWindow.allowed(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { allowed = AssistantWindow.allowed(context) }
+    SettingSwitch(
+        Ico.PictureInPictureAlt, tr("Encima de otras apps"), if (allowed) tr("Al llamarla, la burbuja sale aunque estés en otra app") else tr("Que la burbuja salga aunque estés en otra app. Android te pide permiso para mostrarla"), allowed
+    ) { runCatching { ask.launch(AssistantWindow.ask(context)) } }
+}
+
+/** Que el botón de asistente del móvil llame a este: se elige en los ajustes de Android. */
+@Composable
+private fun PhoneButtonRow() {
+    val context = LocalContext.current
+    fun mine() = android.os.Build.VERSION.SDK_INT >= 29 && context.getSystemService(android.app.role.RoleManager::class.java)?.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT) == true
+    var chosen by remember { mutableStateOf(mine()) }
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { chosen = mine() }
+    SettingAction(
+        Ico.Mic, tr("Botón de asistente del móvil"),
+        if (chosen) tr("Al mantenerlo pulsado, te escucha AgommMusic") else tr("Elige AgommMusic como app de asistente y te escuchará al mantenerlo pulsado, en lugar de Gemini")
+    ) { runCatching { choose.launch(android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS)) } }
+}
+
 @Composable
 private fun VoiceSettings(controller: PlayerController) {
     val context = LocalContext.current
@@ -362,7 +390,7 @@ private fun VoiceSettings(controller: PlayerController) {
     SettingsCard {
         SettingSwitch(
             Ico.Mic, "«${Assistant.name}»",
-            if (Assistant.on) tr("Di su nombre, espera el aviso y pide lo que quieras") else tr("Di su nombre y pide música sin tocar el móvil"), Assistant.on
+            if (!Assistant.on) tr("Di su nombre y pide música sin tocar el móvil") else if (Assistant.quick(context)) tr("Di su nombre y, seguido, lo que quieras") else tr("Di su nombre, espera el aviso y pide lo que quieras"), Assistant.on
         ) { if (it) on() else Assistant.turn(context, false) }
         if (Assistant.trained) {
             RowLine()
@@ -375,16 +403,23 @@ private fun VoiceSettings(controller: PlayerController) {
                 }
             ) { Chips(listOf(0 to tr("Muy claro"), 1 to "Normal", 2 to tr("Enseguida")), Assistant.care) { Assistant.updateCare(context, it) } }
             RowLine()
-            SettingAction(Ico.Refresh, tr("Volver a enseñarle el nombre"), tr("Si no te reconoce o la va a usar otra persona"), onClick = again)
+            FloatRow()
+            RowLine()
+            SettingAction(Ico.Widgets, tr("Botón en los ajustes rápidos"), tr("Para hablarle sin decir su nombre, deslizando desde arriba")) {
+                if (!com.example.mussicbrave.playback.TalkTile.offer(context)) android.widget.Toast.makeText(context, tr("Desliza desde arriba, pulsa el lápiz y arrastra el botón «{0}»", tr("Pedir por voz")), android.widget.Toast.LENGTH_LONG).show()
+            }
+            RowLine()
+            PhoneButtonRow()
+            RowLine()
+            SettingSwitch(Ico.VolumeUp, tr("Te contesta hablando"), tr("Te confirma lo que hace, responde a lo que le preguntas y avisa si no te entiende"), Assistant.talks) { Assistant.updateTalks(context, it) }
+            RowLine()
+            SettingAction(Ico.Refresh, tr("Volver a enseñarle el nombre"), if (Assistant.stale) tr("Ahora oye mejor con música, pero necesita oírte otra vez") else tr("Si no te reconoce o la va a usar otra persona"), onClick = again)
         }
     }
     Note(tr("Escucha con la app abierta o mientras suena música, y gasta algo más de batería. Con la música muy alta le cuesta más oírte. Verás el punto verde de Android. Su nombre lo reconoce tu móvil sin internet; lo que pides después lo entiende el reconocimiento de voz del móvil."))
     SettingsSection(tr("Qué puedes pedir"))
     SettingsCard {
-        listOf(
-            Ico.MusicNote to tr("«Pon Columbia de Quevedo»"), Ico.QueueMusic to tr("«Pon mi playlist del gimnasio en aleatorio»"), Ico.Favorite to tr("«Pon mis me gusta»"),
-            Ico.Album to tr("«Pon el último disco de Rosalía»"), Ico.SkipNext to tr("«Siguiente», «para» o «sigue»")
-        ).forEachIndexed { i, (icon, text) -> if (i > 0) RowLine(); SettingRow(icon, text, "") }
+        assistantIdeas().forEachIndexed { i, (icon, text) -> if (i > 0) RowLine(); SettingRow(icon, text, "") }
     }
     SettingsSection("Gemini")
     SettingsCard {

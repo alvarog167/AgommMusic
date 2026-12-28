@@ -163,7 +163,7 @@ private fun Minutes(d: Period, period: Int) = Box(Modifier.padding(top = 16.dp).
         }
         if (d.before >= 30) {
             val change = ((s.minutes - d.before) * 100L / d.before).toInt()
-            Text(if (change >= 0) tr("Un {0} % más que en el periodo anterior", change) else tr("Un {0} % menos que en el periodo anterior", -change), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+            Text(if (change == 0) tr("Lo mismo que en el periodo anterior") else if (change > 0) tr("Un {0} % más que en el periodo anterior", change) else tr("Un {0} % menos que en el periodo anterior", -change), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
         }
         Facts(d.now, Modifier.padding(top = 18.dp))
     }

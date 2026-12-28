@@ -112,8 +112,8 @@ private fun Official(song: Song, onSeen: (Boolean) -> Unit) {
     var player by remember { mutableStateOf<VideoPlayer?>(null) }
     val seen = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay(600) // al pasar canciones deprisa no se busca nada
-        val file = CoverMotion.file(song) ?: return@LaunchedEffect
+        // Si ya está en el PC sale al momento; si no, al pasar canciones deprisa no se busca nada
+        val file = CoverMotion.ready(song) ?: run { delay(600); CoverMotion.file(song) } ?: return@LaunchedEffect
         val p = VideoPlayer(null, file, loop = true)
         try {
             player = p

@@ -12,10 +12,16 @@ import com.example.mussicbrave.playback.AudioSync
 import com.example.mussicbrave.playback.SongSound
 import com.example.mussicbrave.playback.VideoFinder
 import com.example.mussicbrave.ui.PlayerController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 
 /** Estado de la letra. */
 sealed interface LyricsState {
@@ -27,11 +33,12 @@ sealed interface LyricsState {
 /**
  * La letra de [song]: se busca en cuanto cambia la canción, esperando como mucho 2 s a saber su
  * duración (para elegir la versión correcta), y a la vez se prepara la de la siguiente de la cola.
- * Nada más salir se ajusta oyendo la voz de la canción, una sola vez por canción.
+ * La primera vez que se ve ([seen]) se ajusta oyendo la voz de la canción. Antes no: oírla entera gasta tanto como ponerla.
  */
 @Composable
-fun rememberLyrics(song: Song, controller: PlayerController): State<LyricsState> =
-    produceState<LyricsState>(LyricsState.Loading, song.id, controller.clip) {
+fun rememberLyrics(song: Song, controller: PlayerController, seen: Boolean = true): State<LyricsState> {
+    val looking = rememberUpdatedState(seen)
+    return produceState<LyricsState>(LyricsState.Loading, song.id, controller.clip) {
         value = LyricsState.Loading
         controller.nextSong?.let { LyricsRepository.prefetch(it) }
         val clip = controller.clip
@@ -40,7 +47,7 @@ fun rememberLyrics(song: Song, controller: PlayerController): State<LyricsState>
         val found = LyricsRepository.lyricsFor(song, seconds)
         if (found == null) { value = LyricsState.NotFound; return@produceState }
         if (!found.isSynced) { value = LyricsState.Loaded(found); return@produceState }
-        val voice = suspend { calm(controller); SongSound.voice(song.id) }
+        val voice = suspend { calm(controller) { looking.value || clip != null }; SongSound.voice(song.id) }
         if (clip == null) {
             value = LyricsState.Loaded(found)
             value = LyricsState.Loaded(LyricsRepository.fit(song, found, voice))
@@ -52,24 +59,42 @@ fun rememberLyrics(song: Song, controller: PlayerController): State<LyricsState>
             VideoFinder.known(song.id)?.let { AudioSync.align(exact, song, it) } ?: Lyrics(emptyList(), found.plain.ifBlank { found.synced.joinToString("\n") { it.text } })
         )
     }
+}
 
-/** Espera a que la canción ya esté sonando: lo primero es que arranque. */
-private suspend fun calm(controller: PlayerController) {
-    withTimeoutOrNull(8_000) { snapshotFlow { controller.isBuffering || controller.duration <= 0f }.first { !it } }
+/** Espera a que la letra se vea y a que la canción ya esté sonando: lo primero es que arranque. */
+private suspend fun calm(controller: PlayerController, seen: () -> Boolean) {
+    // En el hilo principal: si no, lo que dependa del reproductor en pantalla se recalcularía en otro y la app se cerraría
+    withContext(Dispatchers.Main) {
+        snapshotFlow(seen).first { it }
+        withTimeoutOrNull(8_000) { snapshotFlow { controller.isBuffering || controller.duration <= 0f }.first { !it } }
+    }
     delay(700)
 }
 
-/** Reloj para lo que se mueve: milisegundos. Léelo al dibujar, no al componer. Se para solo con la app fuera de la vista. */
+/**
+ * Reloj para lo que se mueve: milisegundos. Léelo al dibujar, no al componer. Parado ([active]) se queda donde está y luego
+ * sigue, sin saltos ni gasto; con la app fuera de la vista se para solo.
+ */
 @Composable
-fun rememberTicker(active: Boolean, fps: Int): State<Long> =
-    produceState(System.nanoTime() / 1_000_000, active, fps) {
-        value = System.nanoTime() / 1_000_000
-        while (active) {
-            if (fps < 50) delay(1000L / fps)
-            withFrameNanos { }
-            value = System.nanoTime() / 1_000_000
-        }
+fun rememberTicker(active: Boolean, fps: Int): State<Long> {
+    val ms = remember { mutableLongStateOf(System.nanoTime() / 1_000_000 % 1_000_000) }
+    LaunchedEffect(active, fps) {
+        if (!active) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) { val t = nextFrame(fps, last); ms.longValue += (t - last) / 1_000_000; last = t }
     }
+    return ms
+}
+
+/**
+ * Espera al dibujo que toca después del de [last], a [fps] por segundo (60, 30, 20, 15, 10…). Muchas pantallas van a 120:
+ * dibujar en todas gasta batería y no se nota. Los de todos caen en los mismos, y entre uno y otro la pantalla descansa.
+ */
+suspend fun nextFrame(fps: Int, last: Long): Long {
+    val every = 16_666_666L * (60 / fps); val edge = (last / every + 1) * every
+    ((edge - System.nanoTime()) / 1_000_000 - 3).let { if (it > 0) delay(it) }
+    while (true) { val t = withFrameNanos { it }; if (t >= edge) return t }
+}
 
 /** El reloj de la canción, seguido: el del reproductor llega a saltitos. */
 class SongClock(private val controller: PlayerController) {
@@ -98,8 +123,8 @@ class LyricsClock(private val controller: PlayerController) {
     /** El milisegundo de la canción en el instante [nanos]. */
     fun at(nanos: Long): Long = song.now(nanos)
 
-    /** Espera al siguiente dibujo y lo prepara con [step]. */
-    suspend fun frame(step: (Long) -> Unit) = withFrameNanos(step)
+    /** Espera al siguiente dibujo y lo prepara con [step]. Con [last], el anterior, a 60 por segundo como mucho. */
+    suspend fun frame(last: Long, step: (Long) -> Unit) { if (last > 0 && System.nanoTime() - last < 9_000_000) delay(6); withFrameNanos(step) }
 
     /** Con la app fuera de la vista no sigue: no gasta batería. */
     suspend fun calm() = withFrameNanos { }

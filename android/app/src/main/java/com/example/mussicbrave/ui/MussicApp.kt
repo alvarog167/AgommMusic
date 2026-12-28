@@ -3,6 +3,7 @@ package com.example.mussicbrave.ui
 import com.example.mussicbrave.es
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.spring
@@ -181,7 +182,7 @@ fun MussicApp(
     val searchState = remember { SearchState(context) }
     val followed = remember { FollowedArtists(context) }
     LaunchedEffect(com.example.mussicbrave.PcLink.libraryVersion) { if (com.example.mussicbrave.PcLink.libraryVersion > 0) library.refresh() }
-    LaunchedEffect(com.example.mussicbrave.PcLink.followedVersion) { if (com.example.mussicbrave.PcLink.followedVersion > 0) followed.reload() }
+    LaunchedEffect(com.example.mussicbrave.PcLink.followedVersion, FollowedArtists.version) { if (com.example.mussicbrave.PcLink.followedVersion + FollowedArtists.version > 0) followed.reload() }
     // Llegan cambios de tus otros dispositivos (por la cuenta): se refresca todo
     LaunchedEffect(com.example.mussicbrave.AccountSync.version) {
         if (com.example.mussicbrave.AccountSync.version > 0) { library.refresh(); followed.reload() }
@@ -213,6 +214,7 @@ fun MussicApp(
     var jamCode by remember { mutableStateOf<String?>(null) }
     var blendCode by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var showDevices by remember { mutableStateOf(false) }
     var askWriteSettings by remember { mutableStateOf(false) }
     var showPcRemote by remember { mutableStateOf(false) }
     // Despertador: null = cerrado; con preset = abierto ya con una playlist/canción elegida
@@ -437,13 +439,13 @@ fun MussicApp(
             override fun previous() = controller.previous()
             override fun play(found: VoiceFinder.Found) {
                 if (found.inOrder) controller.shuffle = false
-                if (found.mixed) controller.playShuffled(found.songs, found.name) else controller.playFrom(found.songs, 0, found.name, found.startMs)
+                if (found.mixed) controller.playShuffled(found.songs, found.name) else controller.playFrom(found.songs, found.from, found.name, found.startMs)
             }
             override fun tell(text: String) = toast.show(text)
             override fun lost(what: String) { isPlayerOpen = false; backStack.clear(); tab = Tab.Search; searchState.query = what }
         }
     }
-    val orders = remember(hands) { VoiceOrders(VoiceFinder(context, library.db), appScope, hands) }
+    val orders = remember(hands) { VoiceOrders(context, library.db, VoiceFinder(context, library.db), appScope, hands) }
     DisposableEffect(hands) { Assistant.hands = hands; onDispose { if (Assistant.hands === hands) Assistant.hands = null } }
     val listen = rememberListener({ toast.show(tr("Este móvil no tiene reconocimiento de voz")) }) { orders.obey(it) }
 
@@ -467,11 +469,29 @@ fun MussicApp(
             searchState.focus = true
         } else if (link == AppShortcuts.JAM) {
             showJam = true
+        } else if (link.startsWith(AppShortcuts.OPEN + "search?q=")) {
+            isPlayerOpen = false; backStack.clear(); tab = Tab.Search
+            searchState.query = android.net.Uri.parse(link).getQueryParameter("q").orEmpty()
         } else if (link == AppShortcuts.GEMINI) {
             when (controller.onGemini) {
                 PlayerController.GEMINI_LISTEN -> { kotlinx.coroutines.delay(600); listen() } // que Gemini termine de hablar
-                PlayerController.GEMINI_LIKED -> if (!controller.isPlaying) orders.obey(listOf("me gusta"))
+                PlayerController.GEMINI_LIKED -> if (!controller.isPlaying) orders.obey(listOf("pon mis me gusta"))
                 PlayerController.GEMINI_GO_ON -> if (!controller.isPlaying) controller.togglePlayPause()
+            }
+        } else if (link.startsWith(AppShortcuts.OPEN)) {
+            when (link.removePrefix(AppShortcuts.OPEN)) {
+                "queue" -> showQueue = true
+                "share" -> controller.currentSong?.let(::shareSong)
+                "blend" -> showBlend = true
+                "settings" -> showSettings = true
+                "stats" -> showStats = true
+                "equalizer" -> showEqualizer = true
+                "alarms" -> alarmSheet = AlarmSheetRequest()
+                "podcasts" -> { isPlayerOpen = false; if (backStack.lastOrNull() != MusicCollection.Podcasts) backStack.add(MusicCollection.Podcasts) }
+                "library" -> { isPlayerOpen = false; backStack.clear(); tab = Tab.Library }
+                "car" -> CarActivity.open(context)
+                "devices" -> showDevices = true
+                "lyrics" -> if (controller.currentSong != null) { controller.lyricsAsked = true; isPlayerOpen = true }
             }
         } else if (com.example.mussicbrave.Blend.codeFromLink(link) != null) {
             blendCode = com.example.mussicbrave.Blend.codeFromLink(link)
@@ -625,7 +645,7 @@ fun MussicApp(
     // El asistente se puede activar desde ahí: lo demás espera a que termine
     var startingAssistant by remember { mutableStateOf(false) }
     var teaching by remember { mutableStateOf(false) }
-    val startAssistant = rememberMic({ startingAssistant = false }) { if (Assistant.trained) { Assistant.turn(context, true); startingAssistant = false } else teaching = true }
+    val startAssistant = rememberMic({ startingAssistant = false }) { if (Assistant.trained && !Assistant.stale) { Assistant.turn(context, true); startingAssistant = false } else teaching = true }
     if (teaching) TeachSheet { teaching = false; startingAssistant = false }
     if (showNews || WhatsNew.reopen) WhatsNewDialog({ startingAssistant = true; closeNews(); startAssistant() }, closeNews)
     // Después de las novedades (o al abrir, si ya se vieron): una sola vez, importar desde Spotify
@@ -945,7 +965,6 @@ fun MussicApp(
                     }
                 }
             }
-            AssistantCard(Modifier.align(Alignment.CenterHorizontally))
             AnimatedVisibility(
                 visible = toast.message != null,
                 enter = slideInVertically { it } + fadeIn(),
@@ -975,34 +994,42 @@ fun MussicApp(
         }
         }
 
-        // Debajo del panel: el minirreproductor (su propio panel) y las pestañas
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-        ) {
-                AnimatedVisibility(
-                    visible = controller.currentSong != null,
-                    enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut()
-                ) {
-                    MiniPlayer(
-                        controller = controller,
-                        library = library,
-                        onOpen = { isPlayerOpen = true },
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-                BottomNavBar(
-                    selected = tab,
-                    onSelect = { selected ->
-                        if (selected == tab) backStack.clear()
-                        else {
-                            backStack.clear()
-                            tab = selected
-                        }
-                    }
+        // Debajo del panel: el minirreproductor (su propio panel) y las pestañas. Con el móvil tumbado, en la misma fila
+        val mini = @Composable { m: Modifier ->
+            AnimatedVisibility(
+                visible = controller.currentSong != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = m
+            ) {
+                MiniPlayer(
+                    controller = controller,
+                    library = library,
+                    onOpen = { isPlayerOpen = true },
+                    modifier = Modifier.padding(top = 8.dp)
                 )
+            }
+        }
+        val tabs = @Composable { m: Modifier ->
+            BottomNavBar(
+                selected = tab,
+                onSelect = { selected ->
+                    if (selected == tab) backStack.clear()
+                    else {
+                        backStack.clear()
+                        tab = selected
+                    }
+                },
+                modifier = m
+            )
+        }
+        if (LocalConfiguration.current.run { screenHeightDp < 480 && screenWidthDp > 560 }) Row(Modifier.fillMaxWidth().navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+            val alone = controller.currentSong == null
+            if (!alone) mini(Modifier.weight(1f))
+            tabs(if (alone) Modifier.fillMaxWidth() else Modifier.width(270.dp))
+        } else Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            mini(Modifier)
+            tabs(Modifier.fillMaxWidth())
         }
       }
         // Reproductor a pantalla completa
@@ -1035,6 +1062,7 @@ fun MussicApp(
             )
             }
         }
+        AssistantOverlay(Modifier.align(Alignment.BottomCenter))
     }
     }
 
@@ -1363,6 +1391,7 @@ fun MussicApp(
         )
     }
 
+    if (showDevices) DevicesSheet({ com.example.mussicbrave.ui.player.handOffToPc(context, controller, appScope) }) { showDevices = false }
     if (showEqualizer) {
         EqualizerSheet(
             onDismiss = { showEqualizer = false },
@@ -1454,11 +1483,9 @@ fun MussicApp(
 }
 
 @Composable
-private fun BottomNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
+private fun BottomNavBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .height(BottomBarHeight),
+        modifier.height(BottomBarHeight),
         horizontalArrangement = Arrangement.SpaceAround
     ) {
         Tab.entries.forEach { tab ->

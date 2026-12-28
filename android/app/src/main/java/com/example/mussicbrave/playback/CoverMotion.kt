@@ -34,21 +34,26 @@ object CoverMotion {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("cover_motion", Context.MODE_PRIVATE)
 
+    /** El vídeo de [song] que ya está guardado en el móvil: no hay que esperar a nada. */
+    suspend fun ready(c: Context, song: Song, big: Boolean = false): File? = withContext(Dispatchers.IO) {
+        prefs(c).getString(key(song, big), null)?.let { JSONObject(it).getString("v") }?.ifEmpty { null }
+            ?.let { saved(c, it) }?.takeIf { it.exists() }?.also { it.setLastModified(System.currentTimeMillis()) }
+    }
+
     /**
-     * El vídeo (cuadrado y sin sonido) de la portada animada de [song], guardado en el móvil, o null si su disco no
-     * la tiene. Solo se busca y se baja con Wi-Fi; lo ya guardado vale siempre. [big]: para llenar la pantalla.
+     * El vídeo (sin sonido) de la portada animada de [song], guardado en el móvil, o null si su disco no la tiene. Solo
+     * se busca y se baja con Wi-Fi; lo ya guardado vale siempre. [big]: para llenar la pantalla; es el alto (3:4) que
+     * tienen casi todos o, si no, el cuadrado más grande.
      */
     suspend fun file(c: Context, song: Song, big: Boolean = false): File? = withContext(Dispatchers.IO) {
         try {
-            val known = prefs(c).getString(key(song, big), null)?.let { JSONObject(it).getString("v") }
-            known?.takeIf { it.isNotEmpty() }?.let { saved(c, it) }?.takeIf { it.exists() }?.let { it.setLastModified(System.currentTimeMillis()); return@withContext it }
+            ready(c, song, big)?.let { return@withContext it }
             if (!OfflineDownloads.isOnWifi()) return@withContext null
             YouTubeMusic.init(c)
             val artist = primaryArtist(song.artist)
             lock.withLock {
                 val url = remember(c, key(song, big), 14 * DAY) {
-                    val names = runBlocking { YouTubeMusic.albumsOf(song.title, artist) }
-                    if (names.isEmpty()) "" else search(c, artist, names, big).orEmpty()
+                    search(c, artist, song.title, runBlocking { YouTubeMusic.albumsOf(song.title, artist) }, big).orEmpty()
                 }
                 if (url.isEmpty()) null else saved(c, url).also { if (!it.exists()) download(url, it) }
             }
@@ -63,7 +68,7 @@ object CoverMotion {
         p.edit().remove(key(song, big)).apply()
     }
 
-    private fun key(song: Song, big: Boolean) = (if (big) "big:" else "song:") + song.id
+    private fun key(song: Song, big: Boolean) = (if (big) "tall:" else "canvas:") + song.id
 
     private fun saved(c: Context, url: String) = File(File(c.applicationContext.cacheDir, "covers"), plain(url.substringAfterLast('/')) + "_" + url.hashCode().toUInt() + ".mp4")
 
@@ -112,10 +117,22 @@ object CoverMotion {
         walk(0, data.size)
     }
 
-    private fun search(c: Context, artist: String, names: List<String>, big: Boolean): String? {
-        val wanted = names.map(::plain)
-        val pages = albums(c, artist).filter { plain(it.first) in wanted }.map { it.second }.distinct().take(3)
-        return pages.firstNotNullOfOrNull { page -> remember(c, (if (big) "bigalbum:" else "album:") + page, 30 * DAY) { video(page, if (big) 1100 else 800) }.ifEmpty { null } }
+    private fun search(c: Context, artist: String, title: String, names: List<String>, big: Boolean): String? {
+        val wanted = names.map(::plain); val seen = HashSet<String>()
+        fun first(pages: List<String>) = pages.filter { seen.add(it.substringAfterLast('/')) }.take(3).firstNotNullOfOrNull { page ->
+            remember(c, (if (big) "tallalbum:" else "album:") + page.substringAfterLast('/'), 30 * DAY) { video(page, big) }.ifEmpty { null }
+        }
+        // De una canción que salió antes sola, YouTube solo dice el single, y el vídeo suele estar en el disco
+        return first(albums(c, artist).filter { plain(it.first) in wanted }.map { it.second }) ?: first(others(artist, title))
+    }
+
+    /** Las páginas de los discos de [artist] en los que Apple tiene esa canción. */
+    private fun others(artist: String, title: String): List<String> {
+        val who = plain(artist); val what = plain(title.replace(guests, ""))
+        return api("search", "term" to "$artist $title", "entity" to "song", "limit" to "50").filter {
+            plain(primaryArtist(it.optString("artistName"))) == who && plain(it.optString("trackName").replace(guests, "")) == what &&
+                it.optString("collectionArtistName").let { a -> a.isEmpty() || plain(a) == who } // ni recopilatorios ni versiones
+        }.map { it.optString("collectionViewUrl").substringBefore('?') }.filter { it.startsWith(PAGES) }
     }
 
     /** Los álbumes de un artista: nombre y página. */
@@ -126,7 +143,7 @@ object CoverMotion {
             val out = JSONArray()
             if (id != null) api("lookup", "id" to "$id", "entity" to "album", "limit" to "200").forEach { a ->
                 val page = a.optString("collectionViewUrl").substringBefore('?')
-                if (page.startsWith("https://music.apple.com/")) out.put(JSONArray().put(a.optString("collectionName")).put(page))
+                if (page.startsWith(PAGES)) out.put(JSONArray().put(a.optString("collectionName")).put(page))
             }
             out.toString()
         }
@@ -135,18 +152,21 @@ object CoverMotion {
     }
 
     /** El MP4 de la portada animada que hay en la página de un álbum, o "" si no la tiene. */
-    private fun video(page: String, max: Int): String {
-        val master = videoTag.findAll(get(page)).map { it.value }.firstOrNull { "editorial-video--cover" in it }
-            ?.let { src.find(it)?.groupValues?.get(1) }?.replace("&amp;", "&") ?: return ""
-        val list = pick(get(master), max) ?: return ""
+    private fun video(page: String, big: Boolean): String {
+        val html = get(page); val tall = if (big) master(html, "Tall") else null
+        val master = tall ?: master(html, "Square") ?: return ""
+        val list = pick(get(master), if (big) 1080 else 800, tall != null) ?: return ""
         val base = master.toHttpUrl().resolve(list) ?: return ""
         // Es un solo archivo, partido en trozos: se lee entero, como un vídeo normal
         val file = mapUri.find(get(base.toString()))?.groupValues?.get(1) ?: return ""
         return base.resolve(file)?.toString()?.takeIf { it.startsWith("https://") }.orEmpty()
     }
 
-    /** De las calidades de una lista HLS, la H.264 cuadrada más grande sin pasarse de lo que ocupa la portada. */
-    internal fun pick(master: String, max: Int = 800): String? {
+    /** En los datos de la página, la lista del vídeo cuadrado (Square) o del alto (Tall). */
+    internal fun master(html: String, shape: String) = Regex("\"motionDetail$shape\":.{0,1500}?\"video\":\"(https://[^\"]+\\.m3u8[^\"]*)\"").find(html)?.groupValues?.get(1)
+
+    /** De las calidades de una lista HLS, la H.264 más grande sin pasar de [max] de ancho y, de esas, la que menos ocupa. [tall]: la alta. */
+    internal fun pick(master: String, max: Int = 800, tall: Boolean = false): String? {
         val lines = master.lines()
         return lines.indices.mapNotNull { i ->
             val l = lines[i]
@@ -154,12 +174,12 @@ object CoverMotion {
             val (w, h) = size.find(l)?.destructured?.let { (w, h) -> w.toInt() to h.toInt() } ?: return@mapNotNull null
             val rate = rate.find(l)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
             val uri = lines.getOrNull(i + 1)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("#") } ?: return@mapNotNull null
-            if (w == h && h <= max) Triple(h, rate, uri) else null
+            if ((if (tall) h > w else w == h) && w <= max) Triple((w + 5) / 10, rate, uri) else null // 1078 y 1080 son lo mismo
         }.maxWithOrNull(compareBy({ it.first }, { -it.second }))?.third
     }
 
-    private val videoTag = Regex("<amp-ambient-video[^>]*>")
-    private val src = Regex("\\ssrc=\"(https://[^\"]+\\.m3u8[^\"]*)\"")
+    private const val PAGES = "https://music.apple.com/"
+    private val guests = Regex("""\s*[(\[](feat|ft|with|con|part)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val mapUri = Regex("#EXT-X-MAP:URI=\"([^\"]+)\"")
     private val size = Regex("RESOLUTION=(\\d+)x(\\d+)")
     private val rate = Regex("AVERAGE-BANDWIDTH=(\\d+)")

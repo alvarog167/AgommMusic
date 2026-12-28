@@ -338,7 +338,7 @@ object NativeAlarmMix {
         js.schedule(
             JobInfo.Builder(JOB_ID, ComponentName(context, NativeAlarmMixJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                .setRequiresBatteryNotLow(true)
+                .apply { if (android.os.Build.VERSION.SDK_INT >= 26) setRequiresBatteryNotLow(true) }
                 .setPersisted(true)
                 .setPeriodic(TimeUnit.HOURS.toMillis(24), TimeUnit.HOURS.toMillis(6))
                 .build()

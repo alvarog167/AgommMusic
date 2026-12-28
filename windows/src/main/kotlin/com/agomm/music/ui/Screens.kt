@@ -218,7 +218,7 @@ fun HomeScreen() {
         item {
             ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
                 items(moods, key = { it.first }) { (title, query, color) ->
-                    Box(Modifier.width(190.dp)) { MoodCard(title, color, query) { Nav.searchQuery = query; Nav.go(Screen.Search) } }
+                    Box(Modifier.width(190.dp)) { MoodCard(title, color, query) { Nav.go(Screen.GenreView(title, query, color.value.toLong() ushr 32)) } }
                 }
             }
         }
@@ -236,9 +236,9 @@ private val moods: List<Triple<String, String, Color>> get() = listOf(
     Triple(tr("Años 80"), "80s hits", Color(0xFFD84000)),
     Triple("Trap", "trap español", Color(0xFF8D67AB)),
     Triple("Flamenco", "flamenco pop", Color(0xFFBC5900)),
-    Triple(tr("Para dormir"), "musica relajante dormir", Color(0xFF1E3264)),
+    Triple(tr("Para dormir"), "música para dormir", Color(0xFF1E3264)),
     Triple(tr("Fiesta"), "musica fiesta ${java.time.LocalDate.now().year}", Color(0xFFE91429)),
-    Triple("Hip hop", "hip hop hits", Color(0xFF608108)),
+    Triple("Hip hop", "hip hop", Color(0xFF608108)),
     Triple("Indie", "indie español", Color(0xFF27856A)),
     Triple("Bachata", "bachata exitos", Color(0xFFDC148C)),
     Triple("Jazz", "jazz classics", Color(0xFF5038A0))
@@ -405,6 +405,21 @@ private fun MoodCard(title: String, color: Color, query: String = "", onClick: (
     }
 }
 
+/** Un género o un momento, con lo que YouTube Music tiene de eso; si no hay, lo que salga buscando. */
+@Composable
+fun GenreScreen(title: String, query: String, color: Long) {
+    val found by produceState<com.agomm.music.Curated?>(null, query) {
+        val (name, songs) = YouTubeMusic.mix(query, style = true) ?: ("" to YouTubeMusic.searchSongs(query, 40).map { it.song })
+        value = com.agomm.music.Curated("genre-$query", title, name.takeIf { !it.equals(title, true) }.orEmpty().ifEmpty { tr("Lo que más suena") }, songs, title, color, songs.firstOrNull()?.thumbnailUrl)
+    }
+    val c = found
+    when {
+        c == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
+        c.songs.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(tr("No hemos encontrado nada para «{0}»", title), color = TextSub) }
+        else -> CollectionScreen(c.title, c.songs, liked = false, playlistId = null, curated = c)
+    }
+}
+
 // ====================================================================== Buscar
 
 @Composable
@@ -517,7 +532,7 @@ fun SearchScreen() {
                         Column {
                             moods.chunked(cols).forEach { row ->
                                 Row {
-                                    row.forEach { (title, q, color) -> Box(Modifier.weight(1f)) { MoodCard(title, color, q) { query = q; typedByUser = false } } }
+                                    row.forEach { (title, q, color) -> Box(Modifier.weight(1f)) { MoodCard(title, color, q) { Nav.go(Screen.GenreView(title, q, color.value.toLong() ushr 32)) } } }
                                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
@@ -662,7 +677,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                 Spacer(Modifier.width(24.dp))
                 Column {
                     val shareInfo = playlistId?.let { LibraryStore.shareInfo(it) }
-                    Text(if (isAlbum) tr("Álbum") else if (curated?.key?.startsWith("share-") == true) tr("Playlist compartida") else if (curated != null) tr("Hecho para ti")
+                    Text(if (isAlbum) tr("Álbum") else if (curated?.key?.startsWith("share-") == true) tr("Playlist compartida") else if (curated?.key?.startsWith("genre-") == true) tr("Género") else if (curated != null) tr("Hecho para ti")
                         else if (shareInfo == null) "Playlist" else if (shareInfo.optInt("n", 1) > 1) tr("Playlist colaborativa · {0} personas", shareInfo.optInt("n")) else tr("Playlist compartida por enlace"),
                         color = TextMain, fontSize = 13.sp)
                     Text(title, color = TextMain, fontSize = if (title.length > 20) 44.sp else 64.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -1,9 +1,11 @@
 package com.example.mussicbrave.playback
 
 import com.example.mussicbrave.Podcasts
+import com.example.mussicbrave.R
 import com.example.mussicbrave.tr
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -80,6 +82,7 @@ class PlaybackService : MediaLibraryService() {
         AudioCache.cloudDir = java.io.File(cacheDir, "soundcloud")
         StreamResolver.warmUp()
         stopAlarmNow = { keep -> scope.launch { stopAlarm(keep) } }
+        refreshButtons = { scope.launch { updateLikeButton() } }
         com.example.mussicbrave.JamAndroid.queue = { songs -> scope.launch { applyJam(songs) } }
         // Copia de seguridad semanal también cuando solo se usa desde el coche o el widget
         Thread {
@@ -129,16 +132,17 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(PlayerEvents(player))
         NoSignal(this, player, scope)
         live = player
+        val shown = CarPlayer(player)
+        carNote = { title, below -> if (title == null || mediaSession?.connectedControllers?.any { it.packageName in CARS } == true) shown.note(title, below) }
 
         // Igualar volumen entre canciones (activado por defecto, como en Spotify)
-        leveler.enabled = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getBoolean(KEY_LEVEL_VOLUME, true)
+        obey(KEY_LEVEL_VOLUME)
         leveler.attach("main", player.audioSessionId)
         AppEqualizer.attach(this, "main", player.audioSessionId)
 
-        edgeSilence = EdgeSilence(player, scope).also {
-            it.enabled = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getBoolean(KEY_SKIP_SILENCE, true)
-            it.start()
-        }
+        edgeSilence = EdgeSilence(player, scope)
+        obey(KEY_SKIP_SILENCE)
+        edgeSilence?.start()
 
         // Fundido entre canciones: un segundo reproductor ligero (sin foco de audio) para la que entra
         crossfade = Crossfade(player, scope) {
@@ -154,12 +158,10 @@ class PlaybackService : MediaLibraryService() {
                     leveler.attach("secondary", secondary.audioSessionId)
                     AppEqualizer.attach(this, "secondary", secondary.audioSessionId)
                 }
-        }.also {
-            it.durationMs = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getInt(KEY_CROSSFADE_SECONDS, 0) * 1000L
-            privateSession = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getBoolean(KEY_PRIVATE_SESSION, false)
-            StreamResolver.quality = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getInt(KEY_AUDIO_QUALITY, 2)
-            it.start()
         }
+        for (key in listOf(KEY_CROSSFADE_SECONDS, KEY_PRIVATE_SESSION, KEY_AUDIO_QUALITY, KEY_AUTOPLAY)) obey(key)
+        crossfade?.start()
+        settings.registerOnSharedPreferenceChangeListener(settingsWatch)
         // Que el ecualizador del sistema (p. ej. SoundAlive de Samsung) pueda actuar sobre nuestra música
         runCatching {
             sendBroadcast(
@@ -176,7 +178,9 @@ class PlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        mediaSession = MediaLibrarySession.Builder(this, player, LibraryCallback())
+        // Antes de anunciarse: quien se conecta (el coche) ve ya la última canción. Si la recibe vacía y luego cambia, la tarjeta del coche se queda en blanco
+        restoreLastSession(player)
+        mediaSession = MediaLibrarySession.Builder(this, shown, LibraryCallback())
             .setSessionActivity(openApp)
             .setBitmapLoader(SquareArtworkLoader(DataSourceBitmapLoader(this)))
             .build()
@@ -187,7 +191,6 @@ class PlaybackService : MediaLibraryService() {
             }
         )
         updateLikeButton()
-        restoreLastSession(player)
         Casting.attach(this, player, scope)
         WidgetUpdater.update(this, player.currentMediaItem?.toSong(), false)
         watchSleepTimer(player)
@@ -210,7 +213,21 @@ class PlaybackService : MediaLibraryService() {
         carQueueChanged()
     }
 
-    /** El coche vuelve a pedir la cola. Nunca debe fallar: se llama desde los avisos del reproductor. */
+    private val settings by lazy { getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE) }
+    private val settingsWatch = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> obey(key) }
+
+    /** Aplica un ajuste: al arrancar y cada vez que se cambia, en su pantalla o hablando. */
+    private fun obey(key: String?) {
+        when (key) {
+            KEY_LEVEL_VOLUME -> leveler.enabled = settings.getBoolean(key, true)
+            KEY_SKIP_SILENCE -> edgeSilence?.enabled = settings.getBoolean(key, true)
+            KEY_CROSSFADE_SECONDS -> crossfade?.durationMs = settings.getInt(key, 0) * 1000L
+            KEY_PRIVATE_SESSION -> privateSession = settings.getBoolean(key, false)
+            KEY_AUDIO_QUALITY -> StreamResolver.quality = settings.getInt(key, 2)
+            KEY_AUTOPLAY -> autoplayEnabled = settings.getBoolean(key, true)
+        }
+    }
+
     /** Las que se han añadido solas al acabarse la cola: no cuentan como elegidas por ti. */
     private val autoAdded = HashSet<String>()
 
@@ -243,6 +260,7 @@ class PlaybackService : MediaLibraryService() {
         jamIds = songs.mapTo(HashSet()) { it.id }
     }
 
+    /** El coche vuelve a pedir la cola. Nunca debe fallar: se llama desde los avisos del reproductor. */
     private fun carQueueChanged() {
         runCatching { mediaSession?.notifyChildrenChanged(AutoLibrary.QUEUE, Int.MAX_VALUE, null) }
     }
@@ -269,7 +287,7 @@ class PlaybackService : MediaLibraryService() {
                     AutoLibrary.FOR_YOU, AutoLibrary.NOW, AutoLibrary.FOR_YOU_SONGS, AutoLibrary.DISCOVER, AutoLibrary.RADAR,
                     AutoLibrary.ON_REPEAT, AutoLibrary.REWIND, AutoLibrary.ARTISTS,
                     AutoLibrary.RECENT, AutoLibrary.LIKED, AutoLibrary.PLAYLISTS, AutoLibrary.DOWNLOADS
-                ).forEach { id ->
+                ).plus(com.example.mussicbrave.Folders.all.map { AutoLibrary.FOLDER_PREFIX + it.id }).plus(com.example.mussicbrave.Podcasts.followed.map { AutoLibrary.PODCAST_PREFIX + it.id }).forEach { id ->
                     session.notifyChildrenChanged(id, Int.MAX_VALUE, null)
                 }
                 (1..com.example.mussicbrave.recommend.Taste.MIXES).forEach { session.notifyChildrenChanged("${AutoLibrary.MIX_PREFIX}$it", Int.MAX_VALUE, null) }
@@ -370,7 +388,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun startAlarm(id: Int) {
-        val player = mediaSession?.player as? ExoPlayer ?: return
+        val player = live ?: return
         val config = MusicAlarm.get(this, id) ?: MusicAlarm.Alarm()
         var songs = when (config.kind) {
             "playlist" -> db.getSongsForPlaylist(config.playlistId)
@@ -508,7 +526,7 @@ class PlaybackService : MediaLibraryService() {
         restoreAlarmVolume()
         ringtone?.stop()
         ringtone = null
-        (mediaSession?.player as? ExoPlayer)?.let { player ->
+        live?.let { player ->
             if (!keepPlaying) {
                 player.pause()
                 // Vuelve tu cola de antes, en la misma canción y segundo (sin ponerla a sonar)
@@ -535,10 +553,12 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
     override fun onDestroy() {
-        live = null
+        live = null; carNote = { _, _ -> }
         com.example.mussicbrave.JamAndroid.queue = null
         com.example.mussicbrave.PcLink.live(this, "music", false)
         stopAlarmNow = null
+        refreshButtons = null
+        settings.unregisterOnSharedPreferenceChangeListener(settingsWatch)
         saveSession()
         Casting.detach()
         scope.cancel()
@@ -561,14 +581,14 @@ class PlaybackService : MediaLibraryService() {
     private var swapping = false
 
     private fun setClip(songId: String, clip: String?, clipMs: Long) {
-        val player = mediaSession?.player as? ExoPlayer ?: return
+        val player = live ?: return
         val index = listOf(player.currentMediaItemIndex, player.nextMediaItemIndex)
             .firstOrNull { it in 0 until player.mediaItemCount && player.getMediaItemAt(it).mediaId == songId } ?: return
         useAudio(player, index, clip, clipMs)
     }
 
     private fun clearClips(alsoCurrent: Boolean, keep: Int = C.INDEX_UNSET) {
-        val player = mediaSession?.player as? ExoPlayer ?: return
+        val player = live ?: return
         for (i in 0 until player.mediaItemCount) {
             if (i != keep && (alsoCurrent || i != player.currentMediaItemIndex)) useAudio(player, i, null, 0)
         }
@@ -614,8 +634,9 @@ class PlaybackService : MediaLibraryService() {
         init {
             // Por dónde va el episodio, por si la app se cierra de golpe
             scope.launch {
+                val changes = PlayerChanges(player)
                 while (true) {
-                    delay(5_000)
+                    changes.await(5_000L.takeIf { player.currentMediaItem?.mediaId?.let(Podcasts::isEpisode) == true })
                     if (player.isPlaying) tellEpisode(player.currentMediaItem?.mediaId, player.currentPosition, player.duration)
                 }
             }
@@ -716,6 +737,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             // Con música sonando también llegan al momento los cambios hechos en el PC
             com.example.mussicbrave.PcLink.live(this@PlaybackService, "music", isPlaying)
+            EarService.live?.played()
             if (isPlaying) {
                 // Tras restaurar la sesión, la canción cuenta en cuanto le das a reproducir
                 if (trackedSong == null) trackedSong = player.currentMediaItem?.toSong()
@@ -752,12 +774,15 @@ class PlaybackService : MediaLibraryService() {
             maybeAutoplay() // la que suena puede haber pasado a ser la última
         }
 
+        override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) = updateLikeButton() // el botón de velocidad
+
         override fun onRepeatModeChanged(repeatMode: Int) {
             // Repetir la cola es repetir lo tuyo: fuera lo que se había añadido solo y aún no ha sonado
             if (repeatMode == Player.REPEAT_MODE_ALL && player.currentMediaItem?.mediaId !in autoAdded)
                 for (i in player.mediaItemCount - 1 downTo 0) player.getMediaItemAt(i).mediaId.let { if (it in autoAdded && it !in heard) player.removeMediaItem(i) }
             prefetchAround()
             maybeAutoplay()
+            updateLikeButton() // y el botón de repetir
         }
 
         /** Obtiene por adelantado el audio de las 2 siguientes y de la anterior para que cambiar sea casi instantáneo. */
@@ -892,25 +917,37 @@ class PlaybackService : MediaLibraryService() {
             .setCustomIconResId(com.example.mussicbrave.R.drawable.ic_notif_radio)
             .setSessionCommand(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
             .build()
-        session.setMediaButtonPreferences(ImmutableList.of(button, shuffle, radio))
+        // Repetir: la cola, la canción o nada
+        val mode = session.player.repeatMode
+        val repeat = CommandButton.Builder(when (mode) { Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE; Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL; else -> CommandButton.ICON_REPEAT_OFF })
+            .setDisplayName(when (mode) { Player.REPEAT_MODE_ONE -> tr("Dejar de repetir"); Player.REPEAT_MODE_ALL -> tr("Repetir la canción"); else -> tr("Repetir") })
+            .setCustomIconResId(when (mode) { Player.REPEAT_MODE_ONE -> R.drawable.ic_notif_repeat_one; Player.REPEAT_MODE_ALL -> R.drawable.ic_notif_repeat_on; else -> R.drawable.ic_notif_repeat })
+            .setSessionCommand(SessionCommand(COMMAND_REPEAT, Bundle.EMPTY))
+            .build()
+        // Pedirle música sin decir su nombre: en el coche, a un toque
+        val talk = if (!Assistant.on) null else CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+            .setDisplayName(tr("Pedir por voz"))
+            .setCustomIconResId(R.drawable.ic_car_mic)
+            .setSessionCommand(SessionCommand(COMMAND_TALK, Bundle.EMPTY))
+            .build()
+        fun simple(icon: Int, name: String, command: String) = CommandButton.Builder(icon).setDisplayName(name).setSessionCommand(SessionCommand(command, Bundle.EMPTY)).build()
+        // De un pódcast interesa saltar adelante y atrás, y la velocidad; no barajar ni la radio
+        session.setMediaButtonPreferences(ImmutableList.copyOf(if (Podcasts.isEpisode(song?.id)) listOfNotNull(
+            simple(CommandButton.ICON_SKIP_BACK_15, tr("Atrás {0} s", 15), COMMAND_BACK),
+            simple(CommandButton.ICON_SKIP_FORWARD_30, tr("Adelante {0} s", 30), COMMAND_AHEAD),
+            talk,
+            simple(speedIcon(Podcasts.speed), tr("Velocidad {0}", com.example.mussicbrave.speedLabel(Podcasts.speed)), COMMAND_SPEED),
+            button
+        ) else listOfNotNull(button, shuffle, talk, repeat, radio)))
+    }
+
+    private fun speedIcon(v: Float) = when (v) {
+        .8f -> CommandButton.ICON_PLAYBACK_SPEED_0_8; 1.2f -> CommandButton.ICON_PLAYBACK_SPEED_1_2; 1.5f -> CommandButton.ICON_PLAYBACK_SPEED_1_5
+        1.8f -> CommandButton.ICON_PLAYBACK_SPEED_1_8; 2f -> CommandButton.ICON_PLAYBACK_SPEED_2_0; else -> CommandButton.ICON_PLAYBACK_SPEED_1_0
     }
 
     /** Sustituye lo que queda de la cola por la radio de la canción actual (sigue sonando sin cortes). */
-    private fun startRadio(player: Player) {
-        val seed = player.currentMediaItem?.toSong() ?: return
-        scope.launch {
-            val songs = runCatching {
-                withContext(Dispatchers.IO) { com.example.mussicbrave.recommend.TasteEngine.radioFor(this@PlaybackService, db, seed) }
-            }.getOrNull().orEmpty().filter { it.id != seed.id }.distinctBy { it.id }
-            if (songs.isEmpty() || player.currentMediaItem?.mediaId != seed.id) return@launch
-            runCatching {
-                val index = player.currentMediaItemIndex
-                if (player.mediaItemCount > index + 1) player.removeMediaItems(index + 1, player.mediaItemCount)
-                player.shuffleModeEnabled = false
-                player.addMediaItems(songs.map { it.toMediaItem() })
-            }
-        }
-    }
+    private fun startRadio() { scope.launch { runCatching { CarQueue.radio(this@PlaybackService, db) } } }
 
     /** Ejecuta trabajo (red, base de datos) fuera del hilo principal y lo devuelve como futuro para Media3. */
     private fun <T> future(block: suspend () -> T): ListenableFuture<T> {
@@ -940,13 +977,12 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(COMMAND_TOGGLE_LIKE, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_REFRESH_LIKE, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_TOGGLE_SHUFFLE, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_SET_AUTOPLAY, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_SET_CROSSFADE, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_SET_PRIVATE, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_SET_QUALITY, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_SET_LEVEL_VOLUME, Bundle.EMPTY))
-                .add(SessionCommand(COMMAND_SET_SKIP_SILENCE, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_START_RADIO, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_REPEAT, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_TALK, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_BACK, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_AHEAD, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SPEED, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_GET_AUDIO_SESSION, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SET_CLIP, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_CLEAR_CLIPS, Bundle.EMPTY))
@@ -955,10 +991,17 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(COMMAND_QUEUE_JUMP, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_IS_LIKED, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_LYRICS, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_LOOK, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
                 .build()
+        }
+
+        /** Lo manejan desde el coche, los auriculares o el aviso: el asistente puede empezar a oír sin abrir la app. */
+        @Deprecated("") override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
+            Assistant.outside(this@PlaybackService)
+            return SessionResult.RESULT_SUCCESS
         }
 
         override fun onCustomCommand(
@@ -967,6 +1010,7 @@ class PlaybackService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle
         ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != COMMAND_TALK) Assistant.outside(this@PlaybackService)
             when (customCommand.customAction) {
                 COMMAND_TOGGLE_LIKE -> {
                     session.player.currentMediaItem?.toSong()?.let { db.toggleLikeSong(it); com.example.mussicbrave.PcLink.notifyChanged() }
@@ -976,13 +1020,12 @@ class PlaybackService : MediaLibraryService() {
                 }
                 COMMAND_REFRESH_LIKE -> updateLikeButton()
                 COMMAND_TOGGLE_SHUFFLE -> session.player.shuffleModeEnabled = !session.player.shuffleModeEnabled
-                COMMAND_START_RADIO -> startRadio(session.player)
-                COMMAND_SET_AUTOPLAY -> autoplayEnabled = args.getBoolean(KEY_ENABLED, true)
-                COMMAND_SET_PRIVATE -> privateSession = args.getBoolean(KEY_ENABLED, false)
-                COMMAND_SET_LEVEL_VOLUME -> leveler.enabled = args.getBoolean(KEY_ENABLED, true)
-                COMMAND_SET_SKIP_SILENCE -> edgeSilence?.enabled = args.getBoolean(KEY_ENABLED, true)
-                COMMAND_SET_QUALITY -> StreamResolver.quality = args.getInt(KEY_AUDIO_QUALITY, 2)
-                COMMAND_SET_CROSSFADE -> crossfade?.durationMs = args.getInt(KEY_CROSSFADE_SECONDS, 0) * 1000L
+                COMMAND_START_RADIO -> startRadio()
+                COMMAND_REPEAT -> session.player.run { repeatMode = when (repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } }
+                COMMAND_TALK -> Assistant.talk(this@PlaybackService)
+                COMMAND_BACK -> session.player.run { seekTo((currentPosition - 15_000).coerceAtLeast(0)) }
+                COMMAND_AHEAD -> session.player.run { (currentPosition + 30_000).let { if (duration <= 0 || it < duration) seekTo(it) else seekTo((duration - 1000).coerceAtLeast(0)) } }
+                COMMAND_SPEED -> { Podcasts.changeSpeed(Podcasts.speeds.let { it[(it.indexOf(Podcasts.speed) + 1) % it.size] }); session.player.setPlaybackSpeed(Podcasts.speed); updateLikeButton() }
                 COMMAND_SET_CLIP -> args.getString(KEY_SONG)?.let { setClip(it, args.getString(KEY_CLIP), args.getLong(KEY_CLIP_MS)) }
                 COMMAND_QUEUE_MOVE -> CarQueue.move(args.getInt(KEY_FROM, -1), args.getInt(KEY_TO, -1))
                 COMMAND_QUEUE_REMOVE -> CarQueue.remove(args.getInt(KEY_FROM, -1))
@@ -991,6 +1034,9 @@ class PlaybackService : MediaLibraryService() {
                     val liked = args.getString(KEY_SONG)?.let { db.isSongLiked(it) } ?: false
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putBoolean(KEY_ENABLED, liked) }))
                 }
+                COMMAND_LOOK -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply {
+                    putString(KEY_ACCENT, com.example.mussicbrave.ui.theme.Accent.name); putString(KEY_LANG, if (com.example.mussicbrave.Lang.en) "en" else "es")
+                }))
                 COMMAND_LYRICS -> {
                     val song = session.player.currentMediaItem?.toSong()?.takeIf { it.id == args.getString(KEY_SONG) }
                         ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
@@ -1003,7 +1049,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 COMMAND_CLEAR_CLIPS -> clearClips(args.getBoolean(KEY_ENABLED))
                 COMMAND_GET_AUDIO_SESSION -> {
-                    val id = (session.player as? ExoPlayer)?.audioSessionId ?: 0
+                    val id = live?.audioSessionId ?: 0
                     return Futures.immediateFuture(
                         SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putInt(KEY_AUDIO_SESSION, id) })
                     )
@@ -1019,7 +1065,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<MediaItem>> =
-            Futures.immediateFuture(LibraryResult.ofItem(autoLibrary.root(), params))
+            Futures.immediateFuture(LibraryResult.ofItem(if (params?.isSuggested == true) autoLibrary.suggestions() else if (params?.isRecent == true) autoLibrary.last() else autoLibrary.root(), params))
 
         override fun onGetChildren(
             session: MediaLibrarySession,
@@ -1047,8 +1093,8 @@ class PlaybackService : MediaLibraryService() {
             query: String,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<Void>> = future {
-            val songs = autoLibrary.search(query)
-            session.notifySearchResultChanged(browser, query, songs.size, params)
+            // Las letras a medias no contestan: el coche pondría un momento que no hay nada
+            autoLibrary.searchAll(query)?.let { session.notifySearchResultChanged(browser, query, it, params) }
             LibraryResult.ofVoid()
         }
 
@@ -1060,7 +1106,6 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
-            if (autoLibrary.searchItems(query).isEmpty()) autoLibrary.search(query)
             LibraryResult.ofItemList(page(autoLibrary.searchItems(query), page, pageSize), params)
         }
 
@@ -1085,25 +1130,19 @@ class PlaybackService : MediaLibraryService() {
             return future {
                 val first = mediaItems.firstOrNull()
                 val voiceQuery = first?.requestMetadata?.searchQuery
-                val (songs, index) = when {
+                val chosen = when {
                     // "Ok Google, pon … en AgommMusic"
                     first != null && first.mediaId.isBlank() && !voiceQuery.isNullOrBlank() ->
-                        (voiceFinder.find(listOf(voiceQuery.toString()), first.requestMetadata.extras)?.let { if (it.mixed) it.songs.shuffled() else it.songs } ?: autoLibrary.search(voiceQuery.toString())) to 0
+                        AutoLibrary.Picked(voiceFinder.find(listOf(voiceQuery.toString()), first.requestMetadata.extras)?.let { if (it.mixed) it.songs.shuffled() else it.songs } ?: autoLibrary.search(voiceQuery.toString()), 0)
                     // "Ok Google, pon música en AgommMusic" (sin decir qué): tus Me gusta, o lo último escuchado
                     first != null && first.mediaId.isBlank() ->
-                        autoLibrary.songsOf(AutoLibrary.LIKED).shuffled()
-                            .ifEmpty { autoLibrary.songsOf(AutoLibrary.RECENT) } to 0
+                        AutoLibrary.Picked(autoLibrary.songsOf(AutoLibrary.LIKED).shuffled().ifEmpty { autoLibrary.songsOf(AutoLibrary.RECENT) }, 0)
                     // Canción tocada en una carpeta: suena toda la carpeta desde ella
-                    mediaItems.size == 1 && first != null ->
-                        autoLibrary.resolveSelection(first) ?: (listOf(first.toSong()) to 0)
-                    else -> mediaItems.map { autoLibrary.resolveSelection(it)?.let { (l, i) -> l[i] } ?: it.toSong() } to
-                        startIndex.coerceAtLeast(0)
+                    mediaItems.size == 1 && first != null -> autoLibrary.resolveSelection(first) ?: AutoLibrary.Picked(listOf(first.toSong()), 0)
+                    else -> AutoLibrary.Picked(mediaItems.map { autoLibrary.resolveSelection(it)?.let { p -> p.songs[p.index] } ?: it.toSong() }, startIndex.coerceAtLeast(0), startPositionMs)
                 }
-                MediaSession.MediaItemsWithStartPosition(
-                    songs.map { it.toMediaItem() },
-                    index.coerceIn(0, (songs.size - 1).coerceAtLeast(0)),
-                    if (mediaItems.size == 1) 0L else startPositionMs
-                )
+                if (chosen.mixed) withContext(Dispatchers.Main) { mediaSession.player.shuffleModeEnabled = true }
+                MediaSession.MediaItemsWithStartPosition(chosen.songs.map { it.toMediaItem() }, chosen.index.coerceIn(0, (chosen.songs.size - 1).coerceAtLeast(0)), chosen.at)
             }
         }
 
@@ -1116,7 +1155,7 @@ class PlaybackService : MediaLibraryService() {
             return future {
                 mediaItems.map { item ->
                     item.takeIf { it.localConfiguration != null }
-                        ?: autoLibrary.resolveSelection(item)?.let { (list, index) -> list[index].toMediaItem() }
+                        ?: autoLibrary.resolveSelection(item)?.let { p -> p.songs[p.index].toMediaItem() }
                         ?: item.requestMetadata.searchQuery?.let { q -> autoLibrary.search(q.toString()).firstOrNull()?.toMediaItem() }
                         ?: item.toSong().toMediaItem()
                 }.toMutableList()
@@ -1139,22 +1178,27 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         /** El reproductor de verdad, para saber con exactitud por dónde va (hilo principal). */
         var live: ExoPlayer? = null; private set
+        /** Escribe algo en la tarjeta del coche que esté conectado, en lugar de la canción; null: vuelve la canción. */
+        var carNote: (String?, String?) -> Unit = { _, _ -> }; private set
+        private val CARS = setOf("com.google.android.projection.gearhead", "com.android.car.media")
         const val YT_SCHEME = "yt"
         const val COMMAND_TOGGLE_LIKE = "com.example.mussicbrave.TOGGLE_LIKE"
         const val COMMAND_REFRESH_LIKE = "com.example.mussicbrave.REFRESH_LIKE"
         const val COMMAND_TOGGLE_SHUFFLE = "com.example.mussicbrave.TOGGLE_SHUFFLE"
-        const val COMMAND_SET_AUTOPLAY = "com.example.mussicbrave.SET_AUTOPLAY"
         const val KEY_ENABLED = "enabled"
-        const val COMMAND_SET_CROSSFADE = "com.example.mussicbrave.SET_CROSSFADE"
         const val SETTINGS_PREFS = "settings"
         const val KEY_CROSSFADE_SECONDS = "crossfade_seconds"
-        const val COMMAND_SET_PRIVATE = "com.example.mussicbrave.SET_PRIVATE"
+        const val KEY_AUTOPLAY = "autoplay"
         const val KEY_PRIVATE_SESSION = "private_session"
-        const val COMMAND_SET_QUALITY = "com.example.mussicbrave.SET_QUALITY"
         const val KEY_AUDIO_QUALITY = "audio_quality"
         const val COMMAND_START_RADIO = "com.example.mussicbrave.START_RADIO"
-        const val COMMAND_SET_LEVEL_VOLUME = "com.example.mussicbrave.SET_LEVEL_VOLUME"
-        const val COMMAND_SET_SKIP_SILENCE = "com.example.mussicbrave.SET_SKIP_SILENCE"
+        const val COMMAND_REPEAT = "com.example.mussicbrave.REPEAT"
+        /** Escuchar una orden ya, sin decir el nombre del asistente. */
+        const val COMMAND_TALK = "com.example.mussicbrave.TALK"
+        // Los botones de los pódcasts
+        const val COMMAND_BACK = "com.example.mussicbrave.BACK"
+        const val COMMAND_AHEAD = "com.example.mussicbrave.AHEAD"
+        const val COMMAND_SPEED = "com.example.mussicbrave.SPEED"
         const val KEY_SKIP_SILENCE = "skip_silence"
         const val KEY_LEVEL_VOLUME = "level_volume"
         const val ACTION_ALARM_START = "com.example.mussicbrave.ALARM_START"
@@ -1165,6 +1209,9 @@ class PlaybackService : MediaLibraryService() {
 
         /** Parar la alarma desde el receptor (mismo proceso: sin depender de arrancar servicios). */
         @Volatile var stopAlarmNow: ((keepPlaying: Boolean) -> Unit)? = null
+
+        /** Los botones de la notificación y del coche pueden haber cambiado. */
+        @Volatile var refreshButtons: (() -> Unit)? = null
 
         /** El despertador está sonando ahora mismo (lo mira la pantalla de la alarma). */
         val alarmRinging = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -1187,6 +1234,10 @@ class PlaybackService : MediaLibraryService() {
         const val COMMAND_IS_LIKED = "com.example.mussicbrave.IS_LIKED"
         /** La letra de la que suena; con KEY_ENABLED, ya cuadrada con la voz. */
         const val COMMAND_LYRICS = "com.example.mussicbrave.LYRICS"
+        /** El color y el idioma elegidos, para la pantalla del coche cuando la enseña otra app nuestra. */
+        const val COMMAND_LOOK = "com.example.mussicbrave.LOOK"
+        const val KEY_ACCENT = "accent"
+        const val KEY_LANG = "lang"
         const val KEY_SECONDS = "seconds"
         const val KEY_LYRICS = "lyrics"
         const val COMMAND_GET_AUDIO_SESSION = "com.example.mussicbrave.GET_AUDIO_SESSION"

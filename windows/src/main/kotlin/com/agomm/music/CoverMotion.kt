@@ -32,25 +32,28 @@ object CoverMotion {
     private val book get() = File(AppDirs.data, "cover_motion.json")
     private val dir get() = File(AppDirs.base, "covers")
 
+    /** El vídeo de [song] que ya está guardado en el PC: no hay que esperar a nada. */
+    suspend fun ready(song: Song): File? = withContext(Dispatchers.IO) {
+        synchronized(known) { known.optJSONObject("canvas:${song.id}")?.optString("v") }?.ifEmpty { null }?.let(::saved)?.takeIf { it.exists() }?.also { it.setLastModified(System.currentTimeMillis()) }
+    }
+
     /** El vídeo (cuadrado y sin sonido) de la portada animada de [song], guardado en el PC, o null si su disco no la tiene. */
     suspend fun file(song: Song): File? = withContext(Dispatchers.IO) {
         try {
+            ready(song)?.let { return@withContext it }
             val artist = primaryArtist(song.artist)
             lock.withLock {
-                val url = remember("song:${song.id}", 14 * DAY) {
-                    val names = runBlocking { YouTubeMusic.albumsOf(song.title, artist) }
-                    if (names.isEmpty()) "" else search(artist, names).orEmpty()
-                }
-                if (url.isEmpty()) null else saved(url).also { if (it.exists()) it.setLastModified(System.currentTimeMillis()) else download(url, it) }
+                val url = remember("canvas:${song.id}", 14 * DAY) { search(artist, song.title, runBlocking { YouTubeMusic.albumsOf(song.title, artist) }).orEmpty() }
+                if (url.isEmpty()) null else saved(url).also { if (!it.exists()) download(url, it) }
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { System.err.println("CoverMotion ${song.id}: $e"); null }
     }
 
     /** El vídeo guardado no se puede ver: la próxima vez se vuelve a buscar. */
     fun forget(song: Song) = synchronized(known) {
-        val url = known.optJSONObject("song:${song.id}")?.optString("v").orEmpty()
+        val url = known.optJSONObject("canvas:${song.id}")?.optString("v").orEmpty()
         if (url.isNotEmpty()) saved(url).delete()
-        known.remove("song:${song.id}")
+        known.remove("canvas:${song.id}")
         Unit
     }
 
@@ -71,10 +74,22 @@ object CoverMotion {
         dir.listFiles()?.sortedByDescending { it.lastModified() }?.forEach { room -= it.length(); if (room < 0) it.delete() }
     }
 
-    private fun search(artist: String, names: List<String>): String? {
-        val wanted = names.map(::plain)
-        val pages = albums(artist).filter { plain(it.first) in wanted }.map { it.second }.distinct().take(3)
-        return pages.firstNotNullOfOrNull { page -> remember("album:$page", 30 * DAY) { video(page) }.ifEmpty { null } }
+    private fun search(artist: String, title: String, names: List<String>): String? {
+        val wanted = names.map(::plain); val seen = HashSet<String>()
+        fun first(pages: List<String>) = pages.filter { seen.add(it.substringAfterLast('/')) }.take(3).firstNotNullOfOrNull { page ->
+            remember("album:" + page.substringAfterLast('/'), 30 * DAY) { video(page) }.ifEmpty { null }
+        }
+        // De una canción que salió antes sola, YouTube solo dice el single, y el vídeo suele estar en el disco
+        return first(albums(artist).filter { plain(it.first) in wanted }.map { it.second }) ?: first(others(artist, title))
+    }
+
+    /** Las páginas de los discos de [artist] en los que Apple tiene esa canción. */
+    private fun others(artist: String, title: String): List<String> {
+        val who = plain(artist); val what = plain(title.replace(guests, ""))
+        return api("search", "term" to "$artist $title", "entity" to "song", "limit" to "50").filter {
+            plain(primaryArtist(it.optString("artistName"))) == who && plain(it.optString("trackName").replace(guests, "")) == what &&
+                it.optString("collectionArtistName").let { a -> a.isEmpty() || plain(a) == who } // ni recopilatorios ni versiones
+        }.map { it.optString("collectionViewUrl").substringBefore('?') }.filter { it.startsWith(PAGES) }
     }
 
     /** Los álbumes de un artista: nombre y página. */
@@ -85,7 +100,7 @@ object CoverMotion {
             val out = JSONArray()
             if (id != null) api("lookup", "id" to "$id", "entity" to "album", "limit" to "200").forEach { a ->
                 val page = a.optString("collectionViewUrl").substringBefore('?')
-                if (page.startsWith("https://music.apple.com/")) out.put(JSONArray().put(a.optString("collectionName")).put(page))
+                if (page.startsWith(PAGES)) out.put(JSONArray().put(a.optString("collectionName")).put(page))
             }
             out.toString()
         }
@@ -95,8 +110,7 @@ object CoverMotion {
 
     /** El MP4 de la portada animada que hay en la página de un álbum, o "" si no la tiene. */
     private fun video(page: String): String {
-        val master = videoTag.findAll(get(page)).map { it.value }.firstOrNull { "editorial-video--cover" in it }
-            ?.let { src.find(it)?.groupValues?.get(1) }?.replace("&amp;", "&") ?: return ""
+        val master = square.find(get(page))?.groupValues?.get(1) ?: return ""
         val list = pick(get(master)) ?: return ""
         val base = master.toHttpUrl().resolve(list) ?: return ""
         // Es un solo archivo, partido en trozos: se lee entero, como un vídeo normal
@@ -117,8 +131,9 @@ object CoverMotion {
         }.maxWithOrNull(compareBy({ it.first }, { -it.second }))?.third
     }
 
-    private val videoTag = Regex("<amp-ambient-video[^>]*>")
-    private val src = Regex("\\ssrc=\"(https://[^\"]+\\.m3u8[^\"]*)\"")
+    private const val PAGES = "https://music.apple.com/"
+    private val square = Regex("\"motionDetailSquare\":.{0,1500}?\"video\":\"(https://[^\"]+\\.m3u8[^\"]*)\"") // en los datos de la página
+    private val guests = Regex("""\s*[(\[](feat|ft|with|con|part)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val mapUri = Regex("#EXT-X-MAP:URI=\"([^\"]+)\"")
     private val size = Regex("RESOLUTION=(\\d+)x(\\d+)")
     private val rate = Regex("AVERAGE-BANDWIDTH=(\\d+)")

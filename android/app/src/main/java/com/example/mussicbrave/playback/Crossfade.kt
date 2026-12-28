@@ -36,6 +36,9 @@ class Crossfade(
 ) {
     /** Duración del fundido en ms (0 = desactivado). */
     @Volatile var durationMs: Long = 0L
+        set(v) { field = v; changes.again() }
+
+    private val changes = PlayerChanges(main)
 
     private var secondary: ExoPlayer? = null
     private var nextId: String? = null
@@ -70,7 +73,7 @@ class Crossfade(
         main.addListener(listener)
         job = scope.launch {
             while (isActive) {
-                delay(if (secondary != null) 50L else 250L)
+                if (secondary != null) delay(50) else changes.await(untilFade())
                 runCatching { tick() }
             }
         }
@@ -79,8 +82,12 @@ class Crossfade(
     fun release() {
         job?.cancel()
         main.removeListener(listener)
+        changes.release()
         cancel()
     }
+
+    /** Lo que falta para que empiece el fundido. null: no lo hay. */
+    private fun untilFade(): Long? = if (durationMs <= 0) null else if (main.duration == C.TIME_UNSET) 1_000 else (main.duration - main.currentPosition - durationMs + 20).coerceAtLeast(250)
 
     private fun tick() {
         val sec = secondary

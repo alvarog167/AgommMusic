@@ -78,8 +78,12 @@ object VideoFinder {
 
     fun forget(videoId: String) { found.remove(videoId) }
 
-    /** El audio M4A de una canción por este camino, para cuando el normal se corta con un 403. Bloqueante. */
-    fun audioUrl(videoId: String): String? = formatOf(videoId).audioUrl
+    /** El audio de una canción por este camino, mucho más rápido que el extractor. [sure]: comprobar que no se corta a medias. Bloqueante. */
+    fun audioUrl(videoId: String, sure: Boolean = false): String =
+        ask(videoId, sure, ::pickAudio) { _, _, f -> f.getString("url") }
+
+    /** Lo que dura de verdad [videoId], en segundos. Bloqueante. */
+    fun seconds(videoId: String): Int = ask(videoId, false, ::pickAudio) { _, _, f -> ((f.optString("approxDurationMs").toLongOrNull() ?: 0) / 1000).toInt() }
 
     /** Lo que ya se sabe de [videoId], sin esperar. */
     fun known(videoId: String): Found? = found[videoId]?.takeIf { it.isDone }?.let { runCatching { it.get() }.getOrNull() }
@@ -156,7 +160,15 @@ object VideoFinder {
     private class Answer(val url: String, val song: Triple<String, String, Int>?, val audioUrl: String?, val ms: Long)
 
     /** El H.264 más alto hasta 720p (a igual altura, el de menos fotogramas), con una dirección que no se corta. */
-    private fun formatOf(videoId: String): Answer {
+    private fun formatOf(videoId: String): Answer = ask(videoId, true, ::pick) { r, formats, f ->
+        val d = r.optJSONObject("videoDetails")
+        val author = d?.optString("author").orEmpty()
+        Answer(f.getString("url"), if (author.endsWith(" - Topic")) Triple(d!!.optString("title"), author.removeSuffix(" - Topic"), d.optString("lengthSeconds").toIntOrNull() ?: 0) else null,
+            pickAudio(formats)?.getString("url"), f.optString("approxDurationMs").toLongOrNull() ?: 0)
+    }
+
+    /** Pide [videoId] y, de lo que ofrece, se queda con lo que diga [pick]. Con [sure], comprueba que a este visitante no se le corta y, si no, prueba con otro. */
+    private fun <T> ask(videoId: String, sure: Boolean, pick: (JSONArray) -> JSONObject?, take: (JSONObject, JSONArray, JSONObject) -> T): T {
         if (com.example.mussicbrave.SoundCloud.isOne(videoId)) throw NoVideo(tr("sin vídeo"))
         var bad: String? = null
         var why = tr("sin vídeo")
@@ -173,14 +185,9 @@ object VideoFinder {
                 // «Inicia sesión / no eres un bot» sí depende del visitante; lo demás, del vídeo
                 if (!why.startsWith("LOGIN_REQUIRED") || bad != null) throw NoVideo(why)
             } else {
-                val f = pick(formats) ?: throw NoVideo(tr("sin H.264"))
-                val url = f.getString("url")
-                val d = r.optJSONObject("videoDetails")
-                val author = d?.optString("author").orEmpty()
-                val answer = Answer(url, if (author.endsWith(" - Topic")) Triple(d!!.optString("title"), author.removeSuffix(" - Topic"), d.optString("lengthSeconds").toIntOrNull() ?: 0) else null,
-                    pickAudio(formats), f.optString("approxDurationMs").toLongOrNull() ?: 0)
-                val size = f.optString("contentLength").toLongOrNull() ?: return answer
-                if (size < 2_000_000 || !refused(url, size * 6 / 10)) return answer
+                val f = pick(formats) ?: throw NoVideo(tr("sin vídeo"))
+                val size = f.optString("contentLength").toLongOrNull()
+                if (!sure || size == null || size < 1_100_000 || !refused(f.getString("url"), maxOf(size * 6 / 10, 1_090_000))) return take(r, formats, f)
                 why = "HTTP 403"
             }
             bad = v
@@ -197,10 +204,10 @@ object VideoFinder {
         .filter { f -> f.optString("mimeType").let { it.startsWith("video/mp4") && "avc1" in it } && f.optInt("height") in 1..720 && f.has("url") }
         .maxWithOrNull(compareBy({ it.optInt("height") }, { -it.optInt("fps") }))
 
-    /** El mejor audio M4A, en el idioma original si está doblado. */
-    private fun pickAudio(formats: JSONArray): String? = (0 until formats.length()).map { formats.getJSONObject(it) }
-        .filter { f -> f.optString("mimeType").startsWith("audio/mp4") && f.has("url") }
-        .maxWithOrNull(compareBy({ it.optJSONObject("audioTrack")?.optBoolean("audioIsDefault") ?: true }, { it.optInt("bitrate") }))?.getString("url")
+    /** El audio con la calidad elegida, y en el idioma original si está doblado. */
+    private fun pickAudio(formats: JSONArray): JSONObject? = (0 until formats.length()).map { formats.getJSONObject(it) }
+        .filter { f -> f.optString("mimeType").startsWith("audio/") && f.optInt("itag") in StreamResolver.RATES && f.has("url") && !f.optBoolean("isDrc") }
+        .minWithOrNull(compareBy({ it.optJSONObject("audioTrack")?.optBoolean("audioIsDefault") == false }, { StreamResolver.farFrom(StreamResolver.RATES.getValue(it.optInt("itag"))) }))
 
     // ------------------------------------------------------------------ Lectura con caché
 

@@ -29,9 +29,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 34
+private const val VERSION = 35
 
 private val news: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+    Ico.GridView to tr("Cada género y cada momento abre su propia página, con una lista hecha para eso. Están en Buscar → Explorar todo"),
+    Ico.AutoAwesome to tr("Más canciones con el vídeo oficial de su portada en movimiento"),
+    Ico.MusicNote to tr("Títulos más limpios: sin «Official Video» y sin repetir el artista"),
+    Ico.CheckCircle to tr("Arreglado: las sesiones muy largas de SoundCloud ya no llenan la memoria, y si te equivocas de contraseña la app te lo dice"),
     Ico.Insights to tr("«Tu año» ahora suena: cada pantalla lleva su canción, por el estribillo. Y trae mucho más: adivina tu canción del año, tu racha, tu descubrimiento, tu artista de cada mes…"),
     Ico.Search to tr("SoundCloud en el buscador: remixes, maquetas y artistas que no están en otros sitios. Y si una canción falla, la app busca la misma en otro sitio para que siga sonando"),
     Ico.Mic to tr("Pódcasts: búscalos en Tu biblioteca → Pódcasts, sigue los tuyos y continúa cada episodio justo donde lo dejaste"),

@@ -1,0 +1,767 @@
+# Lo que se le puede decir al asistente y lo que tiene que entender. ORDEN[:qué]|frase. «+»: dos cosas en una frase.
+# es
+PAUSE|para un momento
+PAUSE|páralo ya
+PAUSE|quítalo
+PAUSE|corta la música
+PAUSE|para la canción un segundo
+PAUSE|ponla en pausa
+PAUSE|dale a pausa
+PAUSE|quiero que pares la música
+PAUSE|deja de sonar
+PAUSE|ya vale
+RESUME|vuelve a ponerla en marcha
+RESUME|sigue con la canción
+RESUME|dale al play otra vez
+RESUME|quita el pause
+RESUME|continúa con lo que estaba sonando
+RESUME|que siga la música
+RESUME|vuelve a poner la música
+RESUME|sigue tocando
+NEXT|pasa a la siguiente canción
+NEXT|ponme la siguiente
+NEXT|esta no me mola, pasa
+NEXT|qué rollo, cambia de canción
+NEXT|no me gusta, pon otra
+NEXT|quita esto y pon otra
+NEXT|sáltatela
+NEXT|sáltate esta
+NEXT|que pases a la siguiente
+NEXT|siguiente por favor
+NEXT|venga la siguiente
+NEXT|esta me aburre
+NEXT|dale a la siguiente
+NEXT|cambia esta canción
+NEXT|paso de esta
+PREVIOUS|vuelve a la canción de antes
+PREVIOUS|ponme la anterior
+PREVIOUS|la que sonaba antes
+PREVIOUS|vuelve atrás una canción
+PREVIOUS|échala para atrás a la anterior
+PREVIOUS|dale a la anterior
+VOLUME:+|no se oye
+VOLUME:+|no oigo nada
+VOLUME:+|está muy bajo
+VOLUME:+|se oye muy bajito
+VOLUME:+|sube el volumen que no oigo nada
+VOLUME:+|dale más volumen
+VOLUME:+|ponla más fuerte
+VOLUME:+|dale caña
+VOLUME:+|sube el sonido
+VOLUME:+|quiero que subas la música
+VOLUME:+|más fuerte
+VOLUME:+|súbele un poquito
+VOLUME:+|sube la voz
+VOLUME:-|está muy alto
+VOLUME:-|está demasiado fuerte
+VOLUME:-|baja eso un poco
+VOLUME:-|bájale
+VOLUME:-|que bajes un poco el volumen
+VOLUME:-|no tan alto
+VOLUME:-|ponla más floja
+VOLUME:-|baja el volumen que no puedo hablar
+VOLUME:-|más flojito
+VOLUME:=50|pon el volumen a la mitad
+VOLUME:=100|volumen a tope
+VOLUME:=100|sube el volumen a tope
+VOLUME:=100|todo el volumen
+VOLUME:=30|volumen treinta
+VOLUME:=20|baja el volumen al veinte por ciento
+VOLUME:=10|volumen al mínimo
+VOLUME:=0|quita el sonido un momento
+VOLUME:=0|silencia esto
+LIKE|esta me gusta mucho
+LIKE|esta canción me encanta
+LIKE|guárdamela
+LIKE|guárdala en me gusta
+LIKE|dale al corazón
+LIKE|ponle corazón
+LIKE|márcala como favorita
+LIKE|añade esta a favoritas
+LIKE|me flipa esta canción
+LIKE|qué temazo, guárdala
+LIKE|esta me la guardas
+LIKE|dale me gusta a esta canción
+LIKE|métela en me gusta
+UNLIKE|quítale el corazón
+UNLIKE|sácala de favoritos
+UNLIKE|ya no quiero esta en me gusta
+UNLIKE|quítala de me gusta
+HIDE|no me la pongas más
+HIDE|no pongas más esta canción
+HIDE|odio esta canción
+HIDE|no quiero oír más esta canción
+HIDE|esta canción no me la vuelvas a poner
+ADD:verano|añade esta a Verano
+ADD:verano|méteme esta en la playlist Verano
+ADD:verano|guárdala en la lista Verano
+ADD:verano|quiero que añadas esta canción a la playlist Verano
+ADD:verano|apunta esta en Verano
+ADD:verano|pon esta canción en mi playlist Verano
+ADD|añádela a una lista
+ADD|quiero guardarla en una playlist
+ADD|mete esta canción en una playlist
+CREATE:fiesta|créame una playlist que se llame Fiesta
+CREATE:fiesta|haz una lista llamada Fiesta
+CREATE:fiesta|quiero crear una playlist llamada Fiesta
+CREATE:fiesta|nueva lista Fiesta
+CREATE:fiesta|crea la playlist Fiesta
+CREATE|quiero una playlist nueva
+CREATE|hazme una playlist
+REMOVE:verano|quita esta canción de la playlist Verano
+REMOVE:verano|quítala de Verano
+REMOVE:verano|saca esta canción de la lista Verano
+REMOVE|quítala de la playlist
+REMOVE|borra esta canción de la playlist
+QUEUE:columbia|pon Columbia la siguiente
+QUEUE:columbia|después de esta pon Columbia
+QUEUE:columbia|ponme luego Columbia
+QUEUE:columbia|añade a la cola Columbia
+QUEUE:columbia|que la siguiente sea Columbia
+QUEUE:columbia|cuando termine esta pon Columbia
+CLEAR|vacía la cola
+CLEAR|borra la cola
+CLEAR|limpia la cola
+CLEAR|quita todo lo que hay en la cola
+SHUFFLE:1|pon la música en aleatorio
+SHUFFLE:1|ponlas mezcladas
+SHUFFLE:1|en modo aleatorio
+SHUFFLE:1|activa el aleatorio
+SHUFFLE:1|que suenen en aleatorio
+SHUFFLE:0|quítale el aleatorio
+SHUFFLE:0|que suenen en orden
+SHUFFLE:0|ponlas en orden
+LOOP:one|ponla en repetición
+LOOP:one|que se repita esta canción
+LOOP:one|repite esta todo el rato
+LOOP:one|déjala en bucle
+LOOP:one|repítela sin parar
+LOOP:all|que se repita la playlist
+LOOP:all|repite la lista entera
+LOOP:off|que no se repita
+LOOP:off|quita el modo repetir
+LOOP:off|ya no la repitas más
+TIMER:1800|apágate en media hora
+TIMER:1800|que se apague en treinta minutos
+TIMER:1200|quita la música en veinte minutos
+TIMER:3600|dentro de una hora te apagas
+TIMER:2700|ponme un temporizador de tres cuartos de hora
+TIMER:900|para la música en un cuarto de hora
+TIMER:1800|déjala sonando media hora
+TIMER:1800|media hora más y te apagas
+TIMER:600|apaga esto en diez minutos
+TIMER:end|cuando termine esta canción te apagas
+TIMER:end|esta es la última
+TIMER:end|la última y te apagas
+TIMER:off|cancela el apagado
+TIMER:off|no te apagues
+TIMER:off|quita la cuenta atrás
+TIMER:left|cuánto falta para que te apagues
+TIMER:left|cuánto queda de temporizador
+RESTART|empiézala otra vez
+RESTART|ponla desde el principio
+RESTART|vuelve a poner esta canción
+RESTART|pónmela otra vez
+RESTART|otra vez esta
+SEEK:+30|pasa treinta segundos
+SEEK:+10|adelanta diez segundos
+SEEK:+60|avanza un minuto
+SEEK:-10|vuelve diez segundos
+SEEK:-30|tira medio minuto para atrás
+SEEK:=60|ve al minuto uno
+SEEK:=90|ponla en el minuto uno y medio
+SPEED:+|habla más rápido
+SPEED:+|ponlo un poco más rápido
+SPEED:-|va muy rápido
+SPEED:=150|ponlo a uno y medio
+SPEED:=200|ponlo al doble de velocidad
+SPEED:=100|vuelve a la velocidad normal
+WHAT|qué canción suena
+WHAT|cómo se titula esta
+WHAT|qué es lo que suena
+WHAT|cuál es esta canción
+WHAT|dime el nombre de esta canción
+WHAT|sabes qué canción es esta
+WHAT|qué tema es este
+WHAT|cuál es este tema
+WHAT:who|quién es este
+WHAT:who|quién es el cantante
+WHAT:who|de quién es
+WHAT:who|dime quién canta esto
+WHAT:who|qué artista es este
+WHAT:next|qué viene ahora
+WHAT:next|qué toca después
+WHAT:next|cuál viene después de esta
+WHAT:coming|qué hay en la cola
+WHAT:coming|cuáles son las próximas canciones
+WHAT:coming|dime las siguientes canciones
+WHAT:coming|qué canciones vienen después
+WHAT:coming|las próximas tres canciones
+WHAT:album|de qué disco es
+WHAT:album|en qué álbum está esta canción
+WHAT:album|a qué disco pertenece
+WHAT:year|de qué año es
+WHAT:year|cuándo salió esta canción
+WHAT:year|de cuándo es este tema
+WHAT:long|cuánto dura
+WHAT:long|cuánto dura esta canción
+WHAT:left|cuánto le queda a la canción
+WHAT:left|cuánto falta para que acabe
+WHAT:time|qué hora es
+WHAT:time|me dices la hora
+WHAT:date|qué día es hoy
+WHAT:date|a qué día estamos
+WHAT:volume|a cuánto está el volumen
+WHAT:likes|cuántos me gusta tengo
+WHAT:likes|cuántas canciones tengo en me gusta
+WHAT:lists|cuántas playlists tengo
+WHAT:lists|qué playlists tengo
+WHAT:count|cuántas canciones hay en la playlist Verano
+WHAT:topsong|cuál es la canción que más escucho
+WHAT:topsong|cuál es mi canción más escuchada
+WHAT:topartist|a quién escucho más
+WHAT:topartist|cuál es mi artista favorito
+WHAT:minutes|cuánto he escuchado hoy
+WHAT:minutes|cuánta música he escuchado esta semana
+WHAT:minutes|cuántos minutos llevo este mes
+WHAT:alarm|a qué hora suena la alarma
+WHAT:alarm|cuándo es la próxima alarma
+WHAT:queue|cuántas canciones quedan
+WHAT:queue|cuántas hay en la cola
+WHAT:again|qué has dicho
+WHAT:again|repite lo que has dicho
+WHAT:again|cómo dices
+RADIO|ponme cosas parecidas
+RADIO|pon más canciones como esta
+RADIO|pon más de este estilo
+RADIO|quiero algo de este rollo
+RADIO|ponme una radio de esta canción
+RADIO|más de esto
+SAME:artist|pon más de este artista
+SAME:artist|más canciones de este cantante
+SAME:artist|otra del mismo
+SAME:artist|qué más tiene este
+SAME:artist|pon otra de este
+SAME:album|pon el disco de esta canción
+SAME:album|pon el álbum entero
+SAME:album|quiero oír todo el disco
+OTHER|esa no es
+OTHER|no es esa
+OTHER|no era esa canción
+OTHER|esa no, la otra
+OTHER|te has equivocado de canción
+DOWNLOAD|bájatela
+DOWNLOAD|quiero descargarla
+DOWNLOAD|guárdala para escucharla sin conexión
+PODCAST|ponme el pódcast de antes
+PODCAST|sigue con el episodio de antes
+PODCAST:la ruina|ponme el pódcast de La Ruina
+PODCAST:nadie sabe nada|pon el último episodio de Nadie sabe nada
+LIKED|pon mis canciones favoritas
+LIKED|ponme mis favoritas
+LIKED|pon las que me gustan
+LIKED|pon mis me gusta
+LIKED|quiero escuchar mis me gusta
+LIKED|pon las canciones que me gustan
+DOWNLOADS|pon lo que tengo descargado
+DOWNLOADS|pon mis descargas
+RECENT|pon lo último que he escuchado
+RECENT|pon lo que escuché ayer
+DISCOVER|sorpréndeme
+DISCOVER|ponme algo que no conozca
+DISCOVER|pon algo nuevo
+DISCOVER|descúbreme música nueva
+RADAR|pon las novedades
+RADAR|ponme lo nuevo de mis artistas
+ANYTHING|pon música
+ANYTHING|ponme algo
+ANYTHING|pon lo que quieras
+ANYTHING|pon algo que me guste
+ANYTHING|pon otra cosa
+ANYTHING|ponme musiquita
+ANYTHING|pon algo distinto
+ANYTHING|elige tú
+REPEAT|pon lo que más escucho
+REPEAT|pon mis canciones más escuchadas
+PLAYLIST:tecno gym|pon la playlist Tecno Gym
+PLAYLIST:tecno gym|ponme la lista Tecno Gym
+PLAYLIST:tecno gym|quiero escuchar la playlist Tecno Gym
+PLAYLIST:tecno gym|reproduce mi lista Tecno Gym
+MUSIC:quevedo|pon algo de Quevedo
+MUSIC:quevedo|ponme una de Quevedo
+MUSIC:quevedo|pon otra de Quevedo
+MUSIC:quevedo|quiero oír a Quevedo
+MUSIC:quevedo|ponme a Quevedo
+MUSIC:quevedo|me apetece escuchar a Quevedo
+MUSIC:quevedo|pon más de Quevedo
+MUSIC:quevedo|tengo ganas de oír a Quevedo
+MUSIC:quevedo|pon canciones de Quevedo
+MUSIC:quevedo|pon lo mejor de Quevedo
+MUSIC:quevedo|ponte algo de Quevedo
+MUSIC:quevedo|lo nuevo de Quevedo
+MUSIC:quevedo|qué tal si pones algo de Quevedo
+MUSIC:columbia de quevedo|ponme Columbia de Quevedo
+MUSIC:columbia de quevedo|la de Columbia de Quevedo
+MUSIC:columbia de quevedo|quiero que pongas Columbia de Quevedo
+MUSIC:columbia de quevedo|ponme la canción Columbia de Quevedo
+MUSIC:columbia de quevedo|me pones Columbia de Quevedo
+MUSIC:columbia de quevedo|pon la canción esa de Columbia de Quevedo
+MUSIC:columbia de quevedo|oye ponme porfa Columbia de Quevedo
+MUSIC:columbia de quevedo|a ver si puedes poner Columbia de Quevedo
+MUSIC:despacito|ponme la de Despacito
+MUSIC:quiero que me quieras|pon Quiero que me quieras
+MUSIC:quedate en la noche conmigo|pon la canción que dice quédate en la noche conmigo
+MUSIC:quedate en la noche conmigo|ponme esa que dice quédate en la noche conmigo
+MUSIC:quedate en la noche conmigo|la que hace quédate en la noche conmigo
+MOOD|pon música para dormir
+MOOD|pon algo para estudiar
+MOOD|ponme música tranquila
+MOOD|pon algo de fiesta
+MOOD|me apetece algo tranquilo
+MOOD|quiero algo para entrenar
+MOOD|pon algo movido
+MOOD|ponme rock de los ochenta
+MOOD|pon reguetón antiguo
+MOOD|pon música relajante
+MOOD|estoy triste
+MOOD|voy a entrenar
+MOOD|vamos a bailar
+ALBUM:motomami de rosalia|pon el disco Motomami de Rosalía
+ALBUM:motomami|ponme el álbum Motomami
+ALBUM|ponme el último disco de Rosalía
+OPEN:lyrics|enséñame la letra
+OPEN:lyrics|pon la letra
+OPEN:lyrics|quiero ver la letra
+OPEN:lyrics|qué dice la letra
+OPEN:queue|enséñame la cola
+OPEN:queue|abre la cola
+OPEN:settings|abre los ajustes
+OPEN:settings|llévame a ajustes
+OPEN:library|abre mi biblioteca
+OPEN:library|enséñame mis playlists
+OPEN:search|busca Quevedo
+OPEN:search|búscame canciones de Quevedo
+OPEN:stats|enséñame mi resumen
+OPEN:equalizer|abre el ecualizador
+OPEN:alarms|abre las alarmas
+OPEN:car|pon el modo coche
+OPEN:app|abre la app
+ALARM:480|pon una alarma a las ocho
+ALARM:480|despiértame a las 8
+ALARM:450|despiértame a las siete y media
+ALARM:465|pon el despertador a las ocho menos cuarto
+ALARM:510|ponme una alarma a las 8 y 30 de la mañana
+ALARM:1230|pon una alarma a las ocho y media de la tarde
+ALARM:off|quita la alarma
+ALARM:off|quita el despertador
+EQ:graves|más graves
+EQ:graves|sube los graves
+EQ:graves|ponle más bajo a la música
+EQ:rock|pon el ecualizador en rock
+EQ:off|quita el ecualizador
+OFF|deja de escuchar
+OFF|desactívate
+OFF|apaga el asistente
+OFF|deja de escucharme
+TALK:hello|hola
+TALK:hello|hola qué tal
+TALK:how|cómo estás
+TALK:how|qué tal estás
+TALK:thanks|gracias
+TALK:thanks|muchas gracias
+TALK:thanks|muy bien gracias
+TALK:who|quién eres
+TALK:who|cómo te llamas
+TALK:joke|cuéntame un chiste
+TALK:joke|dime un chiste
+TALK:morning|buenos días
+TALK:night|buenas noches
+TALK:love|te quiero
+TALK:sing|canta algo
+TALK:sing|cántame una canción
+TALK:maker|quién te ha creado
+TALK:real|eres una persona
+TALK:bye|adiós
+TALK:bye|hasta luego
+TALK:good|eres la mejor
+TALK:good|muy bien
+TALK:bad|eres tonta
+CANCEL|no, nada
+CANCEL|nada nada déjalo
+CANCEL|me he equivocado
+CANCEL|no te he llamado
+CANCEL|no hablaba contigo
+HELP|para qué sirves
+HELP|qué cosas sabes hacer
+HELP|qué te puedo decir
+HELP|dame ideas
+MUSIC:quevedo+VOLUME:+|pon Quevedo y sube el volumen
+VOLUME:++NEXT|súbelo y pasa a la siguiente
+LIKE+ADD:verano|me gusta, añádela a Verano
+MUSIC:columbia+LOOP:one|pon Columbia y repítela
+PLAYLIST:tecno gym+SHUFFLE:1|pon la playlist Tecno Gym y ponla en aleatorio
+MUSIC:quevedo+TIMER:1800|pon Quevedo y apágate en media hora
+MUSIC:ella y yo|pon Ella y yo
+MUSIC:quevedo y bizarrap|pon Quevedo y Bizarrap
+UNDO|deshaz eso
+UNDO|deshace eso
+UNDO|deshaces eso
+UNDO|deshaceso
+UNDO|deshazlo
+UNDO|deshaz lo último
+UNDO|deshazlo
+UNDO|deshaz lo último
+UNDO|deshacer
+UNDO|deshaz lo que has hecho
+UNDO|déjalo como estaba
+UNDO|vuelve a dejarlo como estaba
+UNDO|ponlo como estaba antes
+UNDO|deshaz el cambio
+UNDO|deshaz el último cambio
+UNDO:play|vuelve a lo que sonaba antes
+UNDO:play|vuelve a lo que estaba sonando
+UNDO:play|vuelve a poner lo que estaba escuchando
+UNDO:play|pon lo que estaba sonando antes
+UNDO:play|vuelve a lo de antes
+UNDO:play|vuelve a lo anterior
+UNDO:play|ponme otra vez lo que estaba escuchando antes
+UNDO:play|quiero oír lo que sonaba antes
+WHAT:bio|¿quién es Quevedo?
+WHAT:bio|háblame de Rosalía
+WHAT:bio|cuéntame algo de este artista
+WHAT:bio|cuéntame algo sobre Estopa
+WHAT:bio|qué sabes de Extremoduro
+WHAT:bio|dime quién es Bad Bunny
+WHAT:bio|quiénes son Estopa
+WHAT:bio|háblame del grupo que suena
+WHAT:bio|háblame del cantante
+WHAT:bio|cuéntame la historia de Queen
+WHAT:bio|sabes algo de Shakira
+WHAT:bio|dame información de Karol G
+WHAT:times|cuántas veces se escuche esta canción
+WHAT:times|cuántas veces se escuche
+WHAT:times|cuántas veces escuchado esta canción
+WHAT:times|cuántas veces he escuchado esta canción
+WHAT:times|¿cuántas veces la he oído?
+WHAT:times|cuántas veces he escuchado a Quevedo
+WHAT:times|cuántas veces he puesto Columbia
+REMOVE:techno jim|quita la de Techno Jim
+ADD:techno jim|añade la a Techno Jim
+VOLUME:+|sube la un poco
+VOLUME:-|baja lo un poquito
+ALARM:480|despierta me a las ocho
+PAUSE|para la ya
+MUSIC:me voy|pon Me voy
+MUSIC:me rehuso|pon Me rehúso
+MUSIC:la flaca|pon la Flaca
+MUSIC:despacito|pon me la de Despacito
+TALK:joke|cuenta me un chiste
+WHAT:bio|háblame de este grupo
+WHAT:bio|qué me cuentas de Aitana
+TALK:cant|llama a mamá
+TALK:cant|llama por teléfono a Juan
+TALK:cant|manda un WhatsApp a Pedro
+TALK:cant|envía un mensaje a mi hermano
+TALK:cant|¿qué tiempo hace?
+TALK:cant|¿va a llover mañana?
+TALK:cant|abre WhatsApp
+TALK:cant|abre YouTube
+TALK:cant|llévame a casa
+TALK:cant|enciende la linterna
+TALK:cant|enciende la luz del salón
+WHAT:time|¿qué hora es?
+TALK:cant|hazme una foto
+TALK:cant|busca en Google cuánto mide la Giralda
+TALK:cant|recuérdame comprar pan
+TALK:cant|lee mis mensajes
+TALK:cant|¿cuánto es dos más dos?
+TALK:cant|pide una pizza
+SET:fade|pon el fundido entre canciones
+SET:fade|activa el crossfade
+SET:fade|quita el fundido
+SET:fade|pon un fundido de 8 segundos
+SET:fade|quiero que las canciones se mezclen
+SET:auto|activa la reproducción automática
+SET:auto|quita la reproducción automática
+SET:private|pon la sesión privada
+SET:private|activa el modo incógnito
+SET:private|quita la sesión privada
+SET:private|no guardes lo que escucho
+SET:level|iguala el volumen de las canciones
+SET:level|desactiva igualar volumen
+SET:silence|salta los silencios
+SET:silence|no saltes los silencios
+SET:cover|quita las portadas en movimiento
+SET:cover|activa la portada en movimiento
+SET:cover|quita las portadas animadas
+SET:wifi|descarga solo con wifi
+SET:talk|no me contestes en voz alta
+SET:talk|deja de hablar
+SET:talk|contéstame hablando
+SET:quality|pon la calidad alta
+SET:quality|sube la calidad del audio
+SET:quality|quiero la mejor calidad
+SET:quality|pon la máxima calidad de sonido
+SET:quality|baja la calidad del audio
+SET:quality|ahorra datos
+SET:color|pon la app en azul
+SET:color|pon la apa en azul
+SET:color|cambia el color de la apa azul
+SET:color|cambia el color de la app azul
+SET:color|cambia el color de la apa a azul
+SET:color|cambia el color a rojo
+SET:color|cambia el color de la app a morado
+SET:color|pon el color verde
+FOLLOW:quevedo|sigue a Quevedo
+FOLLOW|sigue a este artista
+FOLLOW|sigue al cantante
+FOLLOW:quevedo|deja de seguir a Quevedo
+FOLLOW|sigue este pódcast
+FOLLOW|suscríbete a este pódcast
+FOLLOW:rosalia|quiero seguir a Rosalía
+DELETE:verano|borra la playlist Verano
+DELETE:verano|elimina mi lista de Verano
+DELETE|borra esta playlist
+RENAME:verano|cambia el nombre de la playlist Verano a Fiesta
+RENAME:verano|cámbiale el nombre a Verano por Fiesta
+RENAME:verano|renombra la playlist Verano a Fiesta
+OPEN:share|comparte esta canción
+OPEN:share|compártela
+OPEN:share|mándale esta canción a mi hermano
+OPEN:share|compártela por WhatsApp
+OPEN:jam|empieza un Jam
+OPEN:jam|abre el Jam
+OPEN:blend|haz un Blend
+WHAT:liked|¿la tengo en me gusta?
+WHAT:liked|¿está en mis favoritos?
+WHAT:liked|¿tengo guardada esta canción?
+WHAT:kept|¿la tengo descargada?
+WHAT:kept|¿está descargada esta canción?
+WHAT:where|¿en qué playlist está esta canción?
+WHAT:where|en qué listas la tengo
+WHAT:alarm|qué alarmas tengo
+WHAT:alarm|qué alarmas tengo puestas
+TIMER:left|cuánto le queda al temporizador
+TIMER:left|cuándo se para la música
+TIMER:left|¿a qué hora se apaga la música?
+# en
+PAUSE|hold on
+PAUSE|pause that
+PAUSE|can you stop the music
+PAUSE|cut the music
+RESUME|unpause it
+RESUME|keep going
+RESUME|start the music again
+RESUME|go ahead and play
+NEXT|play the next one
+NEXT|skip to the next song
+NEXT|i don't like this one, next
+NEXT|this is boring, skip it
+NEXT|can you skip this one
+NEXT|play something else instead of this
+PREVIOUS|play the last song again
+PREVIOUS|go back one song
+PREVIOUS|take me back to the previous track
+VOLUME:+|i can't hear it
+VOLUME:+|it's too quiet
+VOLUME:+|crank it up
+VOLUME:+|make it louder please
+VOLUME:+|pump up the volume
+VOLUME:+|bump it up a bit
+VOLUME:-|it's too loud
+VOLUME:-|turn that down
+VOLUME:-|bring the volume down
+VOLUME:-|a little quieter please
+VOLUME:=50|put the volume at half
+VOLUME:=100|all the way up
+VOLUME:=30|volume thirty percent
+VOLUME:=0|mute it
+LIKE|i love this one
+LIKE|add this to my favorites
+LIKE|save it
+LIKE|give it a like
+LIKE|this song is great, save it
+UNLIKE|take this out of my likes
+HIDE|i hate this song
+HIDE|don't play this song again
+ADD:summer|put this in my Summer playlist
+ADD:summer|add it to Summer
+ADD:summer|i want to add this song to my Summer playlist
+CREATE:party|make me a playlist called Party
+CREATE:party|start a new playlist named Party
+REMOVE:summer|remove this from my Summer playlist
+REMOVE:summer|take this song off the Summer playlist
+QUEUE:columbia|put Columbia next
+QUEUE:columbia|add Columbia to my queue
+QUEUE:columbia|after this play Columbia
+CLEAR|clear the queue
+CLEAR|empty my queue
+SHUFFLE:1|put it on shuffle
+SHUFFLE:1|mix it up
+SHUFFLE:0|don't shuffle
+LOOP:one|keep repeating this song
+LOOP:one|put this song on repeat
+LOOP:off|don't repeat it anymore
+TIMER:1800|turn yourself off in half an hour
+TIMER:1200|stop playing in twenty minutes
+TIMER:3600|play for one more hour
+TIMER:end|turn off after this one
+TIMER:off|never mind the timer
+TIMER:left|how long until you stop
+RESTART|start this song over
+RESTART|play that again
+RESTART|run it back
+SEEK:+15|jump ahead fifteen seconds
+SEEK:-30|back up thirty seconds
+SEEK:=60|jump to one minute
+SPEED:=150|play it at one point five speed
+WHAT|what's this
+WHAT|what song is playing right now
+WHAT|do you know this song
+WHAT|tell me the name of this song
+WHAT:who|who's this by
+WHAT:who|which artist is this
+WHAT:next|what's coming up
+WHAT:next|what song is next
+WHAT:album|what album is this from
+WHAT:year|when did this come out
+WHAT:year|what year is this song from
+WHAT:long|how long is this song
+WHAT:left|how much is left of this song
+WHAT:time|what time is it
+WHAT:date|what day is it
+WHAT:volume|what's the volume at
+WHAT:likes|how many liked songs do i have
+WHAT:lists|what playlists do i have
+WHAT:topsong|what's my most played song
+WHAT:topartist|who do i listen to the most
+WHAT:minutes|how much have i listened today
+WHAT:alarm|when is my next alarm
+WHAT:queue|how many songs are left in the queue
+WHAT:again|what did you say
+RADIO|play stuff like this
+RADIO|find me similar songs
+SAME:artist|play more from this artist
+SAME:artist|play another one by them
+SAME:album|play the whole album
+OTHER|not that one
+OTHER|that's the wrong song
+DOWNLOAD|save it for offline
+PODCAST|go back to my podcast
+LIKED|play my favorites
+LIKED|play the songs i like
+DISCOVER|surprise me
+DISCOVER|play something i haven't heard
+ANYTHING|play some music
+ANYTHING|play whatever you want
+ANYTHING|play something else
+PLAYLIST:gym|play my Gym playlist
+PLAYLIST:gym|put on the Gym playlist
+MUSIC:quevedo|play some Quevedo
+MUSIC:quevedo|i want to hear Quevedo
+MUSIC:quevedo|put on something by Quevedo
+MUSIC:quevedo|let's listen to Quevedo
+MUSIC:quevedo|play another one by Quevedo
+MUSIC:quevedo|i'm in the mood for Quevedo
+MUSIC:blinding lights|can you play Blinding Lights please
+MUSIC:blinding lights|play the song Blinding Lights
+MUSIC:blinding lights|i'd love to hear Blinding Lights
+MUSIC:i can't feel my face|play the song that goes i can't feel my face
+MOOD|play something relaxing
+MOOD|play music for studying
+MOOD|give me some party music
+MOOD|play 80s rock
+MOOD|i'm going for a run
+OPEN:lyrics|show me the lyrics
+OPEN:lyrics|open the lyrics
+OPEN:queue|show me the queue
+OPEN:settings|open settings
+OPEN:library|show my playlists
+OPEN:search|search for Quevedo
+OPEN:search|look up Quevedo
+OPEN:car|start car mode
+ALARM:480|wake me up at 8
+ALARM:450|set an alarm for seven thirty
+ALARM:405|set an alarm for quarter to seven
+ALARM:1230|set an alarm for 8 30 pm
+ALARM:off|turn off my alarm
+EQ:graves|more bass
+EQ:graves|boost the bass
+EQ:off|turn off the equalizer
+OFF|stop listening
+OFF|turn yourself off
+TALK:hello|hello
+TALK:hello|hi there
+TALK:how|how are you
+TALK:thanks|thanks a lot
+TALK:thanks|thank you so much
+TALK:who|who are you
+TALK:who|what's your name
+TALK:joke|tell me a joke
+TALK:morning|good morning
+TALK:night|good night
+TALK:love|i love you
+TALK:sing|sing me a song
+TALK:maker|who made you
+TALK:real|are you human
+TALK:bye|bye
+TALK:good|good job
+CANCEL|no, forget it
+CANCEL|i wasn't talking to you
+HELP|what can i ask you
+HELP|what are you able to do
+MUSIC:quevedo+VOLUME:+|play Quevedo and turn it up
+VOLUME:-+NEXT|turn it down and skip this song
+MUSIC:columbia+LOOP:one|play Columbia and put it on repeat
+UNDO|undo that
+UNDO|undo
+UNDO|undo what you did
+UNDO|put it back how it was
+UNDO|put it back
+UNDO|take that back
+UNDO:play|go back to what was playing
+UNDO:play|go back to what I was listening to
+UNDO:play|play what I was listening to before
+WHAT:bio|who is Taylor Swift
+WHAT:bio|who's this artist
+WHAT:bio|tell me about Queen
+WHAT:bio|tell me about this band
+WHAT:bio|tell me something about The Weeknd
+WHAT:bio|what do you know about Drake
+WHAT:times|how many times have I heard this song
+WHAT:times|how many times have I listened to Queen
+TALK:cant|call mom
+TALK:cant|send a message to John
+TALK:cant|what's the weather
+TALK:cant|open WhatsApp
+TALK:cant|turn on the flashlight
+WHAT:time|what time is it
+TALK:cant|navigate home
+TALK:cant|take a picture
+SET:fade|turn on crossfade
+SET:fade|turn off crossfade
+SET:auto|turn off autoplay
+SET:private|start a private session
+SET:private|turn off private mode
+SET:quality|set the audio quality to high
+SET:quality|use low quality
+SET:quality|save data
+SET:color|make the app blue
+SET:color|change the color to red
+FOLLOW:drake|follow Drake
+FOLLOW|follow this artist
+FOLLOW:drake|unfollow Drake
+DELETE:summer|delete my Summer playlist
+DELETE:summer|delete the playlist Summer
+RENAME:summer|rename my playlist Summer to Party
+OPEN:share|share this song
+OPEN:share|send this song to my brother
+OPEN:jam|start a jam
+WHAT:liked|do I like this song
+WHAT:kept|is this song downloaded
+WHAT:where|what playlist is this in
+NEXT|remove this song
+NEXT|take this off
+NEXT|get rid of this one
+WHAT:coming|what are the next songs
+WHAT:coming|which songs are coming up

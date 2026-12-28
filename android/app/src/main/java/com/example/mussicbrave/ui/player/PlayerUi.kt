@@ -94,6 +94,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -170,7 +171,6 @@ fun NowPlayingScreen(
     var video by rememberSaveable { mutableStateOf(controller.clip != null) }
     // La dirección del videoclip, pedida ya: al pulsar «Vídeo» sale al momento
     LaunchedEffect(song.id) { VideoFinder.init(context.applicationContext); VideoFinder.prepare(song.id) }
-    val lyrics by rememberLyrics(song, controller)
     val accent = rememberDominantColor(song.thumbnailUrl, Color.White)
 
     // Con la letra o el videoclip, la pantalla no se apaga y los controles se retiran solos
@@ -183,6 +183,8 @@ fun NowPlayingScreen(
 
     var dragY by remember { mutableFloatStateOf(0f) }
     BackHandler(lyricsOpen) { lyricsOpen = false }
+    // «Enséñame la letra», dicho al asistente
+    LaunchedEffect(controller.lyricsAsked) { if (controller.lyricsAsked) { controller.lyricsAsked = false; lyricsOpen = true } }
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -212,11 +214,12 @@ fun NowPlayingScreen(
                 )
             }
     ) {
-        val wide = maxWidth > maxHeight * 1.1f
+        val wide = maxWidth > maxHeight * 1.1f && maxWidth > 560.dp // un tercio de la pantalla de pie no es estar tumbado
+        val lyrics by rememberLyrics(song, controller, seen = lyricsOpen || wide)
         // La portada en movimiento llenando la pantalla (Ajustes → Portada en movimiento)
         val screen = controller.coverMode == CoverMode.SCREEN && !wide && !video && !com.example.mussicbrave.Podcasts.isEpisode(song.id)
-        if (screen) ScreenCover(controller, song, lyricsOpen, maxHeight)
-        else CoverBackdrop(song.thumbnailUrl, rememberTicker(controller.isPlaying, 30), Modifier.fillMaxSize())
+        if (screen) ScreenCover(controller, song, lyricsOpen, maxWidth, maxHeight)
+        else CoverBackdrop(song.thumbnailUrl, rememberTicker(controller.isPlaying, 10), Modifier.fillMaxSize())
         val controls by animateFloatAsState(if (awake) 1f else 0f, tween(if (awake) 180 else 700), label = "controls")
         val p = Pieces(controller, library, song, accent, onOpenQueue, onOpenSleepTimer, onGoToArtist, onMore, onShare)
         val setVideo = { on: Boolean -> video = on; if (!on) controller.useSongs(current = true) }
@@ -240,20 +243,24 @@ private fun Tall(
     val density = LocalDensity.current
     val all = maxHeight
     var bottom by remember { mutableStateOf(all * 0.36f) }
-    val topBar = 60.dp; val side = 26.dp; val titleHigh = 62.dp; val small = 58.dp
-    val w = maxWidth - side * 2; val h = (all - topBar - bottom).coerceAtLeast(120.dp)
+    val low = all < 520.dp; val tiny = all < 300.dp // media pantalla (la app con el mapa) o menos
+    val topBar = if (tiny) 50.dp else 60.dp; val side = 26.dp; val titleHigh = if (tiny) 54.dp else 62.dp; val small = 58.dp
+    val w = maxWidth - side * 2; val h = (all - topBar - bottom).coerceAtLeast(58.dp)
     val t by animateFloatAsState(if (lyricsOpen) 1f else 0f, spring(dampingRatio = 0.88f, stiffness = 260f), label = "lyrics")
 
-    val big = minOf(w, h - titleHigh - 26.dp).coerceAtLeast(96.dp)
+    // Si no cabe la portada encima del nombre, van uno al lado del otro
+    val half = h - titleHigh - 26.dp < 96.dp
+    val big = if (half) (h - if (tiny) 4.dp else 14.dp).coerceIn(50.dp, 132.dp) else minOf(w, h - titleHigh - 26.dp)
     // Un videoclip cuadrado se ve cuadrado; con la letra abierta, apaisado para dejarle sitio
     var ratio by remember { mutableFloatStateOf(16f / 9f) }
-    val high by animateDpAsState(if (video) minOf(w / if (lyricsOpen) maxOf(ratio, 16f / 9f) else ratio, h - titleHigh - 26.dp) else big, spring(dampingRatio = 0.9f, stiffness = 300f), label = "high")
-    val coverY = topBar + lerp(((h - titleHigh - 20.dp - high) / 2).coerceAtLeast(0.dp), 4.dp, t)
-    val coverX = side + if (video) 0.dp else lerp((w - big) / 2, 0.dp, t)
+    val high by animateDpAsState(if (!video) big else if (half) minOf(h - 14.dp, w * 0.56f / ratio) else minOf(w / if (lyricsOpen) maxOf(ratio, 16f / 9f) else ratio, h - titleHigh - 26.dp), spring(dampingRatio = 0.9f, stiffness = 300f), label = "high")
+    val across = if (video) (if (half) high * ratio else w) else big
+    val coverY = topBar + lerp(((h - (if (half) 0.dp else titleHigh + 20.dp) - high) / 2).coerceAtLeast(0.dp), 4.dp, t)
+    val coverX = side + if (video || half) 0.dp else lerp((w - big) / 2, 0.dp, t)
     val scale = if (video) 1f else 1f + (small / big - 1f) * t
 
     // La letra, de debajo de la portada recogida hasta el final de la pantalla
-    val from = topBar + 4.dp + if (video) high + titleHigh + 22.dp else small + 10.dp
+    val from = topBar + 4.dp + if (video) high + (if (half) 14.dp else titleHigh + 22.dp) else small + 10.dp
     AnimatedVisibility(
         lyricsOpen, Modifier.fillMaxSize().padding(top = from),
         enter = fadeIn(tween(320, 90)) + slideInVertically(spring(dampingRatio = 0.9f, stiffness = 260f)) { it / 5 }, exit = fadeOut(tween(160)) + slideOutVertically(tween(260)) { it / 6 }
@@ -265,7 +272,7 @@ private fun Tall(
     }
 
     // Portada o videoclip
-    if (video) VideoSurface(p.song, p.controller, Modifier.offset { IntOffset(coverX.roundToPx(), coverY.roundToPx()) }.size(w, high).shadow(26.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp))) { ratio = it }
+    if (video) VideoSurface(p.song, p.controller, Modifier.offset { IntOffset(coverX.roundToPx(), coverY.roundToPx()) }.size(across, high).shadow(26.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp))) { ratio = it }
     else Box(
         Modifier.graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = coverX.toPx(); translationY = coverY.toPx() }.size(big)
             .then(if (lyricsOpen) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = toggleLyrics) else Modifier)
@@ -273,12 +280,15 @@ private fun Tall(
 
     // Título: debajo de la portada, o a su lado cuando está recogida
     val beside = if (video) 0f else t
-    val titleY = lerp(coverY + high + 20.dp, topBar + 4.dp + 3.dp, beside)
+    // Con la portada llenando la pantalla, justo encima de la barra de tiempo
+    val over = half && screen
+    val titleX = lerp(if (half && !over) across + 14.dp else 0.dp, small + 14.dp, beside)
+    val titleY = lerp(if (over) all - bottom - titleHigh else if (half) coverY + (high - titleHigh) / 2 else coverY + high + 20.dp, topBar + 4.dp + 3.dp, beside)
     Row(
-        Modifier.offset { IntOffset((side + (small + 14.dp) * beside).roundToPx(), titleY.roundToPx()) }.width(w - (small + 14.dp) * beside + 10.dp).height(if (beside > 0.5f) 52.dp else titleHigh),
+        Modifier.offset { IntOffset((side + titleX).roundToPx(), titleY.roundToPx()) }.width(w - titleX + 10.dp).height(if (beside > 0.5f) 52.dp else titleHigh),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Title(p, 25f - 8f * beside, 17f - 2.5f * beside, Modifier.weight(1f))
+        Title(p, if (tiny) 19f else 25f - 8f * beside, if (tiny) 14.5f else 17f - 2.5f * beside, Modifier.weight(1f))
         LikeButton(p.library.isLiked(p.song.id), { p.library.toggleLike(p.song) }, size = 27.dp, inactiveTint = Bright)
     }
 
@@ -289,10 +299,9 @@ private fun Tall(
     Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = with(density) { it.height.toDp() } }.graphicsLayer { alpha = controls }) {
         if (controls > 0.02f) Column(Modifier.fillMaxWidth().padding(horizontal = side), horizontalAlignment = Alignment.CenterHorizontally) {
             PlaybackSeekBar(p.controller, p.accent)
-            Spacer(Modifier.height(6.dp))
-            Transport(p, 74.dp, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(12.dp))
-            Actions(p, lyricsOpen, toggleLyrics)
+            Spacer(Modifier.height(if (low) 0.dp else 6.dp))
+            Transport(p, if (tiny) 54.dp else if (low) 62.dp else 74.dp, Modifier.fillMaxWidth())
+            if (!tiny) { Spacer(Modifier.height(if (low) 8.dp else 12.dp)); Actions(p, lyricsOpen, toggleLyrics) }
             Spacer(Modifier.height(if (all > 700.dp) 18.dp else 8.dp))
         } else Spacer(Modifier.height(bottom))
     }
@@ -357,13 +366,13 @@ private fun Title(p: Pieces, size: Float, artist: Float, modifier: Modifier) = A
 
 /** La portada llenando la pantalla, con lo de arriba y lo de abajo oscurecido para que se lea bien. */
 @Composable
-private fun ScreenCover(controller: PlayerController, song: Song, lyricsOpen: Boolean, high: Dp) = Box(Modifier.fillMaxSize().clipToBounds(), Alignment.Center) {
+private fun ScreenCover(controller: PlayerController, song: Song, lyricsOpen: Boolean, wide: Dp, high: Dp) = Box(Modifier.fillMaxSize().clipToBounds(), Alignment.Center) {
     AnimatedContent(song, transitionSpec = { fadeIn(tween(450)) togetherWith fadeOut(tween(450)) }, label = "screen") { s ->
         Box(Modifier.fillMaxSize(), Alignment.Center) {
-            LivingCover(s, controller, live = s.id == song.id, RectangleShape, Modifier.requiredSize(high), screen = true)
+            LivingCover(s, controller, live = s.id == song.id, RectangleShape, Modifier.requiredSize(maxOf(wide, high)), DpSize(wide, high))
         }
     }
-    val dark by animateFloatAsState(if (lyricsOpen) 0.68f else 0f, tween(350), label = "dark")
+    val dark by animateFloatAsState(if (lyricsOpen) 0.68f else if (high < 560.dp) 0.42f else 0f, tween(350), label = "dark") // en media pantalla el nombre cae sobre lo más claro
     Canvas(Modifier.fillMaxSize()) {
         drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.62f), 0.10f to Color.Black.copy(alpha = 0.50f), 0.24f to Color.Transparent, 0.42f to Color.Transparent, 0.62f to Color.Black.copy(alpha = 0.62f), 0.76f to Color.Black.copy(alpha = 0.80f), 1f to Color.Black.copy(alpha = 0.88f)))
         if (dark > 0f) drawRect(Color.Black, alpha = dark)

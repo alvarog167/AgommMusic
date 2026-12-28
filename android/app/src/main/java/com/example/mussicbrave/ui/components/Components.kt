@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,7 +42,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.example.mussicbrave.playback.OfflineDownloads
@@ -366,14 +364,13 @@ fun PlayCircleButton(
 /** Barras de ecualizador animadas que indican la canción que está sonando. */
 @Composable
 fun EqualizerIcon(playing: Boolean, modifier: Modifier = Modifier, color: Color = SpotifyGreen) {
-    val transition = rememberInfiniteTransition(label = "eq")
-    val h1 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse), label = "eq1")
-    val h2 by transition.animateFloat(0.9f, 0.2f, infiniteRepeatable(tween(330, easing = LinearEasing), RepeatMode.Reverse), label = "eq2")
-    val h3 by transition.animateFloat(0.45f, 1f, infiniteRepeatable(tween(540, easing = LinearEasing), RepeatMode.Reverse), label = "eq3")
-    val heights = if (playing) listOf(h1, h2, h3) else listOf(0.3f, 0.3f, 0.3f)
+    val clock = com.example.mussicbrave.ui.player.rememberTicker(playing, 15)
     Canvas(modifier.size(14.dp)) {
         val barWidth = size.width / 5f
-        heights.forEachIndexed { i, h ->
+        // Cada una sube y baja a su aire
+        fun swing(ms: Int, from: Float, to: Float): Float { val x = clock.value % (2 * ms) / ms.toFloat(); return from + (to - from) * if (x < 1) x else 2 - x }
+        for (i in 0..2) {
+            val h = if (!playing) 0.3f else when (i) { 0 -> swing(420, 0.25f, 1f); 1 -> swing(330, 0.9f, 0.2f); else -> swing(540, 0.45f, 1f) }
             drawRect(
                 color = color,
                 topLeft = Offset(i * 2 * barWidth, size.height * (1f - h)),

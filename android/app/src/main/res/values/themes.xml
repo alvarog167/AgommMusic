@@ -6,4 +6,20 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Solo la burbuja del asistente: se ve lo que hay detrás -->
+    <style name="Theme.Talk" parent="Theme.MussicBrave">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
+    <!-- Los colores que se le piden a Android Auto -->
+    <style name="CarTheme" parent="android:Theme.Material">
+        <item name="android:colorPrimary">#FF121212</item>
+        <item name="android:colorPrimaryDark">#FF000000</item>
+        <item name="android:colorAccent">#FF1ED760</item>
+    </style>
 </resources>

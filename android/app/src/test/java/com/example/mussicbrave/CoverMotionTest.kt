@@ -16,6 +16,18 @@ class CoverMotionTest {
     }
 
     @Test
+    fun eligeLaAltaParaLlenarLaPantalla() {
+        val master = "#EXTM3U\n" + line("avc1.64001f", 1500, "830x1106", "a") + line("avc1.640028", 2600, "1078x1438", "b") + line("avc1.640028", 3900, "1078x1438", "c") +
+            line("avc1.640028", 9900, "1080x1440", "d") + line("avc1.640020", 1000, "1080x1080", "e")
+        assertEquals("b", CoverMotion.pick(master, 1080, tall = true))
+        assertEquals("e", CoverMotion.pick(master, 1080))
+        val html = """{"videoArtwork":{"dictionary":{"motionDetailSquare":{"previewFrame":{"url":"https://x/{w}x{h}bb.{f}","width":3840},"video":"https://x/1.m3u8"}}},"tallVideoArtwork":{"dictionary":{"motionDetailTall":{"previewFrame":{"width":2048},"video":"https://x/2.m3u8"}}}}"""
+        assertEquals("https://x/1.m3u8", CoverMotion.master(html, "Square"))
+        assertEquals("https://x/2.m3u8", CoverMotion.master(html, "Tall"))
+        assertNull(CoverMotion.master("<html></html>", "Tall"))
+    }
+
+    @Test
     fun comparaNombresDeDisco() {
         assertEquals(CoverMotion.plain("Nadie Sabe Lo Que Va a Pasar Mañana"), CoverMotion.plain("nadie sabe lo que va a pasar mañana"))
         assertEquals(CoverMotion.plain("DÁKITI"), CoverMotion.plain("Dakiti - Single"))

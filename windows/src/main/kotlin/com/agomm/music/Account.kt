@@ -76,7 +76,6 @@ object Account {
         if (auth) token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
         val bytes = body.toString().toByteArray()
         c.doOutput = true
-        c.setFixedLengthStreamingMode(bytes.size)
         c.outputStream.use { it.write(bytes) }
         val code = c.responseCode
         val text = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().decodeToString() } ?: ""

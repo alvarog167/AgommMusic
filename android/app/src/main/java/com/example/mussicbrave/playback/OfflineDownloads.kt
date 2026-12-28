@@ -8,6 +8,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import com.example.mussicbrave.Podcasts
 import com.example.mussicbrave.Song
 import kotlinx.coroutines.CoroutineScope
@@ -126,6 +127,27 @@ object OfflineDownloads {
         // Reanuda lo que quedó a medias de una sesión anterior
         resumePending()
         updateNotice()
+        scope.launch { kotlinx.coroutines.delay(20_000); runCatching { mend() } }
+    }
+
+    /**
+     * Hasta la 3.14, si YouTube cortaba una descarga pasado el primer mega, el resto se guardaba de otro
+     * audio y la canción se paraba al minuto. Esas se bajan otra vez. Solo se mira una vez, con Wi-Fi.
+     */
+    private suspend fun mend() {
+        if (prefs().getInt("mended", 0) >= 1 || !isOnWifi()) return
+        val broken = _downloaded.value.values.filter { s ->
+            val cut = DownloadFiles.isCut(appContext, s)
+            // Con el archivo ya convertido no se nota: se compara con lo que dura de verdad
+            cut == true || cut == null && try { VideoFinder.seconds(s.id) > DownloadFiles.seconds(appContext, s.id) + 8 } catch (e: VideoFinder.NoVideo) { false }
+        }
+        if (broken.isNotEmpty()) {
+            android.util.Log.i("OfflineDownloads", "Cortadas, se bajan otra vez: ${broken.map { it.title }}")
+            broken.forEach { AudioCache.downloads(appContext).removeResource(it.id); DownloadFiles.remove(appContext, it.id) }
+            _downloaded.update { it - broken.map { s -> s.id }.toSet() }
+            saveIndex(); add(broken)
+        }
+        prefs().edit().putInt("mended", 1).apply()
     }
 
     fun isDownloaded(id: String) = id in _downloaded.value
@@ -278,6 +300,10 @@ object OfflineDownloads {
         try {
             // YouTube limita la velocidad si se pide el archivo entero de una vez, así que lo
             // descargamos en trozos (como hace NewPipe): así va a toda la velocidad de la conexión.
+            // Lo que pesa el audio del que es cada trozo: si a mitad pasa a ser otro (otra calidad), lo que hay no vale y se empieza de nuevo
+            fun mark() = cache.getContentMetadata(song.id).get("clen", "").orEmpty()
+            fun mark(size: String) = cache.applyContentMetadataMutations(song.id, ContentMetadataMutations().set("clen", size))
+            if (mark().isEmpty() && cache.getCachedBytes(song.id, 0, Long.MAX_VALUE) > 0) cache.removeResource(song.id)
             var position = 0L
             var failures = 0
             var complete = false
@@ -295,6 +321,13 @@ object OfflineDownloads {
                         StreamResolver.invalidate(song.id)
                     }
                     if (++failures > MAX_RETRIES) throw e
+                }
+                val size = StreamResolver.sizeOf(song.id)
+                if (size.isNotEmpty() && size != mark()) {
+                    val other = mark().isNotEmpty()
+                    if (other) cache.removeResource(song.id)
+                    mark(size)
+                    if (other) { position = 0L; if (++failures > MAX_RETRIES) break; continue }
                 }
                 val total = ContentMetadata.getContentLength(cache.getContentMetadata(song.id))
                 val cachedInChunk = cache.getCachedBytes(song.id, position, CHUNK_BYTES).coerceAtLeast(0)

@@ -76,7 +76,6 @@ import com.example.mussicbrave.ui.theme.SpotifyGreen
 import com.example.mussicbrave.ui.theme.SpotifyHighlight
 import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 import java.util.Calendar
-import androidx.compose.animation.core.animateFloat
 import kotlinx.coroutines.launch
 
 private sealed class QuickItem {
@@ -290,6 +289,10 @@ fun HomeScreen(
                             .weight(1f)
                             .enterAnimation("home-greeting")
                     )
+                    // Pedirle algo al asistente sin decir su nombre
+                    val here = androidx.compose.ui.platform.LocalContext.current
+                    val talk = com.example.mussicbrave.ui.rememberMic { com.example.mussicbrave.playback.Assistant.talk(here) }
+                    if (com.example.mussicbrave.playback.Assistant.on) androidx.compose.material3.IconButton(talk) { androidx.compose.material3.Icon(com.example.mussicbrave.ui.components.Ico.Mic, tr("Pedir por voz"), tint = Color.White) }
                     // Aviso de sesión privada (como el candado azul de Spotify)
                     androidx.compose.animation.AnimatedVisibility(controller.privateSession) {
                         Row(
@@ -708,18 +711,7 @@ private fun CardSkeleton() {
 @Composable
 fun MadeForYouCover(style: CoverStyle, modifier: Modifier = Modifier, animated: Boolean = false) {
     // Zoom lento de la foto (efecto "Ken Burns"); solo en la cabecera, para no gastar batería en listas
-    val zoom = if (animated) {
-        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "kenBurns")
-        t.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.12f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                androidx.compose.animation.core.tween(9000, easing = androidx.compose.animation.core.LinearEasing),
-                androidx.compose.animation.core.RepeatMode.Reverse
-            ),
-            label = "zoom"
-        ).value
-    } else 1f
+    val clock = if (animated) com.example.mussicbrave.ui.player.rememberTicker(true, 15) else null
     Box(
         modifier
             .clip(RoundedCornerShape(6.dp))
@@ -730,7 +722,7 @@ fun MadeForYouCover(style: CoverStyle, modifier: Modifier = Modifier, animated: 
                 style.imageUrl,
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { scaleX = zoom; scaleY = zoom },
+                    .graphicsLayer { if (clock != null) { val x = clock.value % 18_000 / 9_000f; scaleX = 1 + 0.12f * if (x < 1) x else 2 - x; scaleY = scaleX } },
                 RoundedCornerShape(0.dp)
             )
         }

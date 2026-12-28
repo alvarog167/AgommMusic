@@ -10,18 +10,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -40,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.playback.CoverMotion
@@ -72,48 +75,34 @@ enum class CoverMode {
 /**
  * La portada con vida, según lo elegido en Ajustes ([CoverMode]). En pausa se queda quieta.
  *
- * [live]: es la canción que suena y la portada está en grande. [screen]: llena la pantalla (sin sombra y con el
- * vídeo a más tamaño).
+ * [live]: es la canción que suena y la portada está en grande. [screen]: llena una pantalla de ese tamaño (sin sombra y
+ * con el vídeo alto del disco, si lo tiene).
  */
 @Composable
-fun LivingCover(song: Song, controller: PlayerController, live: Boolean, shape: Shape, modifier: Modifier = Modifier, screen: Boolean = false) {
+fun LivingCover(song: Song, controller: PlayerController, live: Boolean, shape: Shape, modifier: Modifier = Modifier, screen: DpSize? = null) {
     val context = LocalContext.current
     // Con el ahorro de batería, o las animaciones quitadas en el móvil, la portada de siempre
     val on = live && !com.example.mussicbrave.Podcasts.isEpisode(song.id) && controller.coverMode != CoverMode.OFF && remember(live) { movementAllowed(context) }
     var official by remember(song.id) { mutableStateOf(false) }
-    Box((if (screen) modifier else modifier.shadow(34.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)).clip(shape)) {
+    Box((if (screen != null) modifier else modifier.shadow(34.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)).clip(shape), Alignment.Center) {
         Artwork(hiResThumbnail(song.thumbnailUrl), Modifier.fillMaxSize(), RectangleShape, fallbackUrl = song.thumbnailUrl)
         if (on) {
-            Moving(song.thumbnailUrl, playedTime(controller.isPlaying && !official))
+            Moving(song.thumbnailUrl, rememberTicker(controller.isPlaying && !official, 30))
             if (controller.coverMode != CoverMode.ANIMATION) Official(song, controller, screen) { official = it }
         }
     }
 }
 
-private fun movementAllowed(c: Context): Boolean =
+/** El móvil deja que las cosas se muevan. */
+internal fun movementAllowed(c: Context): Boolean =
     c.getSystemService(PowerManager::class.java)?.isPowerSaveMode != true &&
         Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-
-/** Milisegundos que lleva moviéndose: se para con la música y sigue por donde iba, sin saltos. */
-@Composable
-private fun playedTime(running: Boolean): State<Long> {
-    val time = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(running) {
-        if (!running) return@LaunchedEffect
-        var last = withFrameNanos { it }
-        while (true) {
-            delay(10) // unos 60 por segundo, también en pantallas de 120
-            withFrameNanos { time.longValue += (it - last) / 1_000_000; last = it }
-        }
-    }
-    return time
-}
 
 /** Una portada que se mueve aunque no sea la que suena («Tu año»). */
 @Composable
 internal fun MovingCover(url: String) {
     val context = LocalContext.current
-    if (remember { movementAllowed(context) }) Moving(url, playedTime(true))
+    if (remember { movementAllowed(context) }) Moving(url, rememberTicker(true, 30))
 }
 
 /** El dibujo de la portada, movido por capas y con un brillo que lo cruza de vez en cuando. */
@@ -142,17 +131,17 @@ private fun Moving(url: String, time: State<Long>) {
 
 /** La portada animada oficial del disco, muda y en bucle, si la tiene. */
 @Composable
-private fun Official(song: Song, controller: PlayerController, big: Boolean, onSeen: (Boolean) -> Unit) {
-    val context = LocalContext.current
+private fun Official(song: Song, controller: PlayerController, screen: DpSize?, onSeen: (Boolean) -> Unit) {
+    val context = LocalContext.current; val big = screen != null
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val playing by rememberUpdatedState(controller.isPlaying)
     val seen = remember(song.id) { Animatable(0f) }
     val player = remember(song.id) { mutableStateOf<ExoPlayer?>(null) }
 
     LaunchedEffect(song.id) {
-        // Al pasar canciones deprisa no se busca nada
-        delay(500)
-        CoverMotion.file(context, song, big)?.let { file ->
+        // Si ya está en el móvil sale al momento; si no, al pasar canciones deprisa no se busca nada
+        val file = CoverMotion.ready(context, song, big) ?: run { delay(500); CoverMotion.file(context, song, big) }
+        file?.let {
             player.value = ExoPlayer.Builder(context).build().apply {
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_ONE
@@ -168,12 +157,14 @@ private fun Official(song: Song, controller: PlayerController, big: Boolean, onS
 
     val exo = player.value ?: return
     var drawn by remember(exo) { mutableStateOf(false) }
+    var shape by remember(exo) { mutableFloatStateOf(1f) } // ancho entre alto
     DisposableEffect(exo) {
         val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(v: VideoSize) { if (v.height > 0) shape = v.width * v.pixelWidthHeightRatio / v.height }
             override fun onRenderedFirstFrame() { drawn = true }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) { drawn = false; onSeen(false); CoverMotion.forget(context, song, big) }
         }
-        exo.addListener(listener)
+        exo.addListener(listener); listener.onVideoSizeChanged(exo.videoSize)
         onDispose { exo.removeListener(listener) }
     }
     // Parado en pausa y con la app fuera de la vista
@@ -187,6 +178,7 @@ private fun Official(song: Song, controller: PlayerController, big: Boolean, onS
     AndroidView(
         factory = { TextureView(it).also { v -> v.isOpaque = false; exo.setVideoTextureView(v) } },
         // Casi invisible, pero no del todo: si no se dibuja, no llegan las imágenes
-        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = seen.value.coerceAtLeast(0.01f) }
+        modifier = (if (screen == null) Modifier.fillMaxSize() else maxOf(screen.height, screen.width / shape).let { Modifier.requiredSize(it * shape, it) })
+            .graphicsLayer { alpha = seen.value.coerceAtLeast(0.01f) }
     )
 }

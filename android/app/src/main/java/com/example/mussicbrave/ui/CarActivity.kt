@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,12 +61,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.example.mussicbrave.Lang
 import com.example.mussicbrave.LyricsRepository
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.playback.AutoLibrary
@@ -85,6 +89,7 @@ import com.example.mussicbrave.ui.player.PlaybackSeekBar
 import com.example.mussicbrave.ui.player.VideoSurface
 import com.example.mussicbrave.ui.player.rememberLyrics
 import com.example.mussicbrave.ui.player.rememberTicker
+import com.example.mussicbrave.ui.theme.Accent
 import com.example.mussicbrave.ui.theme.SpotifyGreen
 import com.example.mussicbrave.ui.theme.SpotifyTheme
 import com.google.common.util.concurrent.ListenableFuture
@@ -104,10 +109,6 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
  * pide al servicio de AgommMusic, que puede estar en otra app.
  */
 class CarActivity : ComponentActivity() {
-    private var future: ListenableFuture<MediaBrowser>? = null
-    private var media: MediaBrowser? by mutableStateOf(null)
-    private var failed by mutableStateOf(false)
-
     companion object {
         /** Abre esta pantalla en este mismo aparato, tumbada y sin que se apague. */
         fun open(context: Context) = context.startActivity(android.content.Intent(context, CarActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -128,27 +129,38 @@ class CarActivity : ComponentActivity() {
                 hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             }
         }
-        runCatching {
-            MediaBrowser.Builder(this, SessionToken(this, ComponentName("com.example.mussicbrave", PlaybackService::class.java.name))).buildAsync()
-        }.onFailure { failed = true }.onSuccess { f ->
-            future = f
-            f.addListener({ media = runCatching { f.get() }.getOrNull(); failed = media == null }, ContextCompat.getMainExecutor(this))
-        }
-        setContent {
-            SpotifyTheme {
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    val m = media
-                    if (m != null) CarScreen(m, ::finish)
-                    else if (failed) Notice(tr("Instala AgommMusic en el móvil y ábrela una vez"))
-                }
-            }
+        // Dentro de otra app nuestra la pinta la AgommMusic instalada, para no tener que actualizarla
+        if (packageName == HOME || !CarStage.borrow(this)) setContent { CarRoot(::finish) }
+    }
+}
+
+private const val HOME = "com.example.mussicbrave"
+
+/** Todo lo de dentro: se conecta a la música de AgommMusic y la enseña. */
+@Composable
+internal fun CarRoot(onExit: () -> Unit) {
+    val context = LocalContext.current
+    var media by remember { mutableStateOf<MediaBrowser?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val f = runCatching { MediaBrowser.Builder(context, SessionToken(context, ComponentName(HOME, PlaybackService::class.java.name))).buildAsync() }.getOrNull()
+        failed = f == null
+        f?.addListener({ media = runCatching { f.get() }.getOrNull(); failed = media == null }, ContextCompat.getMainExecutor(context))
+        onDispose { f?.let { MediaController.releaseFuture(it) } }
+    }
+    // Desde otra app no se ven ni el color ni el idioma elegidos: los dice AgommMusic
+    if (context.packageName != HOME) LaunchedEffect(media) {
+        media?.sendCustomCommand(SessionCommand(PlaybackService.COMMAND_LOOK, Bundle.EMPTY), Bundle.EMPTY)?.result()?.extras?.run {
+            getString(PlaybackService.KEY_ACCENT)?.let { Accent.choose(context, it) }
+            getString(PlaybackService.KEY_LANG)?.let(Lang::choose)
         }
     }
-
-    override fun onDestroy() {
-        future?.let { MediaController.releaseFuture(it) }
-        media = null
-        super.onDestroy()
+    SpotifyTheme {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val m = media
+            if (m != null) CarScreen(m, onExit)
+            else if (failed) Notice(tr("Instala AgommMusic en el móvil y ábrela una vez"))
+        }
     }
 }
 
@@ -171,7 +183,7 @@ private fun CarScreen(media: MediaBrowser, onExit: () -> Unit) {
     }
     DisposableEffect(controller) { onDispose { controller.release() } }
 
-    if (context.packageName != "com.example.mussicbrave") DisposableEffect(media) {
+    if (context.packageName != HOME) DisposableEffect(media) {
         LyricsRepository.remote = { s, seconds, fitted ->
             withContext(Dispatchers.Main) {
                 media.sendCustomCommand(SessionCommand(PlaybackService.COMMAND_LYRICS, Bundle.EMPTY), Bundle().apply {
@@ -201,58 +213,61 @@ private fun CarScreen(media: MediaBrowser, onExit: () -> Unit) {
         scope.launch { media.sendCustomCommand(SessionCommand(PlaybackService.COMMAND_TOGGLE_LIKE, Bundle.EMPTY), Bundle.EMPTY).result(); readLiked() }
     }
 
-    if (song != null) CoverBackdrop(song.thumbnailUrl, rememberTicker(controller.isPlaying, 20), Modifier.fillMaxSize())
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        val high = maxHeight
-        val wide = maxWidth
-        val menu: @Composable (Boolean) -> Unit = { tight ->
-            Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tab(Ico.Lyrics, tr("Letra"), tab == LYRICS, tight) { show(LYRICS) }
-                Tab(Ico.OndemandVideo, tr("Vídeo"), tab == VIDEO, tight) { show(VIDEO) }
-                Tab(Ico.QueueMusic, tr("Cola"), tab == QUEUE, tight) { show(QUEUE) }
-                Tab(Ico.LibraryMusic, tr("Tu música"), tab == MUSIC, tight) { show(MUSIC) }
-                Spacer(Modifier.weight(1f))
-                Touch(Ico.Close, tr("Salir"), 28.dp, onClick = onExit)
+    if (song != null) CoverBackdrop(song.thumbnailUrl, rememberTicker(controller.isPlaying, 10), Modifier.fillMaxSize())
+    // Si cambia la densidad de la pantalla, se mide todo otra vez
+    key(LocalDensity.current.density) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val high = maxHeight
+            val wide = maxWidth
+            val menu: @Composable (Boolean) -> Unit = { tight ->
+                Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tab(Ico.Lyrics, tr("Letra"), tab == LYRICS, tight) { show(LYRICS) }
+                    Tab(Ico.OndemandVideo, tr("Vídeo"), tab == VIDEO, tight) { show(VIDEO) }
+                    Tab(Ico.QueueMusic, tr("Cola"), tab == QUEUE, tight) { show(QUEUE) }
+                    Tab(Ico.LibraryMusic, tr("Tu música"), tab == MUSIC, tight) { show(MUSIC) }
+                    Spacer(Modifier.weight(1f))
+                    Touch(Ico.Close, tr("Salir"), 28.dp, onClick = onExit)
+                }
             }
-        }
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-            val panel: @Composable (Modifier) -> Unit = { m ->
-                Box(m) {
-                    when {
-                        tab == MUSIC -> Library(media) { tab = LYRICS }
-                        song == null -> Notice(tr("Elige algo en «Tu música»"))
-                        tab == QUEUE -> Queue(controller, media)
-                        tab == VIDEO -> Box(Modifier.fillMaxSize().padding(bottom = 16.dp), Alignment.Center) {
-                            VideoSurface(song, controller, Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(20.dp)))
-                        }
-                        else -> {
-                            val lyrics by rememberLyrics(song, controller)
-                            LyricsPane(controller, song, lyrics, (high.value * 0.075f).coerceIn(26f, 46f), 24.dp, { 0.8f }, { 1f }, share = false)
+            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                val panel: @Composable (Modifier) -> Unit = { m ->
+                    Box(m) {
+                        when {
+                            tab == MUSIC -> Library(media) { tab = LYRICS }
+                            song == null -> Notice(tr("Elige algo en «Tu música»"))
+                            tab == QUEUE -> Queue(controller, media)
+                            tab == VIDEO -> Box(Modifier.fillMaxSize().padding(bottom = 16.dp), Alignment.Center) {
+                                VideoSurface(song, controller, Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(20.dp)))
+                            }
+                            else -> {
+                                val lyrics by rememberLyrics(song, controller)
+                                LyricsPane(controller, song, lyrics, (high.value * 0.075f).coerceIn(26f, 46f), 24.dp, { 0.8f }, { 1f }, share = false)
+                            }
                         }
                     }
                 }
-            }
-            menu(wide < 640.dp)
-            when {
-                song == null -> panel(Modifier.weight(1f).fillMaxWidth())
-                // Pantallas a lo ancho: la canción a la izquierda y el panel a la derecha
-                wide > high -> Row(Modifier.weight(1f).fillMaxWidth()) {
-                    val left = (wide * 0.38f).coerceIn(250.dp, 520.dp)
-                    Column(Modifier.width(left).fillMaxSize(), Arrangement.Center) {
-                        val side = minOf(left, high - 68.dp - 206.dp).coerceAtLeast(84.dp)
-                        Artwork(hiResThumbnail(song.thumbnailUrl), Modifier.size(side), RoundedCornerShape(20.dp), song.thumbnailUrl)
-                        Controls(controller, song, liked, like)
+                menu(wide < 640.dp)
+                when {
+                    song == null -> panel(Modifier.weight(1f).fillMaxWidth())
+                    // Pantallas a lo ancho: la canción a la izquierda y el panel a la derecha
+                    wide > high -> Row(Modifier.weight(1f).fillMaxWidth()) {
+                        val left = (wide * 0.38f).coerceIn(250.dp, 520.dp)
+                        Column(Modifier.width(left).fillMaxSize(), Arrangement.Center) {
+                            val side = minOf(left, high - 68.dp - 206.dp).coerceAtLeast(84.dp)
+                            Artwork(hiResThumbnail(song.thumbnailUrl), Modifier.size(side), RoundedCornerShape(20.dp), song.thumbnailUrl)
+                            Controls(controller, song, liked, like)
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        panel(Modifier.weight(1f).fillMaxSize())
                     }
-                    Spacer(Modifier.width(16.dp))
-                    panel(Modifier.weight(1f).fillMaxSize())
-                }
-                // Pantallas verticales: la canción arriba y el panel debajo
-                else -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(hiResThumbnail(song.thumbnailUrl), Modifier.size(wide * 0.32f), RoundedCornerShape(20.dp), song.thumbnailUrl)
-                        Column(Modifier.weight(1f).padding(start = 20.dp)) { Controls(controller, song, liked, like) }
+                    // Pantallas verticales: la canción arriba y el panel debajo
+                    else -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Artwork(hiResThumbnail(song.thumbnailUrl), Modifier.size(wide * 0.32f), RoundedCornerShape(20.dp), song.thumbnailUrl)
+                            Column(Modifier.weight(1f).padding(start = 20.dp)) { Controls(controller, song, liked, like) }
+                        }
+                        panel(Modifier.weight(1f).fillMaxWidth())
                     }
-                    panel(Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
@@ -336,8 +351,9 @@ private fun Library(browser: MediaBrowser, onPlay: () -> Unit) {
     val scope = rememberCoroutineScope()
     val folders by produceState<List<MediaItem>?>(null) {
         val own = browser.children(AutoLibrary.ROOT).filter { it.mediaId == AutoLibrary.LIKED || it.mediaId == AutoLibrary.RECENT }
-        value = (own + browser.children(AutoLibrary.FOR_YOU) + browser.children(AutoLibrary.PLAYLISTS))
-            .filter { it.mediaId != AutoLibrary.ARTISTS && it.mediaId != AutoLibrary.QUEUE }.distinctBy { it.mediaId }
+        val yours = browser.children(AutoLibrary.PLAYLISTS)
+        value = (own + browser.children(AutoLibrary.FOR_YOU) + yours + yours.filter { it.mediaId.startsWith(AutoLibrary.FOLDER_PREFIX) }.flatMap { browser.children(it.mediaId) })
+            .filter { (it.mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_PLAYLIST || it.mediaId == AutoLibrary.RECENT) && it.mediaId != AutoLibrary.QUEUE }.distinctBy { it.mediaId }
     }
     var empty by remember { mutableStateOf<String?>(null) }
     LazyVerticalGrid(
@@ -349,7 +365,7 @@ private fun Library(browser: MediaBrowser, onPlay: () -> Unit) {
             Column(Modifier.bounceClick {
                 scope.launch {
                     // AgommMusic pone la carpeta entera, empezando por la primera
-                    val first = browser.children(f.mediaId).firstOrNull { it.mediaMetadata.isPlayable == true }
+                    val first = browser.children(f.mediaId).firstOrNull { it.mediaMetadata.isPlayable == true && !it.mediaId.endsWith(AutoLibrary.MIXED) }
                     if (first == null) empty = f.mediaId
                     else { browser.setMediaItem(first); browser.prepare(); browser.play(); onPlay() }
                 }
@@ -357,7 +373,7 @@ private fun Library(browser: MediaBrowser, onPlay: () -> Unit) {
                 val shape = RoundedCornerShape(14.dp)
                 val cover = Modifier.fillMaxWidth().aspectRatio(1f)
                 if (f.mediaId == AutoLibrary.LIKED) com.example.mussicbrave.ui.components.LikedCover(cover, shape, 44.dp)
-                else Artwork(f.mediaMetadata.artworkUri?.getQueryParameter("u"), cover, shape)
+                else coil.compose.AsyncImage(f.mediaMetadata.artworkUri?.takeIf { it.scheme == "content" }, null, cover.clip(shape).background(Color.White.copy(alpha = 0.08f)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                 if (empty == f.mediaId) Text(tr("Está vacía"), color = Soft, fontSize = 14.sp)
             }

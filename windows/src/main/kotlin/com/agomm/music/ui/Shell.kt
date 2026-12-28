@@ -111,6 +111,7 @@ fun App() = Box(Modifier.fillMaxSize()) {
                         is Screen.ArtistView -> ArtistScreen(s.channelId, s.name)
                         is Screen.AlbumView -> AlbumScreen(s.browseId, s.title, s.cover, s.artist)
                         is Screen.ArtistSongs -> ArtistSongsScreen(s.channelId, s.name)
+                        is Screen.GenreView -> GenreScreen(s.title, s.query, s.color)
                         is Screen.CuratedView -> {
                             val c = com.agomm.music.Recommender.get(s.key)
                             if (c == null) Text(tr("Esta lista se está preparando…"), color = TextSub, modifier = Modifier.padding(32.dp))

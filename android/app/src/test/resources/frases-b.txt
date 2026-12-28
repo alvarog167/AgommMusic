@@ -1,0 +1,218 @@
+# Estas no se miran al escribir las reglas: son para saber de verdad cuántas entiende.
+# es
+PAUSE|para esto un momentito
+PAUSE|calla un segundo
+PAUSE|pausa eso
+PAUSE|podrías parar la música
+RESUME|venga sigue
+RESUME|ponla otra vez en marcha
+RESUME|puedes continuar
+RESUME|vuelve a darle al play
+NEXT|esta no, la siguiente
+NEXT|pásame de canción
+NEXT|ponme otra que esta no me gusta
+NEXT|no me apetece esta, siguiente
+NEXT|vaya mierda de canción, pasa
+NEXT|quiero otra canción
+NEXT|puedes saltarte esta canción
+PREVIOUS|quiero la canción anterior
+PREVIOUS|vuelve a la de antes por favor
+PREVIOUS|ponme la que acaba de sonar
+VOLUME:+|no la escucho bien, súbela
+VOLUME:+|puedes ponerlo un poco más alto
+VOLUME:+|sube eso
+VOLUME:+|métele volumen
+VOLUME:+|se escucha poquísimo
+VOLUME:-|bájalo un poco anda
+VOLUME:-|me duele la cabeza, baja la música
+VOLUME:-|está altísimo
+VOLUME:-|puedes bajar un poquito la música
+VOLUME:=60|ponme el volumen al sesenta
+VOLUME:=100|dale a tope
+VOLUME:=40|baja la música al 40
+VOLUME:=0|quítale la voz
+LIKE|me mola esta
+LIKE|esta es buenísima, guárdala
+LIKE|añádela a favoritos
+LIKE|quiero guardar esta canción
+LIKE|ponme esta en mis me gusta
+UNLIKE|borra esta de mis favoritos
+UNLIKE|quítame el me gusta de esta
+HIDE|no soporto esta canción
+HIDE|no la vuelvas a poner nunca
+ADD:coche|añádeme esta canción a la playlist Coche
+ADD:coche|métela en la de Coche
+ADD:coche|puedes guardar esta en mi lista Coche
+ADD|ponla en alguna playlist
+CREATE:trabajo|hazme una playlist que se llame Trabajo
+CREATE:trabajo|crea una lista nueva llamada Trabajo
+CREATE:viaje|crear playlist Viaje
+REMOVE:coche|elimina esta canción de la playlist Coche
+REMOVE:coche|sácala de la playlist Coche
+QUEUE:quevedo|cuando acabe esta ponme Quevedo
+QUEUE:playa del ingles|pon después Playa del Inglés
+QUEUE:playa del ingles|mete Playa del Inglés en la cola
+CLEAR|elimina la cola
+SHUFFLE:1|mézclalas
+SHUFFLE:1|ponlo todo en aleatorio
+SHUFFLE:0|desactiva el modo aleatorio
+LOOP:one|quiero que repitas esta canción
+LOOP:one|ponme esta en bucle
+LOOP:off|para de repetir esta canción
+TIMER:1800|que la música pare en media hora
+TIMER:2700|apágate dentro de 45 minutos
+TIMER:3600|ponme el temporizador a una hora
+TIMER:900|quince minutos y te apagas
+TIMER:end|para cuando acabe esta
+TIMER:off|anula el temporizador
+TIMER:left|cuánto tiempo queda para que se apague
+RESTART|vuelve al principio de la canción
+RESTART|quiero oírla otra vez
+RESTART|repítemela desde el principio
+SEEK:+20|adelántala veinte segundos
+SEEK:-15|échala quince segundos para atrás
+SEEK:=180|llévame al minuto tres
+SPEED:+|ponlo más deprisa
+SPEED:=125|velocidad uno coma veinticinco
+WHAT|qué es esto que suena
+WHAT|cómo se llama este tema
+WHAT|me puedes decir qué canción es esta
+WHAT|qué estás poniendo
+WHAT:who|quién canta esta
+WHAT:who|quiénes son estos
+WHAT:who|de qué grupo es
+WHAT:next|qué canción viene luego
+WHAT:next|y después qué suena
+WHAT:album|cómo se llama el disco de esta canción
+WHAT:year|en qué año salió
+WHAT:long|cuántos minutos dura
+WHAT:left|cuánto le falta para acabar
+WHAT:time|dime la hora
+WHAT:date|qué fecha es hoy
+WHAT:volume|qué volumen hay
+WHAT:likes|cuántas canciones me gustan
+WHAT:lists|dime qué playlists tengo
+WHAT:topsong|qué canción he escuchado más
+WHAT:topartist|quién es mi artista más escuchado
+WHAT:minutes|cuántas horas he escuchado este mes
+WHAT:alarm|tengo alguna alarma puesta
+WHAT:queue|cuántas canciones faltan
+WHAT:again|no te he oído
+RADIO|quiero más canciones de este tipo
+RADIO|pon música como la que suena
+SAME:artist|quiero más canciones de este artista
+SAME:artist|ponme otra suya
+SAME:album|ponme el disco en el que sale
+OTHER|no es esa la que quiero
+OTHER|esta no es la canción
+DOWNLOAD|descárgamela
+PODCAST|sigue con mi pódcast
+LIKED|ponme las canciones que tengo en me gusta
+LIKED|pon mis favoritos en aleatorio
+DOWNLOADS|pon la música descargada
+DISCOVER|ponme algo que no haya oído nunca
+ANYTHING|ponme cualquier cosa
+ANYTHING|pon música de la que me gusta
+ANYTHING|quiero escuchar música
+PLAYLIST:coche|ponme la playlist del Coche
+PLAYLIST:coche|pon la lista que se llama Coche
+MUSIC:rosalia|quiero escuchar algo de Rosalía
+MUSIC:rosalia|ponme música de Rosalía
+MUSIC:rosalia|pon un tema de Rosalía
+MUSIC:rosalia|puedes poner a Rosalía
+MUSIC:rosalia|échame una de Rosalía
+MUSIC:playa del ingles|quiero oír Playa del Inglés
+MUSIC:playa del ingles|busca y pon Playa del Inglés
+MUSIC:playa del ingles|ponme el tema Playa del Inglés
+MUSIC:playa del ingles|necesito escuchar Playa del Inglés
+MUSIC:tengo una muneca vestida de azul|pon la que dice tengo una muñeca vestida de azul
+MOOD|ponme algo para relajarme
+MOOD|quiero música de los noventa
+MOOD|pon algo alegre
+MOOD|me voy a duchar, pon algo
+MOOD|estoy de bajón
+MOOD|pon música para cocinar
+ALBUM:un verano sin ti|ponme el disco Un verano sin ti
+OPEN:lyrics|muéstrame la letra
+OPEN:lyrics|abre la letra de esta canción
+OPEN:queue|déjame ver la cola
+OPEN:settings|ve a los ajustes
+OPEN:search|búscame a Rosalía
+OPEN:stats|cuál es mi resumen
+ALARM:420|despiértame mañana a las siete
+ALARM:555|pon la alarma a las nueve y cuarto
+ALARM:off|desactiva la alarma
+EQ:graves|ponle más graves
+OFF|no me escuches más
+OFF|desactiva el asistente
+TALK:hello|buenas
+TALK:how|cómo te va
+TALK:thanks|genial gracias
+TALK:who|qué eres
+TALK:joke|sabes algún chiste
+TALK:morning|muy buenos días
+TALK:night|buenas noches melodía
+TALK:love|te amo
+TALK:real|eres un robot
+TALK:good|lo haces genial
+CANCEL|no quiero nada
+CANCEL|perdona no era a ti
+HELP|qué sabes hacer
+MUSIC:rosalia+VOLUME:=50|pon Rosalía y pon el volumen al 50
+LIKE+NEXT|guárdala y pasa a la siguiente
+NEXT+VOLUME:-|siguiente y baja un poco el volumen
+# en
+PAUSE|please pause
+PAUSE|stop for a second
+RESUME|you can continue
+NEXT|next one please
+NEXT|skip, i hate this
+NEXT|give me another song
+PREVIOUS|play the one before
+VOLUME:+|raise the volume a little
+VOLUME:+|turn it up i can't hear
+VOLUME:-|not so loud
+VOLUME:=70|volume to seventy
+LIKE|i really like this one
+LIKE|put this in my favorites
+HIDE|i never want to hear this again
+ADD:road trip|add this track to Road Trip
+CREATE:road trip|create a new playlist named Road Trip
+QUEUE:shape of you|play Shape of You after this song
+SHUFFLE:1|shuffle my music
+LOOP:one|play this on a loop
+TIMER:2700|shut off in 45 minutes
+TIMER:900|sleep in fifteen minutes
+RESTART|take it from the top
+SEEK:+30|forward thirty seconds
+WHAT|what am i listening to
+WHAT:who|who is singing this
+WHAT:next|what's playing after this
+WHAT:album|which album is this on
+WHAT:long|how long does this song last
+WHAT:time|tell me the time
+WHAT:topartist|who's my top artist
+WHAT:minutes|how much music did i listen to this week
+RADIO|more songs like this one
+SAME:artist|more by this artist
+OTHER|no, the other one
+LIKED|play the music i like
+DISCOVER|play something new
+ANYTHING|play anything
+MUSIC:taylor swift|play me some Taylor Swift
+MUSIC:taylor swift|i wanna hear Taylor Swift
+MUSIC:shape of you|could you put on Shape of You
+MOOD|play some chill music
+MOOD|something to dance to
+OPEN:lyrics|i want to see the lyrics
+OPEN:search|find Taylor Swift
+ALARM:390|wake me up at half past six
+EQ:graves|give me more bass
+OFF|stop listening to me
+TALK:hello|hey
+TALK:how|how's it going
+TALK:joke|do you know any jokes
+TALK:night|goodnight
+CANCEL|no nothing
+HELP|what do you do
+MUSIC:taylor swift+SHUFFLE:1|play Taylor Swift and shuffle it

@@ -1,0 +1,150 @@
+# Quinta tanda del 28 de diciembre de 2026, de una vez y sin tocar nada: hablar de la calle, corregirse a mitad y cosas del día a día.
+# es
+MUSIC:quedate|pon Columbia no mejor pon Quédate
+MUSIC:quedate|pon Columbia digo Quédate
+MUSIC:quedate|no Columbia no quiero Quédate
+MUSIC:playa del ingles|ponte Playa del Inglés
+MUSIC:playa del ingles|métele Playa del Inglés
+MUSIC:playa del ingles|tírame Playa del Inglés
+MUSIC:saiko|ponme al Saiko
+MUSIC:saiko|échame algo de Saiko
+MUSIC:saiko|algo de Saiko
+MUSIC:saiko|temazos de Saiko
+MUSIC:saiko|lo mejor de Saiko
+MUSIC:saiko|lo nuevo de Saiko
+MUSIC:myke towers|pon Myke Towers tío
+MUSIC:myke towers|dale a Myke Towers
+MUSIC:la falda de myke towers|pon La falda de Myke Towers
+MUSIC:feid|que suene Feid
+MUSIC:feid|hoy toca Feid
+MUSIC:feid|vamos con Feid
+MUSIC:omar montes|estoy hasta las narices pon a Omar Montes
+MUSIC:el alfa|ponme a El Alfa
+MUSIC:bizarrap|pon la última de Bizarrap
+MUSIC:la bachata|pon La Bachata en aleatorio
+MOOD|pon algo para levantarme
+MOOD|pon música para la ducha
+MOOD|pon música de los dos mil
+MOOD|dale caña al reguetón
+MOOD|ponme un reguetón viejo
+MOOD|pon perreo del bueno
+MOOD|algo para pegarme una llorera
+MOOD|música para hacer los deberes
+MOOD|música para jugar a la play
+MOOD|música de discoteca
+MOOD|pon hits de los noventa
+MOOD|ponme música en catalán
+MOOD|pon música de películas
+MOOD|pon algo navideño
+ANYTHING|pon algo ya
+ANYTHING|música maestro
+ANYTHING|pon lo que sea
+DISCOVER|recomiéndame algo
+DISCOVER|qué me recomiendas
+RADAR|qué ha sacado la gente que sigo
+RADAR|pon las novedades de la semana
+LIKED|mis me gusta en aleatorio
+PLAYLIST:tecno gym|dale a la playlist Tecno Gym
+PLAYLIST:tecno gym|la lista Tecno Gym
+DOWNLOADS|pon lo que tengo descargado que no hay cobertura
+NEXT|fuera esta
+OTHER|la otra
+NEXT|tira para la siguiente
+NEXT|qué truño quita
+PREVIOUS|no no la de antes
+PREVIOUS|devuélveme a la anterior
+RESTART|dale otra vez
+LOOP:one|repítela
+PAUSE|para el carro
+PAUSE|corta la música
+PAUSE|stop
+RESUME|dale
+RESUME|venga sigue
+VOLUME:+|dale caña
+VOLUME:+|sube eso
+VOLUME:+|más fuerte
+VOLUME:-|baja eso
+VOLUME:-|más flojito
+VOLUME:=100|a todo volumen
+VOLUME:=100|a toda leche
+LIKE|temazo
+LIKE|esta es la mejor canción del mundo
+LIKE|dale corazón
+LIKE|me renta esta canción
+HIDE|esta es una mierda no la pongas nunca más
+ADD:tecno gym|esta va para Tecno Gym
+ADD:gym|métela en el gym
+CREATE:semana santa|hazme una playlist Semana Santa
+QUEUE:quedate|pon Quédate después
+TIMER:3600|que se apague en una hora
+TIMER:3600|una hora más y paras
+TIMER:off|al final no te apagues
+ALARM:480|despiértame a las ocho con Quevedo
+WHAT|cuál es esta
+WHAT|qué temazo es este
+WHAT:who|este quién es
+WHAT:who|quiénes cantan
+WHAT:bio|de dónde es Quevedo
+WHAT:year|de qué año es
+WHAT:album|de qué disco es
+WHAT:times|cuántas veces la he escuchado
+WHAT:minutes|cuánto he escuchado hoy
+TIMER:left|cuánto queda
+WHAT:next|y luego qué viene
+WHAT:where|en qué listas tengo esta canción
+WHAT:time|qué hora es
+SHUFFLE:1|ponlo en aleatorio
+SHUFFLE:1|desordénalas
+SHUFFLE:0|quita el modo aleatorio
+LOOP:one|repite esta canción sin parar
+LOOP:off|quita el bucle
+RADIO|más de este rollo
+SAME:artist|otra de este
+SAME:artist|más de esta mujer
+OPEN:lyrics|qué dice la letra
+OPEN:queue|abre la cola
+OPEN:share|pásale esta canción a mi colega
+OPEN:search|abre el buscador
+DOWNLOAD|quiero tener esta canción sin internet
+SPEED:+|ponlo más rápido
+SEEK:+30|pasa treinta segundos
+SEEK:=60|vete al minuto uno
+UNDO|vuelve a como estaba
+CANCEL|no nada
+OTHER|esa no es
+OTHER|no hombre no la otra
+HELP|para qué sirves
+TALK:thanks|gracias máquina
+TALK:love|te quiero
+TALK:night|buenas noches
+SET:color|pon la app en azul
+SET:private|pon modo incógnito
+SET:quality|ponlo en máxima calidad
+MUSIC:quevedo&SHUFFLE:1|pon Quevedo y ponlo en aleatorio
+NEXT&VOLUME:+|siguiente y sube el volumen
+# en
+MUSIC:sza|throw on some SZA
+MUSIC:sza|gimme some SZA
+MUSIC:sza|SZA please
+MOOD|play some chill music
+MOOD|play songs from the eighties
+NEXT|nah next
+VOLUME:+|crank it up
+VOLUME:=50|set the volume to fifty percent
+LIKE|this song is fire
+WHAT|what song is this
+SAME:artist|play more from this artist
+CREATE:road trip|make a playlist called Road Trip
+TIMER:end|stop after this song
+SHUFFLE:1|shuffle it
+REMOVE:tecno gym|quita La Perla de Tecno Gym
+REMOVE:tecno gym|quita la canción La Perla de la lista Tecno Gym
+REMOVE:tecno gym|borra Columbia de mi playlist Tecno Gym
+REMOVE:@queue|quita Thriller de la cola
+REMOVE:@likes|quita Tiroteo de mis me gusta
+REMOVE:gym|remove Flowers from my gym playlist
+OTHER:list|pon otra lista
+OTHER:list|otra lista
+OTHER:list|esta lista no, otra
+OTHER:list|no me gusta esta lista, pon otra
+OTHER:list|cambia de lista

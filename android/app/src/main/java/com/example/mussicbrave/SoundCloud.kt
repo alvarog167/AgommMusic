@@ -10,7 +10,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.services.soundcloud.SoundcloudParsingHelper
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -32,7 +31,7 @@ object SoundCloud {
 
     /** [by]: quién la publica, si no es quien la ha subido. */
     class Track internal constructor(val song: Song, val seconds: Int, val plays: Long, val by: String, val link: String, internal val streams: List<Stream>, internal val key: String)
-    internal class Stream(val url: String, val mime: String, val whole: Boolean)
+    internal class Stream(val url: String, val mime: String, val whole: Boolean, val light: Boolean)
 
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     private val known = ConcurrentHashMap<String, Track>()
@@ -61,10 +60,11 @@ object SoundCloud {
 
     /** Guarda en [out] el audio entero de [t]. */
     fun save(t: Track, out: File) {
-        val s = t.streams.first()
+        // Las sesiones largas, en la versión ligera: se baja entera antes de sonar
+        val s = t.streams.takeIf { t.seconds > 20 * 60 }?.firstOrNull { it.light } ?: t.streams.first()
         val url = JSONObject(text(s.url.toHttpUrl().newBuilder().addQueryParameter("client_id", clientId()).apply { if (t.key.isNotEmpty()) addQueryParameter("track_authorization", t.key) }.build().toString())).getString("url")
         val tmp = File(out.path + ".part")
-        tmp.outputStream().use { o -> if (s.whole) o.write(bytes(url)) else join(url, s.mime.startsWith("audio/mp4"), o) }
+        tmp.outputStream().use { o -> if (s.whole) read(url) { it.copyTo(o) } else join(url, s.mime.startsWith("audio/mp4"), o, File(out.path + ".body")) }
         if (tmp.length() < 10_000) { tmp.delete(); throw IOException("audio vacío") }
         out.delete()
         if (!tmp.renameTo(out)) throw IOException("no se pudo guardar")
@@ -72,38 +72,48 @@ object SoundCloud {
 
     // ------------------------------------------------------------------ Audio
 
-    /** Junta los trozos de una lista HLS. Los MP4 quedan como un solo archivo con su índice, igual que los de YouTube: así se puede saltar. */
-    private fun join(list: String, mp4: Boolean, out: java.io.OutputStream) {
+    /**
+     * Junta los trozos de una lista HLS. Los MP4 quedan como un solo archivo con su índice, igual que los de YouTube: así se puede saltar.
+     * Se van guardando según llegan ([body]: mientras tanto): una sesión de dos horas no cabe en la memoria.
+     */
+    private fun join(list: String, mp4: Boolean, out: java.io.OutputStream, body: File) {
         val base = list.toHttpUrl(); val lines = text(list).lines()
         if (lines.any { it.startsWith("#EXT-X-KEY") && "METHOD=NONE" !in it }) throw IOException("protegida")
         val urls = lines.filter { it.isNotBlank() && !it.startsWith("#") }.map { base.resolve(it)!!.toString() }
         if (urls.isEmpty()) throw IOException("sin trozos")
-        val pool = Executors.newFixedThreadPool(6)
-        val parts = try {
-            urls.map { u -> pool.submit(Callable { runCatching { bytes(u) }.getOrElse { bytes(u) } }) }.map { it.get() }
-        } catch (e: ExecutionException) { throw e.cause as? IOException ?: IOException(e.cause) } finally { pool.shutdownNow() }
-        if (!mp4) return parts.forEach(out::write)
-        val head = lines.firstOrNull { it.startsWith("#EXT-X-MAP") }?.let { Regex("URI=\"([^\"]+)\"").find(it)?.groupValues?.get(1) } ?: throw IOException("sin cabecera")
-        out.write(bytes(base.resolve(head)!!.toString()))
-        var scale = 0
-        val media = parts.map { p ->
-            var length = 0L; val keep = ByteArrayOutputStream(p.size)
-            boxes(p) { type, from, size ->
-                if (type == "sidx") ByteBuffer.wrap(p, from, size).slice().let { b ->
-                    val long = b.get(8).toInt() == 1
-                    scale = b.getInt(16)
-                    val at = if (long) 36 else 28 // dónde está cuántos trozos trae
-                    repeat(b.getShort(at + 2).toInt()) { length += b.getInt(at + 4 + it * 12 + 4) }
-                } else if (type != "styp") keep.write(p, from, size)
-            }
-            keep.toByteArray() to length
+        val pool = Executors.newFixedThreadPool(12); val coming = java.util.ArrayDeque<java.util.concurrent.Future<ByteArray>>(); var asked = 0
+        fun next(): ByteArray? {
+            while (coming.size < 16 && asked < urls.size) { val u = urls[asked++]; coming += pool.submit(Callable { runCatching { bytes(u) }.getOrElse { bytes(u) } }) }
+            return coming.poll()?.get()
         }
-        if (scale == 0 || media.any { it.second <= 0 }) throw IOException("trozos raros")
-        val index = ByteBuffer.allocate(32 + 12 * media.size)
-        index.putInt(index.capacity()).put("sidx".toByteArray()).putInt(0).putInt(1).putInt(scale).putInt(0).putInt(0).putShort(0).putShort(media.size.toShort())
-        media.forEach { (b, length) -> index.putInt(b.size).putInt(length.toInt()).putInt(0x90000000.toInt()) }
-        out.write(index.array())
-        media.forEach { out.write(it.first) }
+        try {
+            if (!mp4) { while (true) out.write(next() ?: return) }
+            val head = lines.firstOrNull { it.startsWith("#EXT-X-MAP") }?.let { Regex("URI=\"([^\"]+)\"").find(it)?.groupValues?.get(1) } ?: throw IOException("sin cabecera")
+            val media = ArrayList<Pair<Int, Long>>() // lo que pesa y lo que dura cada trozo
+            var scale = 0
+            body.outputStream().buffered().use { o ->
+                while (true) {
+                    val p = next() ?: break
+                    var length = 0L; var kept = 0
+                    boxes(p) { type, from, size ->
+                        if (type == "sidx") ByteBuffer.wrap(p, from, size).slice().let { b ->
+                            val long = b.get(8).toInt() == 1
+                            scale = b.getInt(16)
+                            val at = if (long) 36 else 28 // dónde está cuántos trozos trae
+                            repeat(b.getShort(at + 2).toInt()) { length += b.getInt(at + 4 + it * 12 + 4) }
+                        } else if (type != "styp") { o.write(p, from, size); kept += size }
+                    }
+                    media += kept to length
+                }
+            }
+            if (scale == 0 || media.any { it.second <= 0 }) throw IOException("trozos raros")
+            out.write(bytes(base.resolve(head)!!.toString()))
+            val index = ByteBuffer.allocate(32 + 12 * media.size)
+            index.putInt(index.capacity()).put("sidx".toByteArray()).putInt(0).putInt(1).putInt(scale).putInt(0).putInt(0).putShort(0).putShort(media.size.toShort())
+            media.forEach { (size, length) -> index.putInt(size).putInt(length.toInt()).putInt(0x90000000.toInt()) }
+            out.write(index.array())
+            body.inputStream().use { it.copyTo(out) }
+        } catch (e: ExecutionException) { throw e.cause as? IOException ?: IOException(e.cause) } finally { pool.shutdownNow(); body.delete() }
     }
 
     private fun boxes(b: ByteArray, each: (type: String, from: Int, size: Int) -> Unit) {
@@ -123,10 +133,10 @@ object SoundCloud {
         if (o.optString("policy") in setOf("SNIP", "BLOCK") || seconds < MIN) return null
         val streams = o.optJSONObject("media")?.optJSONArray("transcodings").objects().filter { !it.optBoolean("snipped") }.mapNotNull { t ->
             val f = t.optJSONObject("format") ?: return@mapNotNull null
-            val mime = f.optString("mime_type")
+            val mime = f.optString("mime_type"); val light = "96k" in t.optString("preset")
             when (f.optString("protocol")) { // los «encrypted» están protegidos: se dejan
-                "hls" -> if (mime.startsWith("audio/mp4") || mime.startsWith("audio/mpeg")) Stream(t.optString("url"), mime, false) else null
-                "progressive" -> Stream(t.optString("url"), mime, true)
+                "hls" -> if (mime.startsWith("audio/mp4") || mime.startsWith("audio/mpeg")) Stream(t.optString("url"), mime, false, light) else null
+                "progressive" -> Stream(t.optString("url"), mime, true, light)
                 else -> null
             }
         }.sortedBy { if (it.mime.startsWith("audio/mp4")) 0 else if (it.whole) 1 else 2 }
@@ -151,9 +161,10 @@ object SoundCloud {
         JSONObject(text((API + path).toHttpUrl().newBuilder().apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.addQueryParameter("client_id", clientId()).build().toString()))
 
     private fun text(url: String) = String(bytes(url), Charsets.UTF_8)
-    private fun bytes(url: String): ByteArray = client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)").build()).execute().use { r ->
+    private fun bytes(url: String): ByteArray = read(url) { it.readBytes() }
+    private fun <T> read(url: String, use: (java.io.InputStream) -> T): T = client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)").build()).execute().use { r ->
         if (!r.isSuccessful) throw IOException("SoundCloud: HTTP ${r.code}")
-        r.body!!.bytes()
+        use(r.body!!.byteStream())
     }
 
     private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }

@@ -1,0 +1,145 @@
+# Sexta tanda del 28 de diciembre de 2026: inglés del día a día, escrita de una vez y sin tocar nada.
+# en
+MUSIC:blinding lights|put Blinding Lights on
+MUSIC:blinding lights|i wanna hear Blinding Lights
+MUSIC:blinding lights|can you play Blinding Lights for me please
+MUSIC:blinding lights|could you put on Blinding Lights
+MUSIC:blinding lights|let's hear Blinding Lights
+MUSIC:blinding lights|how about Blinding Lights
+MUSIC:blinding lights|i'm in the mood for Blinding Lights
+MUSIC:blinding lights|play that song Blinding Lights
+MUSIC:blinding lights|play the song called Blinding Lights
+MUSIC:blinding lights|hey can you please play Blinding Lights
+MUSIC:drake|play something by Drake
+MUSIC:drake|play me some Drake
+MUSIC:drake|throw on some Drake
+MUSIC:drake|i feel like listening to Drake
+MUSIC:drake|let's listen to some Drake
+MUSIC:drake|play songs by Drake
+MUSIC:drake|got any Drake
+MUSIC:drake|play Drake's songs
+ALBUM|play Drake's latest album
+MUSIC:drake|what about some Drake
+MUSIC:drake|play the new Drake song
+MUSIC:sza|actually play SZA
+MUSIC:sza|no wait play SZA instead
+MUSIC:sza|play Drake no actually play SZA
+MOOD|play some jazz
+MOOD|play something relaxing
+MOOD|play some chill music
+MOOD|i need something upbeat
+MOOD|play some music to study to
+MOOD|play workout music
+MOOD|put on some party music
+MOOD|play some nineties hip hop
+MOOD|give me some old school rap
+MOOD|play some background music
+MOOD|play music for sleeping
+MOOD|play some sad songs
+MOOD|i'm sad play something happy
+MOOD|i'm going for a run put on something fast
+MOOD|play today's top hits
+MOOD|what's hot right now play it
+MOOD|play some road trip songs
+MOOD|play rain sounds
+MOOD|play love songs
+MOOD|play some country
+MOOD|let's have some classical music
+ANYTHING|play some music
+ANYTHING|play something
+DISCOVER|surprise me
+ANYTHING|just play whatever
+ANYTHING|play anything you want
+ANYTHING|put some music on
+ANYTHING|let's have some tunes
+LIKED|play my liked songs
+LIKED|play my favorites
+LIKED|play the songs i like
+DOWNLOADS|play my downloads
+DOWNLOADS|play my offline music
+PLAYLIST:road trip|play my road trip playlist
+PLAYLIST:road trip|put on my playlist called road trip
+PLAYLIST:road trip|shuffle my road trip playlist
+NEXT|skip this one
+NEXT|next one please
+NEXT|i don't like this one skip it
+NEXT|nope next
+OTHER|not this one
+NEXT|can you skip this song
+PREVIOUS|go back one song
+PREVIOUS|play the last song again
+PREVIOUS|play the previous one
+RESTART|start this song over
+RESTART|play that again
+RESTART|play it from the beginning
+PAUSE|hold on a second
+PAUSE|stop the music please
+PAUSE|be quiet
+PAUSE|pause that
+RESUME|keep going
+RESUME|unpause
+RESUME|continue playing
+VOLUME:+|turn it up a little
+VOLUME:+|louder please
+VOLUME:+|i can barely hear it
+VOLUME:-|turn it down a bit
+VOLUME:-|that's way too loud
+VOLUME:=50|set the volume to fifty percent
+VOLUME:=100|max volume
+LIKE|i love this song
+LIKE|add this to my favorites
+LIKE|save this song
+LIKE|this one's a banger
+HIDE|never play this song again
+HIDE|i hate this song
+ADD:road trip|add this song to my road trip playlist
+ADD:road trip|put this on road trip
+QUEUE:thriller|play Thriller next
+QUEUE:thriller|queue up Thriller
+QUEUE:thriller|add Thriller to the queue
+QUEUE:thriller|after this play Thriller
+SHUFFLE:1|shuffle it
+SHUFFLE:1|turn shuffle on
+LOOP:one|put this on loop
+LOOP:one|repeat this song
+LOOP:off|stop repeating
+TIMER:1800|stop the music in thirty minutes
+TIMER:1800|set a sleep timer for half an hour
+TIMER:end|stop after this song
+WHAT|what's this song
+WHAT|what song is this
+WHAT|name of this song
+WHAT:who|who is singing
+WHAT:who|who sings this
+WHAT:prev|what was that last song
+WHAT:next|what's next
+WHAT:bio|who is Drake
+WHAT:bio|tell me about Drake
+SAME:artist|play more from this artist
+SAME:artist|more by this singer
+SAME:album|play the whole album
+RADIO|play more like this
+RADIO|play similar songs
+DISCOVER|play something new
+DISCOVER|recommend me something
+RADAR|what's new this week
+OPEN:lyrics|show me the lyrics
+OPEN:lyrics|pull up the lyrics
+OPEN:queue|show me what's next in the queue
+OPEN:settings|open settings
+OPEN:share|share this song
+DOWNLOAD|download this song
+DOWNLOAD|save this for offline
+CREATE:summer|make a new playlist called summer
+FOLLOW:drake|follow Drake
+CANCEL|never mind
+CANCEL|forget it
+UNDO|undo that
+UNDO|wait undo
+OTHER|that's not the one i wanted
+OTHER|wrong song
+TALK:thanks|thanks a lot
+TALK:how|hey how's it going
+HELP|what can you do
+PODCAST:daily|play the Daily podcast
+PODCAST:daily|play the latest episode of the Daily

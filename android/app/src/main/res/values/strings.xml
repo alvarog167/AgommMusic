@@ -6,6 +6,7 @@
     <string name="widget_quick_description">Liked, Downloads and Recent in one tap</string>
     <string name="widget_alarm">Next alarm</string>
     <string name="widget_quick">Shortcuts</string>
+    <string name="tile_talk">Ask by voice</string>
     <string name="w_no_alarms">No alarms on</string>
     <string name="w_cover">Cover</string>
     <string name="w_tap">Tap ▶ to listen</string>

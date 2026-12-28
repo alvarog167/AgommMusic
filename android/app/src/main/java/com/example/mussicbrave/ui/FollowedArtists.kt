@@ -2,6 +2,7 @@ package com.example.mussicbrave.ui
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
@@ -45,7 +46,14 @@ class FollowedArtists(context: Context) {
             array.put(JSONObject().put("name", it.name).put("id", it.channelId).put("avatar", it.avatarUrl ?: ""))
         }
         prefs.edit().putString("artists", array.toString()).apply()
+        version++
         com.example.mussicbrave.PcLink.notifyChanged()
+    }
+
+    companion object {
+        /** Cambia cada vez que se guardan, para que la pantalla vuelva a leerlos si se ha seguido a alguien hablando. */
+        var version by mutableIntStateOf(0)
+            private set
     }
 
     private fun load(): List<FollowedArtist> = try {

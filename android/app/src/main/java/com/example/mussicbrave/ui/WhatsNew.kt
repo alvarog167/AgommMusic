@@ -39,12 +39,22 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 35
+    const val VERSION = 36
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+        Ico.Mic to tr("El asistente entiende muchas más formas de pedir las cosas, te oye mejor con música puesta y te contesta. Pídele «música para entrenar», «algo parecido a Estopa» o «la música de Titanic»"),
+        Ico.Widgets to tr("Al llamarlo sale una burbuja abajo y, si le das permiso, también encima de otras apps. Para hablarle sin decir su nombre tienes un botón en Inicio, en Buscar y en los ajustes rápidos del móvil"),
+        Ico.Album to tr("Android Auto renovado: portadas, secciones, pódcasts, un buscador mejor y un botón para hablarle al asistente"),
+        Ico.PlayArrow to tr("Las canciones empiezan antes, y un pódcast a medias tarda mucho menos en seguir por donde ibas"),
+        Ico.Download to tr("Arreglado: algunas descargas se quedaban en el primer minuto. Las que estaban mal se reparan solas al abrir la app con Wi-Fi"),
+        Ico.CheckCircle to tr("La app trabaja mucho menos con la pantalla encendida, para gastar menos batería"),
+        Ico.AutoAwesome to tr("Más canciones con el vídeo oficial de su portada en movimiento, y a pantalla completa el dibujo se ve más entero"),
+        Ico.PictureInPictureAlt to tr("Con la pantalla partida o el móvil tumbado, el reproductor se ve entero y se lee bien"),
+        Ico.MusicNote to tr("Títulos más limpios: sin «Official Video» y sin repetir el artista"),
+        Ico.Lock to tr("Política de privacidad al día: cuando llamas al asistente, la app pasa lo que dices al reconocimiento de voz de tu móvil. No guarda el sonido ni lo manda a ningún otro sitio"),
         Ico.Insights to tr("«Tu año» ahora suena: cada pantalla lleva su canción, por el estribillo. Y trae mucho más: adivina tu canción del año, tu racha, tu descubrimiento, tu artista de cada mes…"),
         Ico.Mic to tr("Con Gemini también: di «Abre AgommMusic» y la app te escucha para que pidas una canción, un artista o una playlist. Se cambia en Ajustes → Asistente por voz"),
         Ico.Search to tr("SoundCloud en el buscador: remixes, maquetas y artistas que no están en otros sitios. Y si una canción falla, la app busca la misma en otro sitio para que siga sonando"),
@@ -178,8 +188,10 @@ private fun AssistantNews(onStart: () -> Unit) {
             Text(tr("Pide música hablando"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         Text(tr("Di «{0}» y pide una canción, un artista, un disco o una playlist, sin tocar el móvil.", Assistant.name), color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
-        if (Assistant.on) Text(tr("Ya lo tienes activado"), color = SpotifyGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-        else Button(onStart, Modifier.padding(top = 12.dp).fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)) { Text(tr("Activar el asistente"), fontWeight = FontWeight.Bold) }
+        // A quien se lo enseñó con la 3.14 le oye mejor si se lo vuelve a enseñar
+        val again = Assistant.on && Assistant.stale
+        if (Assistant.on) Text(if (again) tr("Ahora oye mejor con música, pero necesita oírte otra vez") else tr("Ya lo tienes activado"), color = SpotifyGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+        if (!Assistant.on || again) Button(onStart, Modifier.padding(top = 12.dp).fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)) { Text(if (again) tr("Volver a enseñarle el nombre") else tr("Activar el asistente"), fontWeight = FontWeight.Bold) }
     }
 }
 

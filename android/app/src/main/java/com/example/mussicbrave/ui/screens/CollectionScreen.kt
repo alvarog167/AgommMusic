@@ -114,7 +114,7 @@ fun CollectionScreen(
             val loaded by produceState(RemoteSongsCache.songs[collection.key], collection.key) {
                 if (value == null) {
                     val result = when (collection) {
-                        is MusicCollection.Mix -> YouTubeRepository.searchSongs(collection.category.searchQuery)
+                        is MusicCollection.Mix -> com.example.mussicbrave.recommend.YouTubeMusic.genre(collection.category)
                         is MusicCollection.YtPlaylist -> YouTubeRepository.playlistSongs(collection.playlistId)
                         is MusicCollection.Radio -> com.example.mussicbrave.recommend.TasteEngine.radioFor(context, library.db, collection.seed)
                             .ifEmpty { listOf(collection.seed) + com.example.mussicbrave.Hidden.filter(YouTubeRepository.radio(collection.seed.id)) }
@@ -177,9 +177,6 @@ fun CollectionScreen(
             if (listState.firstVisibleItemIndex > 0) 1f
             else (listState.firstVisibleItemScrollOffset / headerPx).coerceIn(0f, 1f)
         }
-    }
-    val rawOffset by remember {
-        derivedStateOf { if (listState.firstVisibleItemIndex > 0) headerPx else listState.firstVisibleItemScrollOffset.toFloat() }
     }
 
     val isThisSource = controller.source == collection.title && controller.currentSong != null &&
@@ -254,10 +251,7 @@ fun CollectionScreen(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .graphicsLayer {
-                                alpha = 1f - collapse * 0.8f
-                                translationY = rawOffset * 0.35f
-                            },
+                            .graphicsLayer { alpha = 1f - collapse * 0.8f },
                         verticalAlignment = Alignment.Bottom
                     ) {
                         val coverModifier = Modifier

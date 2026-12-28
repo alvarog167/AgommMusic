@@ -1,7 +1,9 @@
 package com.example.mussicbrave.recommend
 
 import android.content.Context
+import com.example.mussicbrave.MusicCategory
 import com.example.mussicbrave.Song
+import com.example.mussicbrave.Voice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -71,6 +73,22 @@ object YouTubeMusic {
                 .takeIf { it.isNotEmpty() }
         }.orEmpty()
 
+    /** El disco de una canción y su año. */
+    class About(val album: String, val albumId: String, val year: Int?)
+
+    suspend fun about(s: Song): About? = cached("about_${s.id}", 30 * 24 * HOUR, { a: About -> JSONObject().put("n", a.album).put("id", a.albumId).put("y", a.year).toString() },
+        { raw -> runCatching { JSONObject(raw).let { About(it.getString("n"), it.getString("id"), it.optInt("y").takeIf { y -> y > 0 }) } }.getOrNull() }) {
+        // Los videoclips no dicen de qué disco son: el de la misma canción sin vídeo
+        (if (com.example.mussicbrave.SoundCloud.isOne(s.id)) null else aboutId(s.id)) ?: searchSongs("${s.title} ${s.artist}").firstOrNull()?.let { aboutId(it.song.id) }
+    }
+
+    private suspend fun aboutId(id: String): About? {
+        val data = post("next", JSONObject().put("videoId", id).put("playlistId", "RDAMVM$id").put("isAudioOnly", true)) ?: return null
+        val runs = findAll(data, "playlistPanelVideoRenderer").firstOrNull { it.optString("videoId") == id }?.optJSONObject("longBylineText")?.optJSONArray("runs").objects()
+        val album = runs.firstOrNull { it.browseIdOrNull()?.startsWith("MPRE") == true } ?: return null
+        return About(album.optString("text"), album.browseIdOrNull()!!, runs.lastOrNull()?.optString("text")?.trim()?.toIntOrNull()?.takeIf { it in 1900..2100 })
+    }
+
     /** "También te puede interesar" y "Artistas similares" de una canción. */
     suspend fun related(videoId: String): Pair<List<MusicTrack>, List<RelatedArtist>> {
         if (com.example.mussicbrave.SoundCloud.isOne(videoId)) return twin(videoId)?.let { related(it) } ?: (emptyList<MusicTrack>() to emptyList())
@@ -104,6 +122,13 @@ object YouTubeMusic {
             }
             ArtistReleases(channelId, name, singles, albums, similar)
         }
+
+    /** Quién es un artista, como lo cuenta su página. Vacío: no lo dice. */
+    suspend fun bio(channelId: String): String = (if (com.example.mussicbrave.Lang.en) "en" else "es").let { hl ->
+        cached("bio_${hl}_$channelId", 30 * 24 * HOUR, { it: String -> it }, { it }) {
+            post("browse", JSONObject().put("browseId", channelId), hl)?.let { d -> findAll(d, "musicDescriptionShelfRenderer").firstOrNull()?.optJSONObject("description")?.let(::text).orEmpty() }
+        }.orEmpty()
+    }
 
     /** Canciones de un disco o sencillo, con su portada cuadrada. */
     suspend fun albumTracks(browseId: String): List<MusicTrack> =
@@ -155,8 +180,8 @@ object YouTubeMusic {
      * Búsqueda solo de canciones (filtro "Canciones" de YouTube Music): respuestas pequeñas y con
      * el audio oficial, artista real, duración y portada cuadrada. Mucho más rápida que buscar en YouTube.
      */
-    suspend fun searchSongs(query: String): List<MusicTrack> =
-        cached("search_" + query.lowercase().hashCode(), 7 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
+    suspend fun searchSongs(query: String, limit: Int = 6): List<MusicTrack> =
+        cached("search_" + (if (limit == 6) "" else "${limit}_") + query.lowercase().hashCode(), 7 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
             val data = post("search", JSONObject()
                 .put("query", query)
                 .put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF")) ?: return@cached null
@@ -170,8 +195,83 @@ object YouTubeMusic {
                     song = track.song.copy(thumbnailUrl = lastThumbnail(row) ?: track.song.thumbnailUrl),
                     durationSec = duration?.let(::parseDuration) ?: 0
                 )
-            }.distinctBy { it.song.id }.take(6).takeIf { it.isNotEmpty() }
+            }.distinctBy { it.song.id }.take(limit).takeIf { it.isNotEmpty() }
         }.orEmpty()
+
+    /** Las listas que hay para [query]: las de los editores de YouTube Music o las que comparte la gente. */
+    private suspend fun offers(query: String, editors: Boolean, hl: String): List<MixPicker.Offer>? {
+        val data = post("search", JSONObject().put("query", query).put("params", if (editors) "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=" else "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU="), hl) ?: return null
+        return findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+            val id = row.browseIdOrNull()?.takeIf { it.startsWith("VL") } ?: return@mapNotNull null
+            MixPicker.Offer(id, row.optJSONArray("flexColumns").objects().firstOrNull()?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")?.let(::text).orEmpty().trim(), editors)
+        }
+    }
+
+    /** Las canciones de una lista, sin las que duran más de un cuarto de hora: son recopilatorios en un solo vídeo. */
+    private suspend fun listSongs(id: String, hl: String): List<Song> = cached("mixlist2_$id", 3 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
+        val data = post("browse", JSONObject().put("browseId", id), hl) ?: return@cached null
+        findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+            val seconds = findAll(row.optJSONArray("fixedColumns") ?: JSONArray(), "text").firstNotNullOfOrNull { text(it).trim().takeIf { d -> d.matches(Regex("""\d+:\d{2}(:\d{2})?""")) } }?.let(::parseDuration) ?: 0
+            parseListTrack(row)?.takeIf { seconds < 15 * 60 }?.let { t -> t.copy(song = t.song.copy(thumbnailUrl = lastThumbnail(row) ?: t.song.thumbnailUrl)) }
+        }.distinctBy { it.song.id }.takeIf { it.size > 5 }
+    }.orEmpty().map { it.song }
+
+    /**
+     * La lista de YouTube Music que mejor va con [query] («reguetón», «música para correr»): cómo se llama y sus canciones.
+     * Primero las de sus editores y, si ninguna es de eso, las de la gente. Buscando a secas salen recopilatorios de dos horas.
+     * [not]: las que ya se han puesto y no eran.
+     */
+    suspend fun mix(query: String, style: Boolean = false, not: Set<String> = emptySet()): Pair<String, List<Song>>? {
+        val hl = if (com.example.mussicbrave.Lang.en) "en" else "es"
+        if (not.isNotEmpty()) {
+            fun name(o: MixPicker.Offer) = if (o.mine) o.title else MixPicker.tidy(o.title, query)
+            val mine = offers(query, true, hl).orEmpty().filter { name(it) !in not }; val people = offers(query, false, hl).orEmpty().filter { name(it) !in not }
+            val one = MixPicker.pick(query, people)
+            return listOfNotNull(MixPicker.pick(query, mine), one, MixPicker.pick(query, people.filter { it !== one }), MixPicker.pick(query, mine, whole = false)).distinct()
+                .firstNotNullOfOrNull { o -> com.example.mussicbrave.Hidden.filter(listSongs(o.id, hl)).takeIf { it.size >= 15 }?.let { name(o) to it } }
+        }
+        var found: Pair<String, List<Song>>? = null
+        val saved = cached("mix4_${hl}_" + query.lowercase().hashCode(), 3 * 24 * HOUR, { (a, b): Pair<String, String> -> "$a\n$b" }, { it.substringBefore('\n') to it.substringAfter('\n') }) {
+            suspend fun open(o: MixPicker.Offer, least: Int) = listSongs(o.id, hl).takeIf { it.size >= least }?.let { s -> val name = if (o.mine) o.title else MixPicker.tidy(o.title, query); found = name to s; o.id to name }
+            val editors = offers(query, true, hl) ?: return@cached null
+            val mine = MixPicker.pick(query, editors)
+            if (mine != null && MixPicker.sure(query, mine, style)) open(mine, 6)?.let { return@cached it }
+            val people = offers(query, false, hl).orEmpty(); val one = MixPicker.pick(query, people); val two = MixPicker.pick(query, people.filter { it !== one })
+            val all = listOfNotNull(mine?.let { it to MixPicker.score(query, it, editors.indexOf(it)) }, one?.let { it to MixPicker.score(query, it, people.indexOf(it)) }).sortedByDescending { it.second }.map { it.first }
+                .plus(listOfNotNull(two, MixPicker.pick(query, editors, whole = false), people.firstOrNull { MixPicker.hits(query, it.title) > 0 })).distinct().take(4)
+            // Las cortas, solo si no hay otra
+            all.firstNotNullOfOrNull { open(it, 15) } ?: all.firstNotNullOfOrNull { open(it, 6) }
+        } ?: return null
+        val (name, songs) = found ?: (saved.second to listSongs(saved.first, hl))
+        return (name to com.example.mussicbrave.Hidden.filter(songs)).takeIf { it.second.isNotEmpty() }
+    }
+
+    private val now = Regex("actual(?:es)?|modern[oa]s?|de (?:ahora|hoy|moda|actualidad)|del momento|current|modern|today s")
+
+    /** Cómo se busca un estilo o un momento: «tranquila», «paz acústica»; «exitos», lo que más se oye donde esté el móvil; «dormir», «música para dormir». */
+    fun moodQuery(what: String): String {
+        val en = com.example.mussicbrave.Lang.en
+        if (what == "exitos" || what.startsWith("exitos ") || now.matches(what)) {
+            val here = java.util.Locale(if (en) "en" else "es")
+            val place = what.replace(now, "").removePrefix("exitos").trim().ifEmpty { java.util.Locale.getDefault().getDisplayCountry(here).ifEmpty { "España" } }
+            return when { place == "tiktok" -> "éxitos tiktok"; place == "mundiales" -> if (en) "top 100 songs global" else "las 100 canciones más populares en todo el mundo"; else -> if (en) "top 100 songs $place" else "las 100 canciones más populares en $place" }
+        }
+        if (en) return if (what in setOf("ballads", "lullabies", "oldies")) what else if (Regex("(?:for|in|to|from) .+").matches(what)) "songs $what" else "$what music"
+        return MixPicker.saying(what) ?: when {
+            Regex("(?:para|en|de|sin|con) .+").matches(what) -> "música $what"
+            what in setOf("verano", "navidad") -> "canciones de $what"
+            what in setOf("bailar", "estudiar", "entrenar") -> "música para $what"
+            what in setOf("fiesta", "discoteca", "piano", "gimnasio", "boda", "cumpleanos", "halloween") -> "música de $what"
+            Voice.isOne(what) -> what
+            else -> "música $what"
+        }
+    }
+
+    /** La lista de un estilo o un momento, dicho como lo entiende [Voice]: «baladas», «amor», «para dormir», «exitos espana». */
+    suspend fun mood(what: String): Pair<String, List<Song>>? = mix(moodQuery(what), Voice.isStyle(what))
+
+    /** Las canciones de un género. */
+    suspend fun genre(g: MusicCategory): List<Song> = mix(g.searchQuery, style = true)?.second?.takeIf { it.isNotEmpty() } ?: com.example.mussicbrave.YouTubeRepository.searchSongs(g.searchQuery)
 
     /**
      * El videoclip oficial de una canción de solo audio (las que en YouTube son una portada fija), o
@@ -351,7 +451,7 @@ object YouTubeMusic {
         val name = if (artists.isNotEmpty()) artists.joinToString(", ") { it.optString("text") }
         else beforeDot.joinToString("") { it.optString("text") }.trim()
         return MusicTrack(
-            song = Song(id, title.ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(id)),
+            song = Song(id, MixPicker.song(title, name).ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(id)),
             artistIds = artists.mapNotNull { it.browseIdOrNull() },
             durationSec = parseDuration(v.optJSONObject("lengthText")?.let(::text).orEmpty())
         )
@@ -367,7 +467,7 @@ object YouTubeMusic {
         val name = artists.joinToString(", ") { it.optString("text") }
             .ifBlank { runs.firstOrNull()?.optString("text").orEmpty() }
         return MusicTrack(
-            Song(videoId, title.ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(videoId)),
+            Song(videoId, MixPicker.song(title, name).ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(videoId)),
             artists.mapNotNull { it.browseIdOrNull() }
         )
     }

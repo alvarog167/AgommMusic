@@ -317,6 +317,46 @@ object YouTubeMusic {
             }.distinctBy { it.song.id }.take(limit).takeIf { it.isNotEmpty() }
         }.orEmpty()
 
+    /** Las listas que hay para [query]: las de los editores de YouTube Music o las que comparte la gente. */
+    private suspend fun offers(query: String, editors: Boolean, hl: String): List<MixPicker.Offer>? {
+        val data = post("search", JSONObject().put("query", query).put("params", if (editors) "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=" else "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU="), hl) ?: return null
+        return findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+            val id = row.browseIdOrNull()?.takeIf { it.startsWith("VL") } ?: return@mapNotNull null
+            MixPicker.Offer(id, row.optJSONArray("flexColumns").objects().firstOrNull()?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")?.let(::text).orEmpty().trim(), editors)
+        }
+    }
+
+    /** Las canciones de una lista, sin las que duran más de un cuarto de hora: son recopilatorios en un solo vídeo. */
+    private suspend fun listSongs(id: String, hl: String): List<Song> = cached("mixlist2_$id", 3 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
+        val data = post("browse", JSONObject().put("browseId", id), hl) ?: return@cached null
+        findAll(data, "musicResponsiveListItemRenderer").mapNotNull { row ->
+            val seconds = findAll(row.optJSONArray("fixedColumns") ?: JSONArray(), "text").firstNotNullOfOrNull { text(it).trim().takeIf { d -> d.matches(Regex("""\d+:\d{2}(:\d{2})?""")) } }?.let(::parseDuration) ?: 0
+            parseListTrack(row)?.takeIf { seconds < 15 * 60 }?.let { t -> t.copy(song = t.song.copy(thumbnailUrl = lastThumbnail(row) ?: t.song.thumbnailUrl)) }
+        }.distinctBy { it.song.id }.takeIf { it.size > 5 }
+    }.orEmpty().map { it.song }
+
+    /**
+     * La lista de YouTube Music que mejor va con un género o un momento ([query]): su nombre y sus canciones. Primero las de sus
+     * editores y, si ninguna es de eso, las de la gente. Buscando canciones salen las que se llaman así, no las que son de eso.
+     */
+    suspend fun mix(query: String, style: Boolean = false): Pair<String, List<Song>>? {
+        val hl = if (Lang.en) "en" else "es"
+        var found: Pair<String, List<Song>>? = null
+        val saved = cached("mix4_${hl}_" + query.lowercase().hashCode(), 3 * 24 * HOUR, { (a, b): Pair<String, String> -> "$a\n$b" }, { it.substringBefore('\n') to it.substringAfter('\n') }) {
+            suspend fun open(o: MixPicker.Offer, least: Int) = listSongs(o.id, hl).takeIf { it.size >= least }?.let { s -> val name = if (o.mine) o.title else MixPicker.tidy(o.title, query); found = name to s; o.id to name }
+            val editors = offers(query, true, hl) ?: return@cached null
+            val mine = MixPicker.pick(query, editors)
+            if (mine != null && MixPicker.sure(query, mine, style)) open(mine, 6)?.let { return@cached it }
+            val people = offers(query, false, hl).orEmpty(); val one = MixPicker.pick(query, people); val two = MixPicker.pick(query, people.filter { it !== one })
+            val all = listOfNotNull(mine?.let { it to MixPicker.score(query, it, editors.indexOf(it)) }, one?.let { it to MixPicker.score(query, it, people.indexOf(it)) }).sortedByDescending { it.second }.map { it.first }
+                .plus(listOfNotNull(two, MixPicker.pick(query, editors, whole = false), people.firstOrNull { MixPicker.hits(query, it.title) > 0 })).distinct().take(4)
+            // Las cortas, solo si no hay otra
+            all.firstNotNullOfOrNull { open(it, 15) } ?: all.firstNotNullOfOrNull { open(it, 6) }
+        } ?: return null
+        val (name, songs) = found ?: (saved.second to listSongs(saved.first, hl))
+        return (name to Hidden.filter(songs)).takeIf { it.second.isNotEmpty() }
+    }
+
     /**
      * El videoclip oficial de una canción de solo audio (las que en YouTube son una portada fija), o
      * null si no hay uno seguro: mismo título, mismo artista y casi la misma duración, para que la
@@ -502,7 +542,7 @@ object YouTubeMusic {
         val name = if (artists.isNotEmpty()) artists.joinToString(", ") { it.optString("text") }
         else beforeDot.joinToString("") { it.optString("text") }.trim()
         return MusicTrack(
-            song = Song(id, title.ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(id)),
+            song = Song(id, MixPicker.song(title, name).ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(id)),
             artistIds = artists.mapNotNull { it.browseIdOrNull() },
             durationSec = parseDuration(v.optJSONObject("lengthText")?.let(::text).orEmpty())
         )
@@ -518,7 +558,7 @@ object YouTubeMusic {
         val name = artists.joinToString(", ") { it.optString("text") }
             .ifBlank { runs.firstOrNull()?.optString("text").orEmpty() }
         return MusicTrack(
-            Song(videoId, title.ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(videoId)),
+            Song(videoId, MixPicker.song(title, name).ifBlank { return null }, name.ifBlank { "Desconocido" }, thumbFor(videoId)),
             artists.mapNotNull { it.browseIdOrNull() }
         )
     }

@@ -30,6 +30,8 @@
     <!-- Asistente por voz: solo si se activa en Ajustes -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Que la burbuja del asistente salga encima de otras apps. Lo da cada uno en los ajustes de Android; sin él, sale un aviso -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Para saber que la app la ha abierto Gemini y escuchar lo que pidas -->
@@ -38,6 +40,8 @@
         <package android:name="com.google.android.apps.bard" />
         <!-- El reconocimiento de voz del móvil -->
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <!-- La voz con la que contesta el asistente: la del móvil -->
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
     <application
@@ -58,6 +62,16 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="com.google.android.gms.car.application.theme"
+            android:resource="@style/CarTheme" />
+        <!-- El icono de la app en la tarjeta de lo que suena -->
+        <meta-data
+            android:name="com.google.android.gms.car.notification.SmallIcon"
+            android:resource="@drawable/ic_notif_logo" />
+        <meta-data
+            android:name="androidx.car.app.TintableAttributionIcon"
+            android:resource="@drawable/ic_notif_logo" />
 
         <!-- Portadas para Android Auto (el coche solo carga imágenes "content://") -->
         <provider
@@ -84,6 +98,35 @@
             android:exported="true"
             android:icon="@drawable/ic_notif_logo"
             android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Hablarle al asistente sin abrir la app: la burbuja encima de lo que haya. También se puede elegir para el botón de asistente del móvil -->
+        <activity
+            android:name=".ui.TalkActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Talk">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Lo mismo, desde los ajustes rápidos del móvil -->
+        <service
+            android:name=".playback.TalkTile"
+            android:exported="true"
+            android:icon="@drawable/ic_car_mic"
+            android:label="@string/tile_talk"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -234,6 +277,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:label="@string/app_name"
             android:launchMode="singleTask"

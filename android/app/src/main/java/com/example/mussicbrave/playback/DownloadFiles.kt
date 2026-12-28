@@ -165,6 +165,49 @@ object DownloadFiles {
         put(c, id, null)
     }
 
+    /**
+     * Si la descarga tiene dos audios mezclados (ver OfflineDownloads.mend). null: puede ser, por lo que ocupa.
+     * El M4A de YouTube va en trozos numerados: en un .webm no puede haber ninguno, y en un .m4a van seguidos.
+     */
+    fun isCut(c: Context, s: Song): Boolean? = runCatching {
+        val file = fileUri(c, s.id)
+        val stream = if (file != null) c.contentResolver.openInputStream(file) else {
+            if (AudioCache.downloads(c).getCachedBytes(s.id, 0, Long.MAX_VALUE) <= 0) return false
+            androidx.media3.datasource.DataSourceInputStream(CacheDataSource.Factory().setCache(AudioCache.downloads(c)).setCacheKeyFactory(AudioCache.keyFactory)
+                .setUpstreamDataSourceFactory(PlaceholderDataSource.FACTORY).createDataSource(), DataSpec.Builder().setUri(AudioCache.dataSpecFor(s.id).uri).setKey(s.id).build())
+        }
+        val size = if (file != null) c.contentResolver.openFileDescriptor(file, "r")?.use { it.statSize } ?: -1 else -1
+        if (stream == null) false else stream.buffered(1 shl 16).use { cut(it, size) }
+    }.getOrDefault(false)
+
+    /** [bytes]: lo que ocupa, si ya se sabe. */
+    internal fun cut(input: java.io.InputStream, bytes: Long = -1): Boolean? {
+        val name = intArrayOf(0, 0, 0, 16, 'm'.code, 'f'.code, 'h'.code, 'd'.code) // así empieza el número de cada trozo
+        var size = 0L; var first = 0; var at = 0; var last = -1
+        while (true) {
+            val b = input.read(); if (b < 0) break
+            if (size < 4) first = (first shl 8) or b
+            size++
+            if (first == 0x4F676753 && size >= 4) { // .ogg («OggS»): ya convertido, solo queda lo que se podía leer
+                if (bytes > 0) size = bytes else { val buf = ByteArray(1 shl 16); while (true) { val n = input.read(buf); if (n < 0) break; size += n } }
+                return if (size in 900_000L..1_300_000L) null else false
+            }
+            at = if (b == name[at]) at + 1 else if (b != 0) 0 else if (at == 3) 3 else 1
+            if (at == name.size) {
+                at = 0; if (first == 0x1A45DFA3) return true
+                var n = 0; repeat(8) { n = (n shl 8) or input.read(); size++ } // versión y número de trozo
+                if (last >= 0 && n != last + 1) return true
+                last = n
+            }
+        }
+        return false
+    }
+
+    /** Lo que dura el archivo de una descarga, en segundos. */
+    fun seconds(c: Context, id: String): Int = android.media.MediaExtractor().run {
+        try { setDataSource(c, fileUri(c, id)!!, null); (getTrackFormat(0).getLong(android.media.MediaFormat.KEY_DURATION) / 1_000_000).toInt() } finally { release() }
+    }
+
     /** Lo que ocupa el archivo de una descarga y cuándo se guardó. */
     class Info(val bytes: Long, val saved: Long)
 

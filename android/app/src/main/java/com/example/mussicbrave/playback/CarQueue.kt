@@ -1,12 +1,17 @@
 package com.example.mussicbrave.playback
 
+import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
+import com.example.mussicbrave.PlaylistDatabaseHelper
 import com.example.mussicbrave.Song
+import com.example.mussicbrave.recommend.TasteEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * La cola tal y como va a sonar, para la app y el coche: con el aleatorio puesto, en el orden del aleatorio,
@@ -69,6 +74,19 @@ object CarQueue {
         val at = if (first) now + 1 else p.mediaItemCount
         p.addMediaItems(at, songs.map { it.toMediaItem() })
         if (p.shuffleModeEnabled) order(p, turnsAfterAdding(before, now, at, songs.size, first, mixed))
+        return true
+    }
+
+    /** Detrás de la que suena, solo canciones parecidas a ella. */
+    suspend fun radio(context: Context, db: PlaylistDatabaseHelper): Boolean {
+        val seed = current() ?: return false
+        val songs = runCatching { withContext(Dispatchers.IO) { TasteEngine.radioFor(context, db, seed) } }.getOrNull().orEmpty().filter { it.id != seed.id }.distinctBy { it.id }
+        val p = player ?: return false
+        if (songs.isEmpty() || p.currentMediaItem?.mediaId != seed.id) return false
+        val index = p.currentMediaItemIndex
+        if (p.mediaItemCount > index + 1) p.removeMediaItems(index + 1, p.mediaItemCount)
+        p.shuffleModeEnabled = false
+        p.addMediaItems(songs.map { it.toMediaItem() })
         return true
     }
 

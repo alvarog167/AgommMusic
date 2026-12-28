@@ -54,8 +54,8 @@ class Teacher(context: Context) {
             }
             if (!going) return
             if (best.size < NEEDED) { main.post { broken = true }; return }
-            val weights = NameSpotter.teach(app, best)
-            main.post { if (going) { Assistant.learn(app, weights); done = true } }
+            val takes = best; val weights = NameSpotter.teach(app, takes)
+            main.post { if (going) { Assistant.learn(app, weights, takes); done = true } }
         } catch (e: Exception) { android.util.Log.e("Asistente", "enseñar", e); main.post { broken = true } }
     }
 

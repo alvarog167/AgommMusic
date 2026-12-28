@@ -1,0 +1,176 @@
+# Segunda tanda del 28 de diciembre de 2026, escrita de una vez después de arreglar la lista C, para medir otra vez a la primera.
+# es
+PAUSE|para un segundito que me llaman
+PAUSE|quita eso un momento
+PAUSE|ponla en pausa porfa
+PAUSE|pausa ya
+RESUME|sigue con la canción
+RESUME|dale al play anda
+RESUME|continúa por favor
+NEXT|pasa de esta canción
+NEXT|otra canción venga
+NEXT|quita esta que no me gusta
+NEXT|esta canción me cansa pon otra
+NEXT|siguiente porfa
+PREVIOUS|vuelve a la canción de antes
+PREVIOUS|la canción anterior por favor
+PREVIOUS|pon la que ha sonado antes
+VOLUME:+|sube un pelín
+VOLUME:+|más volumen
+VOLUME:+|ponla más fuerte
+VOLUME:+|no oigo nada
+VOLUME:-|baja un poco la música
+VOLUME:-|está altísima
+VOLUME:-|ponla más bajita
+VOLUME:=60|pon el volumen al sesenta por ciento
+VOLUME:=100|a tope
+VOLUME:=0|silencia la música
+LIKE|me flipa esta canción
+LIKE|márcala como favorita
+LIKE|dale like
+UNLIKE|quítala de mis me gusta
+HIDE|no me pongas más esta canción
+ADD:tecno gym|añade esta canción a Tecno Gym
+ADD:tecno gym|métela en Tecno Gym
+ADD|guárdala en una playlist
+CREATE:verano dos mil veintiseis|crea una lista que se llame Verano dos mil veintiséis
+CREATE|hazme una playlist nueva
+REMOVE:tecno gym|elimina esta canción de Tecno Gym
+QUEUE:flaca|pon luego La Flaca
+QUEUE:despacito|mete Despacito en la cola
+QUEUE:quevedo|que la siguiente sea de Quevedo
+CLEAR|borra la cola
+SHUFFLE:1|activa el aleatorio
+SHUFFLE:1|mézclame las canciones
+SHUFFLE:0|quita el modo aleatorio
+LOOP:one|que se repita esta
+LOOP:all|repite la lista entera
+LOOP:off|quita la repetición
+TIMER:2700|apaga la música en tres cuartos de hora
+TIMER:1200|párate dentro de veinte minutos
+TIMER:7200|ponme el temporizador de dos horas
+TIMER:end|apágate cuando termine la canción
+TIMER:off|ya no quiero que te apagues
+TIMER:left|cuándo se apaga la música
+RESTART|empieza la canción de nuevo
+RESTART|ponla otra vez
+SEEK:+60|adelanta un minuto
+SEEK:-30|rebobina treinta segundos
+SEEK:=180|ve al minuto tres
+SPEED:-|ponlo más despacio
+SPEED:=125|ponlo a uno veinticinco
+WHAT|qué suena
+WHAT|dime el nombre de la canción
+WHAT:who|de quién es esto
+WHAT:who|qué cantante es este
+WHAT:next|qué canción viene después
+WHAT:coming|dime las próximas canciones
+WHAT:album|de qué álbum es esta canción
+WHAT:year|de qué año es esta canción
+WHAT:left|cuánto le queda
+WHAT:long|cuánto dura
+WHAT:volume|a qué volumen está
+WHAT:topsong|qué canción he escuchado más este año
+WHAT:topartist|quién es mi artista más escuchado
+WHAT:minutes|cuánta música he escuchado esta semana
+WHAT:times|cuántas veces he oído esta canción
+WHAT:alarm|a qué hora tengo la alarma
+WHAT:where|en qué playlists está esta
+WHAT:liked|la tengo en favoritos
+WHAT:kept|la tengo descargada
+WHAT:lists|qué playlists tengo
+WHAT:likes|cuántas canciones me gustan
+WHAT:bio|háblame de Quevedo
+WHAT:bio|quién es Bad Bunny
+RADIO|pon música parecida a esta
+RADIO|algo del mismo rollo
+SAME:artist|más de este grupo
+SAME:artist|pon otra de este artista
+SAME:album|pon el álbum de esta canción
+OTHER|esa no es la que yo decía
+OTHER|te has equivocado de canción
+DOWNLOAD|descárgame esta
+PODCAST|sigue el pódcast
+PODCAST:nadie sabe nada|pon el pódcast Nadie sabe nada
+LIKED|pon mis canciones guardadas
+LIKED|ponme las que me gustan
+DOWNLOADS|pon las canciones que tengo descargadas
+RECENT|pon lo que escuché ayer
+DISCOVER|recomiéndame algo
+DISCOVER|ponme algo nuevo
+RADAR|qué ha salido nuevo de mis artistas
+ANYTHING|pon algo de música
+ANYTHING|ponme algo
+REPEAT|pon las canciones que más escucho
+PLAYLIST:tecno gym|ponme la lista de Tecno Gym
+PLAYLIST:verano|reproduce la playlist Verano
+MUSIC:estopa|quiero escuchar Estopa
+MUSIC:rosalia|pon canciones de Rosalía
+MUSIC:la flaca de jarabe de palo|pon La Flaca de Jarabe de Palo
+MUSIC:maluma|échame algo de Maluma
+MUSIC:tiroteo|ponme la canción Tiroteo
+MUSIC:gran via|pon Gran Vía
+MOOD|pon música tranquila
+MOOD|quiero música para estudiar
+MOOD|ponme algo para correr
+MOOD|pon reguetón antiguo
+MOOD|pon rock español
+ALBUM:donde quiero estar|pon el disco Donde quiero estar
+ALBUM|pon el nuevo disco de Bad Bunny
+OPEN:lyrics|enséñame la letra de la canción
+OPEN:queue|abre la cola
+OPEN:settings|abre la configuración
+OPEN:library|abre mis playlists
+OPEN:stats|enséñame mis estadísticas
+OPEN:share|comparte esta canción por WhatsApp
+OPEN:equalizer|enséñame el ecualizador
+OPEN:alarms|enséñame las alarmas
+ALARM:390|despiértame a las seis y media
+ALARM:1320|ponme una alarma a las diez de la noche
+ALARM:off|borra la alarma
+EQ:rock|pon el modo rock
+EQ:voz|pon el ecualizador en voz
+OFF|deja de escucharme
+SET:fade|quita el fundido
+SET:private|activa la sesión privada
+SET:auto|quita la reproducción automática
+SET:quality|sube la calidad del sonido
+SET:color|cambia el color a verde
+SET:silence|quita los silencios
+SET:wifi|que solo se descargue con wifi
+FOLLOW:rosalia|sigue a Rosalía
+FOLLOW:quevedo|deja de seguir a Quevedo
+DELETE:verano|borra la lista Verano
+RENAME:verano|cambia el nombre de Verano por Playa
+UNDO|deshaz lo que has hecho
+UNDO|déjalo como antes
+TALK:how|qué tal estás hoy
+TALK:thanks|gracias guapa
+TALK:joke|cuéntame otro chiste
+CANCEL|nada déjalo
+HELP|qué puedes hacer
+MUSIC:quevedo+SHUFFLE:1|pon Quevedo y ponlo en aleatorio
+MUSIC:tecno gym+VOLUME:+|pon Tecno Gym y súbele el volumen
+LIKE+NEXT|dale a me gusta y pasa a la siguiente
+VOLUME:-+TIMER:1800|baja el volumen y apágate en media hora
+# en
+PAUSE|stop for a moment
+NEXT|play the next one
+VOLUME:+|turn the music up
+VOLUME:=50|set the volume to half
+LIKE|add this to my favorites
+ADD:summer|add this song to Summer
+SHUFFLE:0|turn off shuffle
+LOOP:off|stop repeating this song
+TIMER:2700|set a sleep timer for forty five minutes
+SEEK:-10|go back ten seconds
+WHAT:who|who is this
+WHAT:album|what album is this
+WHAT:bio|who is Bad Bunny
+RADIO|play similar songs
+MUSIC:drake|play Drake
+MUSIC:one dance by drake|play One Dance by Drake
+MOOD|play some jazz
+OPEN:settings|open the settings
+OPEN:share|share this song
+SET:quality|use the best audio quality

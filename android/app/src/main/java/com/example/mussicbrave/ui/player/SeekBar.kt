@@ -1,93 +1,29 @@
 package com.example.mussicbrave.ui.player
 
 import com.example.mussicbrave.tr
-import android.os.SystemClock
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameMillis
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -98,59 +34,20 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.mussicbrave.LyricsRepository
-import com.example.mussicbrave.Song
 import com.example.mussicbrave.formatTime
-import com.example.mussicbrave.playback.SleepTimer
-import com.example.mussicbrave.primaryArtist
-import com.example.mussicbrave.ui.LibraryState
 import com.example.mussicbrave.ui.PlayerController
-import com.example.mussicbrave.ui.components.Artwork
-import com.example.mussicbrave.ui.components.LikeButton
-import com.example.mussicbrave.ui.components.PlayCircleButton
-import com.example.mussicbrave.ui.components.bounceClick
-import com.example.mussicbrave.ui.components.hiResThumbnail
-import com.example.mussicbrave.ui.components.rememberDominantColor
 import com.example.mussicbrave.ui.theme.SpotifyGreen
 import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.sin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-
-@Composable
-fun PlaybackSeekBar(controller: PlayerController, accent: Color = Color.White) {
-    SeekBar(
-        position = rememberPlaybackPosition(controller),
-        duration = controller.duration,
-        onSeek = { controller.seek(it) },
-        playing = controller.isPlaying,
-        buffering = controller.isBuffering,
-        accent = accent
-    )
-}
+import androidx.compose.runtime.derivedStateOf
 
 /**
  * Barra de reproducción animada:
@@ -160,52 +57,38 @@ fun PlaybackSeekBar(controller: PlayerController, accent: Color = Color.White) {
  *  - mientras carga, un brillo recorre la parte pendiente.
  */
 @Composable
-fun SeekBar(
-    position: Float,
-    duration: Float,
-    onSeek: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    playing: Boolean = false,
-    buffering: Boolean = false,
-    accent: Color = Color.White
-) {
+fun PlaybackSeekBar(controller: PlayerController, accent: Color = Color.White) {
+    val second = remember(controller) { mutableIntStateOf(0) }
+    val at = rememberProgress(controller, 30, second)
+    val duration = controller.duration
+    val playing = controller.isPlaying
+    val buffering = controller.isBuffering
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    val currentDuration by rememberUpdatedState(duration)
-    val currentOnSeek by rememberUpdatedState(onSeek)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
 
-    // Avance suave entre actualizaciones de posición (sin saltos)
-    val target = when {
-        dragging -> dragFraction
-        duration > 0f -> (position / duration).coerceIn(0f, 1f)
-        else -> 0f
-    }
-    val smooth by animateFloatAsState(target, if (dragging) snap() else tween(450, easing = LinearEasing), label = "seekSmooth")
-    val fraction = if (dragging) dragFraction else smooth
-
-    val waves = rememberInfiniteTransition(label = "seekWave")
-    val phase by waves.animateFloat(0f, 2f * PI.toFloat(), infiniteRepeatable(tween(1_300, easing = LinearEasing)), label = "phase")
-    val shimmer by waves.animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(1_200, easing = FastOutSlowInEasing)), label = "shimmer")
-    val amplitude by animateDpAsState(if (playing && !dragging) 3.dp else 0.dp, spring(dampingRatio = 0.6f, stiffness = 120f), label = "amp")
+    val amplitude = animateDpAsState(if (playing && !dragging) 3.dp else 0.dp, spring(dampingRatio = 0.6f, stiffness = 120f), label = "amp")
     val thumbRadius by animateDpAsState(if (dragging) 10.dp else 6.dp, spring(dampingRatio = 0.45f, stiffness = 500f), label = "thumb")
     val bubble by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "bubble")
+    val moving by remember { derivedStateOf { amplitude.value > 0.1.dp } }
+    val clock = rememberTicker(playing || buffering || moving, 30)
     val start = lerp(accent, Color.White, 0.35f)
+    // Lo que pone a la izquierda: cambia una vez por segundo
+    val told by remember(controller) { derivedStateOf { formatTime(if (dragging) dragFraction * controller.duration else second.intValue.toFloat()) } }
 
-    Column(modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         Canvas(
             Modifier
                 .fillMaxWidth()
                 .height(28.dp)
-                .semantics { contentDescription = tr("Posición de la canción: {0} de {1}", formatTime(position), formatTime(duration)) }
-                .pointerInput(Unit) {
+                .semantics { contentDescription = tr("Posición de la canción: {0} de {1}", told, formatTime(duration)) }
+                .pointerInput(controller) {
                     detectTapGestures { offset ->
-                        val f = (offset.x / size.width).coerceIn(0f, 1f)
-                        currentOnSeek(f * currentDuration)
+                        controller.seek((offset.x / size.width).coerceIn(0f, 1f) * controller.duration)
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(controller) {
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
                             dragging = true
@@ -213,8 +96,10 @@ fun SeekBar(
                             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         },
                         onDragEnd = {
+                            at.floatValue = dragFraction
+                            second.intValue = (dragFraction * controller.duration).toInt()
                             dragging = false
-                            currentOnSeek(dragFraction * currentDuration)
+                            controller.seek(dragFraction * controller.duration)
                         },
                         onDragCancel = { dragging = false },
                         onHorizontalDrag = { change, _ ->
@@ -226,13 +111,14 @@ fun SeekBar(
         ) {
             val cy = size.height / 2f
             val stroke = 4.dp.toPx()
-            val x = size.width * fraction
-            val amp = amplitude.toPx()
+            val x = size.width * if (dragging) dragFraction else at.floatValue
+            val amp = amplitude.value.toPx()
+            val phase = clock.value % 1_300 / 1_300f * 2f * PI.toFloat()
 
             // Parte pendiente (y brillo mientras carga)
             drawLine(Color.White.copy(alpha = 0.22f), Offset(x, cy), Offset(size.width, cy), stroke, cap = StrokeCap.Round)
             if (buffering) {
-                val sx = size.width * shimmer
+                val sx = size.width * (-0.3f + 1.6f * FastOutSlowInEasing.transform(clock.value % 1_200 / 1_200f))
                 val from = maxOf(x, sx - 120f)
                 val to = minOf(size.width, sx + 120f)
                 if (to > from) {
@@ -290,7 +176,7 @@ fun SeekBar(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                formatTime(if (dragging) dragFraction * duration else position),
+                told,
                 color = if (dragging) SpotifyGreen else Color.White.copy(alpha = 0.7f),
                 fontSize = 12.sp,
                 fontWeight = if (dragging) FontWeight.Bold else FontWeight.Normal
