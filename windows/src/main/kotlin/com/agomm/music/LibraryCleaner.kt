@@ -99,7 +99,7 @@ object LibraryCleaner {
 
     /** null: «no existe». Cualquier otro fallo es una excepción: no dice nada de las canciones. */
     private suspend fun post(endpoint: String, body: JSONObject): JSONObject? {
-        body.put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", "1.20241023.01.00").put("hl", "es").put("gl", "ES")))
+        body.put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", YtSetup.music).put("hl", "es").put("gl", "ES")))
         repeat(3) { turn ->
             client.newCall(Request.Builder().url("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false").header("Origin", "https://music.youtube.com")
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)").post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { r ->

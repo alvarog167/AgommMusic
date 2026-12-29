@@ -44,10 +44,11 @@ object ShareCard {
         send(context, image, "${song.title} · ${song.artist}\n${SongLink.of(song)}", tr("Compartir canción"))
     }
 
-    suspend fun shareLyrics(context: Context, song: Song, lines: List<String>) {
-        val image = make { art(context, song.thumbnailUrl).lyrics(song.title, song.artist, lines, covers(context, listOf(song.thumbnailUrl))) }
-        send(context, image, "«${lines.joinToString("\n")}»\n${song.title} · ${song.artist}\n${SongLink.of(song)}", tr("Compartir letra"))
-    }
+    /** La imagen con esas frases, para verla antes de mandarla. */
+    suspend fun lyrics(context: Context, song: Song, lines: List<String>): ImageBitmap? =
+        make { art(context, song.thumbnailUrl).lyrics(song.title, song.artist, lines, covers(context, listOf(song.thumbnailUrl))) }
+
+    fun lyricsText(song: Song, lines: List<String>) = "«${lines.joinToString("\n")}»\n${song.title} · ${song.artist}\n${SongLink.of(song)}"
 
     /** La tarjeta de «Tu año», para verla antes de mandarla. */
     suspend fun year(context: Context, r: TasteEngine.YearRecap, minutes: String): ImageBitmap? = make {

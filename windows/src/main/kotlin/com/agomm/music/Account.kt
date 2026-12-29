@@ -64,6 +64,15 @@ object Account {
     /** Firma y sesión para una conexión abierta (Jam). null = no hay sesión. */
     fun socketHeaders(path: String): Map<String, String>? = token?.let { mapOf("x-agomm" to sign(path), "Authorization" to "Bearer $it") }
 
+    /** Dónde están las versiones de prueba, si el autor ha apuntado esta cuenta; null si no. */
+    internal fun trialPath(): String? = if (token == null) null else post("/acc/beta", JSONObject().put("kind", "windows"), auth = true).takeIf { it.first == 200 }?.second?.optString("path")?.ifEmpty { null }
+
+    /** Lo que cuenta quien prueba una versión. Devuelve qué ha fallado, o null si ha llegado. */
+    internal fun sayTrial(text: String): String? {
+        val code = runCatching { post("/acc/beta/say", JSONObject().put("kind", "windows").put("ver", AppRelease.name).put("text", text), auth = true).first }.getOrDefault(0)
+        return when (code) { 200 -> null; 403 -> tr("Tu cuenta ya no está en la lista de pruebas"); 429 -> tr("Ya has mandado muchos hoy. Mañana más"); else -> tr("No se ha podido enviar. Prueba en un momento") }
+    }
+
     /** POST con la firma de la app (y la sesión si [auth]). Devuelve (código, JSON). */
     fun post(path: String, body: JSONObject, auth: Boolean = false): Pair<Int, JSONObject?> {
         val c = URL(AppRelease.url.trimEnd('/') + path).openConnection() as HttpURLConnection
@@ -255,7 +264,7 @@ object AccountSync {
         if (left || said != OK) offline
         // El servidor contesta con la biblioteca que queda: tiene que estar vacía
         else if (LibraryStore.playlists.isNotEmpty() || LibraryStore.liked.isNotEmpty()) tr("No se ha podido borrar. Inténtalo más tarde")
-        else { Podcasts.clear(); Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED); null }
+        else { Podcasts.clear(); Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED, Extras.PIN, Extras.COVER); null }
     }
 
     private fun set(f: () -> Unit) = if (javax.swing.SwingUtilities.isEventDispatchThread()) f() else javax.swing.SwingUtilities.invokeLater(f)

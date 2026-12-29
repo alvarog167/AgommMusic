@@ -143,6 +143,24 @@ fun animatedCoverColor(url: String?, fallback: Color = Elevated): Color {
 
 // ====================================================================== Temporizador
 
+/** La velocidad de los pódcasts; con música no sale. */
+@Composable
+fun SpeedButton(tint: Color = TextSub) {
+    if (!com.agomm.music.Podcasts.isEpisode(Player.current?.id) || com.agomm.music.Casting.active) return
+    var open by remember { mutableStateOf(false) }
+    val now = com.agomm.music.Podcasts.speed
+    Box {
+        Text(
+            com.agomm.music.speedLabel(now), color = if (now == 1f) tint else Green, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = tr("Velocidad")) { open = true }.padding(horizontal = 9.dp, vertical = 7.dp)
+        )
+        DropdownMenu(open, { open = false }, containerColor = Elevated) {
+            Text(tr("Velocidad"), color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            com.agomm.music.Podcasts.speeds.sorted().forEach { v -> DropdownMenuItem({ Text(com.agomm.music.speedLabel(v), color = if (v == now) Green else TextMain) }, onClick = { Player.changeSpeed(v); open = false }) }
+        }
+    }
+}
+
 @Composable
 fun SleepTimerButton(tint: Color = TextSub) {
     var open by remember { mutableStateOf(false) }
@@ -158,6 +176,7 @@ fun SleepTimerButton(tint: Color = TextSub) {
                 DropdownMenuItem({ Text(tr("{0} minutos", m), color = TextMain) }, onClick = { SleepTimer.start(m); open = false; Nav.toast(tr("La música se parará en {0} min", m)) })
             }
             DropdownMenuItem({ Text(tr("Al acabar la canción"), color = TextMain) }, onClick = { SleepTimer.startEndOfSong(); open = false; Nav.toast(tr("Se parará al acabar esta canción")) })
+            if (SleepTimer.endsAt > 0) DropdownMenuItem({ Text(tr("10 minutos más"), color = Green) }, onClick = { SleepTimer.more(10); open = false })
             if (SleepTimer.active) DropdownMenuItem({ Text(tr("Desactivar"), color = Color(0xFFE35A5A)) }, onClick = { SleepTimer.cancel(); open = false })
         }
     }
@@ -220,7 +239,19 @@ fun EqualizerDialog(onDismiss: () -> Unit) {
                         )
                     }
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).clickable { Equalizer.changePerDevice(!Equalizer.perDevice) }.padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Uno para cada altavoz"), color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        val name = Equalizer.output?.name.orEmpty()
+                        Text(if (Equalizer.perDevice && name.isNotEmpty()) tr("Este es el de: {0}", name) else tr("Los altavoces y los cascos, cada uno con el suyo"), color = TextSub, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Switch(Equalizer.perDevice, { Equalizer.changePerDevice(it) }, colors = SwitchDefaults.colors(checkedTrackColor = Green))
+                }
+                Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth().height(220.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Equalizer.frequencies.forEachIndexed { i, f ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -264,7 +295,7 @@ private fun VerticalSlider(value: Float, modifier: Modifier, onChange: (Float) -
 
 @Composable
 fun ImportDialog(onDismiss: () -> Unit) {
-    var link by remember { mutableStateOf(Nav.importLink ?: SharedPlaylist.readClipboard()?.takeIf { Importer.canImport(it) } ?: "") }
+    var link by remember { mutableStateOf(Nav.importLink ?: Nav.pastedLink?.also { Nav.pastedLink = null } ?: SharedPlaylist.readClipboard()?.takeIf { Importer.canImport(it) } ?: "") }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -284,9 +315,15 @@ fun ImportDialog(onDismiss: () -> Unit) {
             busy = false
             when (r) {
                 is PlaylistImportResult.Success -> {
-                    val id = LibraryStore.createPlaylist(r.title)
-                    LibraryStore.addManyToPlaylist(id, r.songs)
-                    Nav.toast(tr("Importada «{0}» · {1}", r.title, songsLabel(r.songs.size)) + (r.note?.let { " · $it" } ?: ""))
+                    val had = LibraryStore.alreadyImported(r.title, r.songs, if (file == null) link else "")
+                    val id = had?.id ?: LibraryStore.createPlaylist(r.title)
+                    val new = LibraryStore.addManyToPlaylist(id, r.songs)
+                    if (file == null) com.agomm.music.Origins.set(LibraryStore.cloudId(id), link)
+                    Nav.toast(when {
+                        had == null -> tr("Importada «{0}» · {1}", r.title, songsLabel(r.songs.size)) + (r.note?.let { " · $it" } ?: "")
+                        new == 0 -> tr("Ya tenías «{0}» y está al día", had.name)
+                        else -> tr("Ya tenías «{0}»: añadidas {1}", had.name, songsLabel(new))
+                    })
                     onDismiss()
                     Nav.go(Screen.PlaylistView(id))
                 }
@@ -302,7 +339,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
         title = { Text(tr("Importar playlist"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.width(520.dp)) {
-                Text(tr("Pega el enlace de una playlist o disco de Spotify, una playlist de YouTube / YouTube Music o una playlist compartida desde AgommMusic."), color = TextSub, fontSize = 13.sp)
+                Text(tr("Pega el enlace de una playlist o disco de Spotify, Deezer o Apple Music, una playlist de YouTube / YouTube Music o una playlist compartida desde AgommMusic."), color = TextSub, fontSize = 13.sp)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -334,12 +371,12 @@ fun ImportDialog(onDismiss: () -> Unit) {
                     Text(tr("Importar desde YouTube Music"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
                 if (!busy) Text(
-                    tr("¿Tienes el archivo de Exportify (.csv)? Elígelo aquí"), color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    tr("¿Tienes un archivo .csv de AgommMusic o de Exportify? Elígelo aquí"), color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).clickable {
                         javax.swing.SwingUtilities.invokeLater {
                             val chooser = javax.swing.JFileChooser(java.io.File(System.getProperty("user.home"), "Downloads")).apply {
-                                dialogTitle = tr("Elige el archivo de Exportify")
-                                fileFilter = javax.swing.filechooser.FileNameExtensionFilter(tr("Archivo de Exportify (.csv)"), "csv")
+                                dialogTitle = tr("Elige el archivo")
+                                fileFilter = javax.swing.filechooser.FileNameExtensionFilter(tr("Archivo de una playlist (.csv)"), "csv")
                             }
                             if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
                                 csv = chooser.selectedFile
@@ -387,7 +424,10 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
         "Ctrl + G" to tr("Me gusta"),
         "Ctrl + L" to tr("Buscar"),
         "Ctrl + K" to tr("Ir rápido a playlist, canción o artista"),
+        "Ctrl + J" to tr("Hablar con el asistente"),
+        "Ctrl + Alt + J" to tr("Lo mismo, desde cualquier programa"),
         "Ctrl + F" to tr("Pantalla completa"),
+        "Ctrl + Z" to tr("Deshacer, mientras se ve el aviso"),
         tr("Ctrl + clic / Mayús + clic") to tr("Elegir varias canciones de una lista"),
         "Ctrl + A" to tr("Elegir todas las de la lista"),
         "Esc" to tr("Salir de pantalla completa o dejar de elegir"),

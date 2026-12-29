@@ -50,7 +50,11 @@ object Podcasts {
     val news: List<Fresh> get() = System.currentTimeMillis().let { now -> fresh.filter { f -> now - f.on < 14 * DAY && isFollowed(f.show.id) && heard[f.episode.song.id]?.let { it.done || it.at >= MIN } != true } }
     /** Lo que ya tenía cada uno la última vez que se miró. */
     private var seen: Map<String, List<String>> = emptyMap()
-    /** A qué velocidad suenan los episodios. */
+    /** Cada pódcast (por su nombre), a la velocidad que se le ha puesto; los demás, a [base]. */
+    private var rates: Map<String, Float> = emptyMap()
+    private var base = 1f
+    private var tuned: String? = null
+    /** A qué velocidad va el que suena. */
     var speed by mutableFloatStateOf(1f)
         private set
     val speeds = listOf(1f, 1.2f, 1.5f, 1.8f, 2f, 0.8f)
@@ -71,7 +75,8 @@ object Podcasts {
         val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
         followed = o.optJSONArray("shows").objects().map(::show)
         heard = o.optJSONArray("heard").objects().associate { h -> h.getString("id") to heard(h) }
-        speed = o.optDouble("speed", 1.0).toFloat()
+        base = o.optDouble("speed", 1.0).toFloat(); speed = base
+        rates = o.optJSONObject("rates")?.let { r -> r.keys().asSequence().associateWith { k -> r.optDouble(k, 1.0).toFloat().coerceIn(0.5f, 3f) } }.orEmpty()
         kept = o.optJSONArray("kept").objects().associate { h -> h.getString("id") to heard(h) }
         fresh = o.optJSONArray("fresh").objects().mapNotNull { x -> runCatching { heard(x).let { h -> Fresh(Episode(h.song, (h.length / 1000).toInt(), x.optString("date")), h.show!!, h.on) } }.getOrNull() }
         seen = o.optJSONObject("seen")?.let { s -> s.keys().asSequence().associateWith { k -> s.optJSONArray(k)?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty() } }.orEmpty()
@@ -116,7 +121,11 @@ object Podcasts {
         return on
     }
 
-    fun changeSpeed(v: Float) { speed = v; save() }
+    /** Va a sonar [episode]: a la velocidad de su pódcast. */
+    fun tune(episode: Song): Float { tuned = episode.artist.trim().ifEmpty { null }; speed = tuned?.let { rates[it] } ?: base; return speed }
+
+    /** La del que suena, que la recuerda para sus demás episodios. */
+    fun changeSpeed(v: Float) { speed = v; tuned?.let { rates = rates + (it to v) } ?: run { base = v }; save() }
 
     /** Antes de poner un episodio: así el reproductor sabe que no es una canción. */
     @Synchronized
@@ -162,7 +171,7 @@ object Podcasts {
     fun resumeAt(id: String): Long = heard[id]?.takeIf { !it.done && it.at >= MIN }?.let { (it.at - 3000).coerceAtLeast(0) } ?: 0
 
     @Synchronized
-    fun clear() { followed = emptyList(); heard = emptyMap(); fresh = emptyList(); seen = emptyMap(); save() }
+    fun clear() { followed = emptyList(); heard = emptyMap(); fresh = emptyList(); seen = emptyMap(); rates = emptyMap(); base = 1f; speed = 1f; tuned = null; save() }
 
     // ------------------------------------------------------------------ Episodios nuevos
 
@@ -210,9 +219,9 @@ object Podcasts {
 
     private fun save() {
         val f = file ?: return
-        val shows = followed; val all = heard; val v = speed; val mine = kept; val new = fresh; val old = seen; val last = looked
+        val shows = followed; val all = heard; val v = base; val each = rates; val mine = kept; val new = fresh; val old = seen; val last = looked
         disk.execute {
-            val o = JSONObject().put("shows", JSONArray(shows.map(::json))).put("speed", v.toDouble())
+            val o = JSONObject().put("shows", JSONArray(shows.map(::json))).put("speed", v.toDouble()).put("rates", JSONObject().apply { each.forEach { (k, r) -> put(k, r.toDouble()) } })
                 .put("heard", JSONArray(all.values.map(::json))).put("kept", JSONArray(mine.values.map(::json)))
                 .put("fresh", JSONArray(new.map { f -> json(Heard(f.episode.song, f.show, 0, f.episode.seconds * 1000L, false, f.on)).put("date", f.episode.date) }))
                 .put("seen", JSONObject().apply { old.forEach { (k, l) -> put(k, JSONArray(l)) } }).put("looked", last)

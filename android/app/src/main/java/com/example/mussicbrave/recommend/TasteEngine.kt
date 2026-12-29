@@ -221,7 +221,8 @@ object TasteEngine {
         }
         val best = days.maxByOrNull { it.value }
         val playlist = events.groupBy { it.song.id }.map { (_, l) -> l.first().song to l.size }
-            .sortedByDescending { it.second }.take(50).map { it.first }
+            .sortedByDescending { it.second }.map { it.first }
+            .distinctBy { it.title.lowercase().trim() to artistKey(it.artist) }.take(50) // la misma canción subida dos veces, una sola
         return YearRecap(year, statsOf(events), monthMs.map { (it / 60_000L).toInt() }, hours.map { (it / 60_000L).toInt() }, best?.key,
             ((best?.value ?: 0L) / 60_000L).toInt(), playlist, days.mapValues { it.value / 60_000L })
     }

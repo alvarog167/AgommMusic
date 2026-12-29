@@ -107,6 +107,15 @@ object CloudAccount {
         return Reply(code, bytes)
     }
 
+    /** Dónde están las versiones de prueba, si el autor ha apuntado esta cuenta; null si no. */
+    internal fun trialPath(): String? = if (token == null) null else call("/acc/beta", json = JSONObject().put("kind", "android"), auth = true).takeIf { it.code == 200 }?.json?.optString("path")?.ifEmpty { null }
+
+    /** Lo que cuenta quien prueba una versión. Devuelve qué ha fallado, o null si ha llegado. */
+    internal suspend fun sayTrial(text: String): String? = withContext(Dispatchers.IO) {
+        val code = runCatching { authed("/acc/beta/say", JSONObject().put("kind", "android").put("ver", BuildConfig.VERSION_NAME).put("text", text)).first }.getOrDefault(0)
+        when (code) { 200 -> null; 403 -> tr("Tu cuenta ya no está en la lista de pruebas"); 429 -> tr("Ya has mandado muchos hoy. Mañana más"); else -> tr("No se ha podido enviar. Prueba en un momento") }
+    }
+
     /** Llamada con sesión que devuelve (código, JSON) — la usa la sincronización de la biblioteca. */
     /** Firma y sesión para una conexión abierta (Jam). null = no hay sesión. */
     internal fun socketHeaders(path: String): Map<String, String>? = token?.let { mapOf("x-agomm" to sign(path), "Authorization" to "Bearer $it") }

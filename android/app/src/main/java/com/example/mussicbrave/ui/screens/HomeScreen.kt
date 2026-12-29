@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.columns
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -70,6 +72,7 @@ import com.example.mussicbrave.ui.components.SongRow
 import com.example.mussicbrave.ui.components.SpotifyChip
 import com.example.mussicbrave.ui.components.UserAvatar
 import com.example.mussicbrave.ui.components.bounceClick
+import com.example.mussicbrave.ui.components.bounceCombinedClick
 import com.example.mussicbrave.ui.components.enterAnimation
 import com.example.mussicbrave.ui.components.rememberDominantColor
 import com.example.mussicbrave.ui.theme.SpotifyGreen
@@ -199,11 +202,13 @@ fun HomeScreen(
     val firstTitle = madeForYou.firstOrNull()?.title
     var shownTitle by rememberSaveable { androidx.compose.runtime.mutableStateOf(firstTitle) }
     androidx.compose.runtime.LaunchedEffect(firstTitle) { if (shownTitle != firstTitle) { shownTitle = firstTitle; madeForYouState.scrollToItem(0) } }
-    val quickItems = remember(library.version, madeForYou) {
+    val pins = com.example.mussicbrave.Pins.all()
+    val quickItems = remember(library.version, madeForYou, pins) {
         buildList {
             add(QuickItem.Liked)
             madeForYou.take(2).forEach { add(QuickItem.OfCollection(it)) }
-            library.playlists.take(3).forEach { add(QuickItem.OfPlaylist(it)) }
+            // Las que has fijado arriba, las primeras; con muchas fijadas salen más
+            com.example.mussicbrave.Pins.first(library.playlists) { library.uids[it.id] }.take(library.playlists.count { library.uids[it.id] in pins }.coerceIn(3, 5)).forEach { add(QuickItem.OfPlaylist(it)) }
             madeForYou.drop(2).take(2).forEach { add(QuickItem.OfCollection(it)) }
             history.forEach { if (size < 8) add(QuickItem.OfSong(it)) }
         }.take(8)
@@ -343,7 +348,8 @@ fun HomeScreen(
                     Modifier.padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    quickItems.chunked(2).forEachIndexed { row, pair ->
+                    val across = if (columns(2, 200) >= 4) 4 else 2
+                    quickItems.chunked(across).forEachIndexed { row, pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEachIndexed { col, item ->
                                 QuickTile(
@@ -353,10 +359,10 @@ fun HomeScreen(
                                     actions = actions,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .enterAnimation("home-${item.key}", row * 2 + col)
+                                        .enterAnimation("home-${item.key}", row * across + col)
                                 )
                             }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            repeat(across - pair.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -465,7 +471,7 @@ fun HomeScreen(
                     val cover = history.firstOrNull { it.artist != history.first().artist } ?: history.firstOrNull()
                     com.example.mussicbrave.ui.components.SoftBackground(cover?.thumbnailUrl, Modifier.fillMaxSize())
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
                             Text("Blend", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
                             Text(tr("Mezcla tus gustos con los de un amigo"), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
                         }
@@ -788,7 +794,12 @@ private fun QuickTile(
             .height(58.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Color.White.copy(alpha = 0.1f))
-            .bounceClick(0.96f) {
+            // Mantener pulsado: su menú, como en la biblioteca
+            .bounceCombinedClick(0.96f, onLongClick = when (item) {
+                is QuickItem.OfPlaylist -> ({ actions.showPlaylistOptions(item.playlist) })
+                is QuickItem.OfSong -> ({ actions.showSongOptions(item.song, null) })
+                else -> null
+            }) {
                 when (item) {
                     QuickItem.Liked -> actions.openCollection(MusicCollection.Liked)
                     is QuickItem.OfPlaylist -> actions.openCollection(
@@ -827,9 +838,10 @@ private fun QuickTile(
         Text(
             title,
             color = if (isCurrent) SpotifyGreen else Color.White,
-            fontSize = 14.sp,
+            // Una sola palabra larga se encoge un poco en vez de partirse por la mitad
+            autoSize = TextAutoSize.StepBased(11.sp, 14.sp, 0.5.sp),
             fontWeight = FontWeight.Bold,
-            maxLines = 2,
+            maxLines = if (title.trim().contains(' ')) 2 else 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)

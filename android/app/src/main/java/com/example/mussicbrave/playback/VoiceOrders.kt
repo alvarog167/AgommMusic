@@ -195,7 +195,7 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         return Reply(true, show = tr("Suena «{0}»", title(b.songs[b.index])), settled = true)
     }
 
-    private fun missing(what: String) = if (!NoSignal.online(context)) offline else Reply(false, tr("No he encontrado «{0}». Dilo de otra manera", Voice.written(heard, what)), again = true, lost = what)
+    private fun missing(what: String) = if (!NoSignal.online(context)) offline else com.example.mussicbrave.YtRest.why()?.let { Reply(false, it) } ?: Reply(false, tr("No he encontrado «{0}». Dilo de otra manera", Voice.written(heard, what)), again = true, lost = what)
     private val offline get() = Reply(false, tr("Sin conexión no puedo buscarlo"))
     private val nothing get() = Reply(false, tr("Ahora no suena nada"))
     private val slow get() = if (!NoSignal.online(context)) offline else Reply(false, tr("Internet va muy lento ahora. Prueba otra vez en un momento"))
@@ -245,6 +245,7 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         Kind.SET -> set(a)
         Kind.FOLLOW -> follow(a, first)
         Kind.DELETE -> delete(a)
+        Kind.PIN -> pin(a)
         Kind.RENAME -> rename(a, first)
         Kind.TALK -> chat(a.what)
         Kind.RESTART -> seek { 0 }
@@ -455,6 +456,14 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
     }
 
     private suspend fun create(a: Ask, first: String): Reply {
+        if (a.by == "@queue" || a.by == "@top") {
+            val songs = if (a.by == "@queue") CarQueue.all() else withContext(Dispatchers.IO) { com.example.mussicbrave.recommend.TasteEngine.recapOf(0, db.getPlayEvents(0L, 100_000).filter { !it.skipped }).playlist }
+            if (songs.size < 2) return Reply(true, if (a.by == "@queue") tr("La cola está vacía") else tr("Aún has escuchado muy poco"))
+            val name = if (a.what.isNotEmpty()) Voice.written(first, a.what) else if (a.by == "@queue") tr("Mi cola") else tr("Mis más escuchadas")
+            val id = db.createPlaylist(name); db.addSongsToPlaylist(id, songs); PlaybackEvents.notifyLibraryChanged()
+            undoable { db.deletePlaylist(id); PlaybackEvents.notifyLibraryChanged(); Reply(true, tr("Playlist borrada")) }
+            return Reply(true, tr("Creada la playlist «{0}» con {1} canciones", name, songs.size))
+        }
         if (a.what.isEmpty()) { waiting = a; return Reply(true, tr("¿Cómo la llamo?"), again = true) }
         val name = Voice.written(first, a.what); val s = song.takeIf { a.first }
         finder.playlist(a.what, exact = true)?.let { return if (s != null) put(s, it) else Reply(true, tr("Ya tienes una playlist que se llama «{0}»", it.name)) }
@@ -482,6 +491,17 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
             undoable { db.addSongsToPlaylist(db.createPlaylist(list.name), songs); PlaybackEvents.notifyLibraryChanged(); Reply(true, tr("Creada la playlist «{0}»", list.name)) }
             Reply(true, tr("Playlist borrada"))
         }
+    }
+
+    /** Fijarla arriba en la biblioteca, o dejar de hacerlo. Sin decir cuál, la que está sonando. */
+    private suspend fun pin(a: Ask): Reply {
+        val playing = PlaybackStore(context).loadSource()
+        val list = if (a.what.isEmpty()) db.getAllPlaylists().firstOrNull { it.name == playing } else names.firstNotNullOfOrNull { finder.playlist(it) }
+        if (list == null) return if (a.what.isEmpty()) { waiting = a; Reply(true, tr("¿Qué playlist?"), again = true) } else unknown(a.what)
+        val uid = db.uidOf(list.id); val old = com.example.mussicbrave.Pins.has(uid); val on = a.n != 0
+        com.example.mussicbrave.Pins.set(uid, on)
+        if (old != on) undoable { com.example.mussicbrave.Pins.set(uid, old); Reply(true, tr("Vale, como estaba")) }
+        return Reply(true, if (on) tr("«{0}» sale arriba en tu biblioteca", list.name) else tr("«{0}» ya no está fijada", list.name))
     }
 
     private suspend fun rename(a: Ask, first: String): Reply {
@@ -595,6 +615,11 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
             else -> if (Regex("tempori|timer|apag|par[ae]").containsMatchIn(Voice.plain(first))) Reply(true, tr("No hay ningún temporizador puesto")) else answers.to(a.copy(kind = Kind.WHAT))?.let { Reply(true, it) } ?: nothing
         }
         "ask" -> { waiting = a; Reply(true, tr("¿De cuánto tiempo?"), again = true) }
+        "more" -> {
+            val left = ((SleepTimer.state.value as? SleepTimer.State.At)?.endsAtMs ?: System.currentTimeMillis()) - System.currentTimeMillis()
+            val m = ((left / 1000 + a.n) / 60f).roundToInt().coerceIn(1, 24 * 60)
+            undoTimer(); SleepTimer.setMinutes(m); Reply(true, tr("La música se para en {0}", VoiceAnswers.lasts(m * 60L)))
+        }
         else -> { val m = (a.n / 60f).roundToInt().coerceIn(1, 24 * 60); undoTimer(); SleepTimer.setMinutes(m); Reply(true, tr("La música se para en {0}", VoiceAnswers.lasts(m * 60L))) }
     }
 
@@ -654,7 +679,7 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         val reply = Regex("^(?:(?:pues|mejor|en|a) )?(?:a la playlist|a la lista|en la playlist|la playlist|de la|a la de|la de|a la|en la|a|en|la|to my|to the|to|the|se llama|que se llame|llamala|ponle|called|call it|name it) (?=\\S)")
         /** Con esto puede faltar algo por decir: el nombre de lo que quiere. */
         val PLAYED = setOf(Kind.PLAYLIST, Kind.ALBUM, Kind.ARTIST, Kind.FROM, Kind.MOOD, Kind.SONG, Kind.FREE)
-        val OPEN = PLAYED + setOf(Kind.PODCAST, Kind.CREATE, Kind.ADD, Kind.REMOVE, Kind.QUEUE, Kind.ANYTHING, Kind.LIKED, Kind.LIKE, Kind.TIMER, Kind.ALARM, Kind.OPEN, Kind.DOWNLOAD, Kind.TALK, Kind.DISCOVER, Kind.CANCEL, Kind.FOLLOW, Kind.DELETE, Kind.RENAME)
+        val OPEN = PLAYED + setOf(Kind.PODCAST, Kind.CREATE, Kind.ADD, Kind.REMOVE, Kind.QUEUE, Kind.ANYTHING, Kind.LIKED, Kind.LIKE, Kind.TIMER, Kind.ALARM, Kind.OPEN, Kind.DOWNLOAD, Kind.TALK, Kind.DISCOVER, Kind.CANCEL, Kind.FOLLOW, Kind.DELETE, Kind.RENAME, Kind.PIN)
         val small = setOf("los", "las", "una", "uno", "del", "con", "por", "que", "the", "and", "for", "cancion", "song")
         val yes = Regex("(?:(?:si|vale|claro|venga|ok|okay|esa|ese|ponla|ponlo|pon esa|pon|eso|correcto|perfecto|dale|hazlo|creala|borrala|eliminala|delete it|por supuesto|bueno|yes|yeah|yep|sure|play it|do it|that one|go ahead|please|por favor|gracias) ?)+")
         val no = Regex("(?:(?:no|nah|nope|que va|mejor no|ahora no|no thanks|no thank you|gracias|thanks|not now) ?)+")

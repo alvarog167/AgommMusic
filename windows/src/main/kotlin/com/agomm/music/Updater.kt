@@ -20,6 +20,13 @@ object AppRelease {
     private val o = runCatching { JSONObject(AppRelease::class.java.getResource("/release.json")!!.readText()) }.getOrDefault(JSONObject())
     val code = o.optInt("code")
     val name: String = o.optString("name", "1.0")
+    /** Número de la versión de prueba; 0, la de todos. */
+    val trial = o.optInt("beta")
+    /** «3.17», sin decir si es una prueba: para el servidor. */
+    val plain = name.substringBefore(' ')
+    /** Para comparar: la prueba 2 de la 3.17 es más nueva que la 1, y la 3.17 definitiva, más que todas sus pruebas. */
+    fun rank(code: Int, trial: Int) = code * 1000 + (if (trial in 1..998) trial else 999)
+    val rank get() = rank(code, trial)
     val url: String = System.getenv("AGOMM_RELEASE_URL")?.takeIf { System.getenv("AGOMM_TEST") != null } ?: o.optString("url")
     val path: String = o.optString("path")
     val key: String = System.getenv("AGOMM_RELEASE_KEY")?.takeIf { System.getenv("AGOMM_TEST") != null } ?: o.optString("key")
@@ -67,7 +74,7 @@ object Updater {
             Thread.sleep(6_000)
             File(dir, "trial.txt").delete()
             File(dir, "anterior.jar").delete()
-            runCatching { if (File(dir, "bad.txt").readText().trim().toInt() <= AppRelease.code) File(dir, "bad.txt").delete() }
+            runCatching { if (File(dir, "bad.txt").readText().trim().toInt() <= AppRelease.rank) File(dir, "bad.txt").delete() }
         }, "updater-trial").apply { isDaemon = true }.start()
         Thread({
             // Al abrir la app se busca enseguida; luego cada 6 horas
@@ -82,7 +89,7 @@ object Updater {
 
     private fun readReady() {
         val p = runCatching { JSONObject(pending.readText()) }.getOrNull() ?: return
-        if (p.optInt("code") > AppRelease.code) {
+        if (p.optInt("code") > AppRelease.rank) {
             ready = p.optString("name"); notes = p.optString("notes"); available = ready
         } else pending.delete()
     }
@@ -98,6 +105,12 @@ object Updater {
     private fun notifyNew(name: String) {
         if (windowFocused) return
         runCatching { trayIcon?.displayMessage(tr("AgommMusic {0} disponible", name), tr("Pulsa para abrir y actualizar"), java.awt.TrayIcon.MessageType.INFO) }
+    }
+
+    /** Lo que contesta el asistente, si la ventana no se ve y no lo dice en alto. */
+    internal fun tell(text: String) {
+        if (windowFocused) return
+        runCatching { trayIcon?.displayMessage("AgommMusic", text, java.awt.TrayIcon.MessageType.NONE) }
     }
 
     @Volatile private var lastOpen = 0L
@@ -120,12 +133,18 @@ object Updater {
         busy = true
         try {
             status = tr("Buscando…")
-            val m = verify(String(get(AppRelease.url + "/" + AppRelease.path + "/version.json", 512 * 1024))) ?: run { status = tr("No se ha podido comprobar"); return }
-            Discord.know(m.optString("discord"))
+            val all = verify(String(get(AppRelease.url + "/" + AppRelease.path + "/version.json", 512 * 1024))) ?: run { status = tr("No se ha podido comprobar"); return }
+            Discord.know(all.optString("discord"))
+            // A quien el autor ha apuntado para probar, además, la versión de prueba. Gana la más nueva de las dos
+            val test = trial()
+            fun rankOf(o: JSONObject?) = o?.optJSONObject("windows")?.let { AppRelease.rank(it.optInt("code"), it.optInt("beta")) } ?: 0
+            val isTest = rankOf(test?.second) > rankOf(all)
+            val m = if (isTest) test!!.second else all
+            val folder = if (isTest) test!!.first else AppRelease.path
             val w = m.optJSONObject("windows")
-            val code = w?.optInt("code") ?: 0
+            val code = rankOf(m)
             val bad = runCatching { File(dir, "bad.txt").readText().trim().toInt() }.getOrDefault(-1)
-            if (w == null || code <= AppRelease.code || code == bad) { status = tr("Tienes la última versión (") + AppRelease.name + ")"; return }
+            if (w == null || code <= AppRelease.rank || code == bad) { status = tr("Tienes la última versión (") + AppRelease.name + ")"; return }
             val isNew = available != w.optString("name")
             available = w.optString("name")
             notes = (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes"))
@@ -140,7 +159,7 @@ object Updater {
             val small = w.getString("base") == baseHash(libs)
             val part = w.getJSONObject(if (small) "app" else "full")
             val out = File(dir, if (small) "app.jar" else "full.exe")
-            download(part, out, w.optString("name"))
+            download(part, out, w.optString("name"), folder)
             pending.writeText(
                 JSONObject().put("code", code).put("name", w.optString("name")).put("notes", (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes")))
                     .put("type", if (small) "app" else "full").put("sha256", part.getString("sha256")).toString()
@@ -186,9 +205,19 @@ object Updater {
         setRequestProperty("User-Agent", "AgommMusic")
     }
 
+    /** Los datos para entrar en YouTube que haya puesto el autor (ver [YtSetup]); null si no hay. */
+    internal fun youtube(): String? = if (AppRelease.url.isBlank()) null else connect(AppRelease.url + "/" + AppRelease.path + "/youtube.json").run { if (responseCode == 200) inputStream.use { it.readNBytes(64 * 1024).decodeToString() } else null }
+
     private fun get(u: String, max: Int): ByteArray = connect(u).inputStream.use { it.readNBytes(max) }
 
-    private fun download(part: JSONObject, out: File, name: String) {
+    /** La carpeta de las pruebas y lo que hay en ella, o null si a esta cuenta no le tocan. */
+    private fun trial(): Pair<String, JSONObject>? = runCatching {
+        val path = Account.trialPath()?.takeIf { Regex("p[0-9a-f]{48}").matches(it) } ?: return null
+        val m = verify(String(get(AppRelease.url + "/" + path + "/version.json", 512 * 1024)))
+        m?.takeIf { it.optString("kind") == "beta" }?.let { path to it }
+    }.getOrNull()
+
+    private fun download(part: JSONObject, out: File, name: String, folder: String) {
         val size = part.getLong("size")
         require(size in 1..400_000_000)
         val parts = part.getJSONArray("parts")
@@ -199,7 +228,7 @@ object Updater {
             for (i in 0 until parts.length()) {
                 val n = parts.getString(i)
                 require(Regex("[a-z0-9.]+").matches(n))
-                connect(AppRelease.url + "/" + AppRelease.path + "/" + n).inputStream.use { s ->
+                connect(AppRelease.url + "/" + folder + "/" + n).inputStream.use { s ->
                     val b = ByteArray(128 * 1024)
                     while (true) {
                         val r = s.read(b)
@@ -254,7 +283,7 @@ object Presence {
 
     private fun send() {
         if (AppRelease.url.isBlank()) return
-        val body = JSONObject().put("id", id).put("kind", "windows").put("ver", AppRelease.name).put("name", deviceName).toString()
+        val body = JSONObject().put("id", id).put("kind", "windows").put("ver", AppRelease.plain).put("name", deviceName).toString()
         val ts = System.currentTimeMillis().toString()
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(AppRelease.key.toByteArray(), "HmacSHA256")) }
         val sig = mac.doFinal((ts + "\n" + body).toByteArray()).joinToString("") { "%02x".format(it) }

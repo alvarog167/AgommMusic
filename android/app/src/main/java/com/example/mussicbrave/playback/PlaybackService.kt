@@ -160,6 +160,7 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
         for (key in listOf(KEY_CROSSFADE_SECONDS, KEY_PRIVATE_SESSION, KEY_AUDIO_QUALITY, KEY_AUTOPLAY)) obey(key)
+        runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(netWatch) }
         crossfade?.start()
         settings.registerOnSharedPreferenceChangeListener(settingsWatch)
         // Que el ecualizador del sistema (p. ej. SoundAlive de Samsung) pueda actuar sobre nuestra música
@@ -217,13 +218,32 @@ class PlaybackService : MediaLibraryService() {
     private val settingsWatch = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> obey(key) }
 
     /** Aplica un ajuste: al arrancar y cada vez que se cambia, en su pantalla o hablando. */
+    /** Con datos móviles (o un Wi-Fi de pago), la calidad que se haya puesto para ellos; si no se ha puesto, la de siempre. */
+    private fun chooseQuality() {
+        val always = settings.getInt(KEY_AUDIO_QUALITY, 2); val mobile = settings.getInt(KEY_MOBILE_QUALITY, -1)
+        StreamResolver.quality = if (metered && mobile >= 0) mobile else always
+        // De vuelta al Wi-Fi: lo que se guardó con menos calidad se vuelve a bajar en la buena, menos lo que está sonando y lo de al lado
+        if (!metered && mobile in 0 until always) android.os.Handler(mainLooper).post {
+            val p = live
+            val busy = if (p == null) emptySet() else (p.currentMediaItemIndex - 3..p.currentMediaItemIndex + 3).filter { it in 0 until p.mediaItemCount }.map { p.getMediaItemAt(it).mediaId }.toSet()
+            Thread { AudioCache.dropBelow(always, busy) }.start()
+        }
+    }
+    @Volatile private var metered = false
+    private val netWatch = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+            val now = !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            if (now != metered) { metered = now; chooseQuality() }
+        }
+    }
+
     private fun obey(key: String?) {
         when (key) {
             KEY_LEVEL_VOLUME -> leveler.enabled = settings.getBoolean(key, true)
             KEY_SKIP_SILENCE -> edgeSilence?.enabled = settings.getBoolean(key, true)
             KEY_CROSSFADE_SECONDS -> crossfade?.durationMs = settings.getInt(key, 0) * 1000L
             KEY_PRIVATE_SESSION -> privateSession = settings.getBoolean(key, false)
-            KEY_AUDIO_QUALITY -> StreamResolver.quality = settings.getInt(key, 2)
+            KEY_AUDIO_QUALITY, KEY_MOBILE_QUALITY -> chooseQuality()
             KEY_AUTOPLAY -> autoplayEnabled = settings.getBoolean(key, true)
         }
     }
@@ -559,6 +579,7 @@ class PlaybackService : MediaLibraryService() {
         stopAlarmNow = null
         refreshButtons = null
         settings.unregisterOnSharedPreferenceChangeListener(settingsWatch)
+        runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(netWatch) }
         saveSession()
         Casting.detach()
         scope.cancel()
@@ -636,14 +657,16 @@ class PlaybackService : MediaLibraryService() {
             scope.launch {
                 val changes = PlayerChanges(player)
                 while (true) {
-                    changes.await(5_000L.takeIf { player.currentMediaItem?.mediaId?.let(Podcasts::isEpisode) == true })
+                    changes.await(5_000L.takeIf { player.duration >= com.example.mussicbrave.LongMixes.LONG || player.currentMediaItem?.mediaId?.let(Podcasts::isEpisode) == true })
                     if (player.isPlaying) tellEpisode(player.currentMediaItem?.mediaId, player.currentPosition, player.duration)
                 }
             }
         }
 
         private fun tellEpisode(id: String?, at: Long, length: Long, ended: Boolean = false) {
-            if (id != null && Podcasts.isEpisode(id)) Podcasts.tell(id, at, length.coerceAtLeast(0), ended)
+            if (id == null) return
+            if (Podcasts.isEpisode(id)) Podcasts.tell(id, at, length.coerceAtLeast(0), ended)
+            else if (com.example.mussicbrave.Jam.room == null) com.example.mussicbrave.LongMixes.tell(id, at, length, ended)
         }
 
         // ---- Medición de lo escuchado (alimenta el motor de recomendaciones)
@@ -719,8 +742,10 @@ class PlaybackService : MediaLibraryService() {
             if (player.isPlaying) startClock()
             // Un episodio sigue por donde lo dejaste, y a la velocidad de los pódcasts
             val episode = Podcasts.isEpisode(mediaItem?.mediaId)
-            (if (episode) Podcasts.speed else 1f).let { if (player.playbackParameters.speed != it) player.setPlaybackSpeed(it) }
-            if (episode && !restoring && player.currentPosition < 1000) Podcasts.resumeAt(mediaItem!!.mediaId).let { if (it > 0) player.seekTo(it) }
+            (if (episode) mediaItem?.toSong()?.let(Podcasts::tune) ?: Podcasts.speed else 1f).let { if (player.playbackParameters.speed != it) player.setPlaybackSpeed(it) }
+            if (!restoring && mediaItem != null && player.currentPosition < 1000 && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+                (if (episode) Podcasts.resumeAt(mediaItem.mediaId) else if (com.example.mussicbrave.Jam.room == null) com.example.mussicbrave.LongMixes.resumeAt(mediaItem.mediaId) else 0)
+                    .let { if (it > 0) player.seekTo(it) }
             if (!restoring && !privateSession && !episode) mediaItem?.toSong()?.let {
                 db.addToHistory(it)
                 PlaybackEvents.notifyCarLibraryChanged() // "Recientes" en el coche
@@ -848,6 +873,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 return
             }
+            if (currentId != null && !com.example.mussicbrave.Spare.offline(error)) com.example.mussicbrave.CrashReport.noSound(this@PlaybackService, currentId, error)
             // Si sigue sin poder reproducirse (bloqueada, eliminada…), pasamos a la siguiente
             if (player.playWhenReady) {
                 if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare() }
@@ -973,6 +999,7 @@ class PlaybackService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo
         ): MediaSession.ConnectionResult {
+            if (controller.packageName in CARS) Assistant.outside(this@PlaybackService)
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(COMMAND_TOGGLE_LIKE, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_REFRESH_LIKE, Bundle.EMPTY))
@@ -1191,6 +1218,8 @@ class PlaybackService : MediaLibraryService() {
         const val KEY_AUTOPLAY = "autoplay"
         const val KEY_PRIVATE_SESSION = "private_session"
         const val KEY_AUDIO_QUALITY = "audio_quality"
+        /** Con datos móviles; -1 = la misma. */
+        const val KEY_MOBILE_QUALITY = "audio_quality_mobile"
         const val COMMAND_START_RADIO = "com.example.mussicbrave.START_RADIO"
         const val COMMAND_REPEAT = "com.example.mussicbrave.REPEAT"
         /** Escuchar una orden ya, sin decir el nombre del asistente. */

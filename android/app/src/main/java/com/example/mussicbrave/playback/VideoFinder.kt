@@ -1,5 +1,6 @@
 package com.example.mussicbrave.playback
 
+import com.example.mussicbrave.YtSetup
 import com.example.mussicbrave.tr
 import android.content.Context
 import android.net.Uri
@@ -37,8 +38,7 @@ import java.util.concurrent.TimeUnit
  */
 @OptIn(UnstableApi::class)
 object VideoFinder {
-    private const val UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
-    private const val VERSION = "1.02"
+    private val UA get() = YtSetup.quick.ua
     private const val KEEP_MS = 4 * 3600_000L
     private const val SCHEME = "ytvideo"
 
@@ -78,12 +78,13 @@ object VideoFinder {
 
     fun forget(videoId: String) { found.remove(videoId) }
 
-    /** El audio de una canción por este camino, mucho más rápido que el extractor. [sure]: comprobar que no se corta a medias. Bloqueante. */
-    fun audioUrl(videoId: String, sure: Boolean = false): String =
-        ask(videoId, sure, ::pickAudio) { _, _, f -> f.getString("url") }
+    /** El audio de una canción por este camino, mucho más rápido que el extractor. [sure]: comprobar que no se corta a medias. [kept]: si hay algo
+     *  guardado, lo que pesa ese audio, para seguir con el mismo. Bloqueante. */
+    fun audioUrl(videoId: String, sure: Boolean = false, kept: Long = 0): String =
+        ask(videoId, sure, { pickAudio(it, kept) }) { _, _, f -> f.getString("url") }
 
     /** Lo que dura de verdad [videoId], en segundos. Bloqueante. */
-    fun seconds(videoId: String): Int = ask(videoId, false, ::pickAudio) { _, _, f -> ((f.optString("approxDurationMs").toLongOrNull() ?: 0) / 1000).toInt() }
+    fun seconds(videoId: String): Int = ask(videoId, false, { pickAudio(it) }) { _, _, f -> ((f.optString("approxDurationMs").toLongOrNull() ?: 0) / 1000).toInt() }
 
     /** Lo que ya se sabe de [videoId], sin esperar. */
     fun known(videoId: String): Found? = found[videoId]?.takeIf { it.isDone }?.let { runCatching { it.get() }.getOrNull() }
@@ -130,16 +131,12 @@ object VideoFinder {
     @Volatile private var visitor: String? = null
     @Volatile private var visitorFile: File? = null
 
-    private fun client() = JSONObject().put("clientName", "VISIONOS").put("clientVersion", VERSION)
-        .put("deviceMake", "Apple").put("deviceModel", "RealityDevice17,1").put("userAgent", UA)
-        .put("osName", "visionOS").put("osVersion", "26.5.23O471").put("hl", "es").put("gl", "ES")
-
     private fun post(path: String, body: JSONObject): JSONObject {
         val req = Request.Builder().url("https://youtubei.googleapis.com/youtubei/v1/$path?prettyPrint=false")
-            .header("User-Agent", UA).header("X-YouTube-Client-Name", "101").header("X-YouTube-Client-Version", VERSION)
+            .header("User-Agent", UA).header("X-YouTube-Client-Name", YtSetup.quick.number).header("X-YouTube-Client-Version", YtSetup.quick.version)
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code} en $path")
+            if (!r.isSuccessful) { YtSetup.broken(); throw IOException("HTTP ${r.code} en $path") }
             JSONObject(r.body!!.string())
         }
     }
@@ -149,7 +146,7 @@ object VideoFinder {
             visitorFile?.takeIf { System.currentTimeMillis() - it.lastModified() < 7 * 24 * 3600_000L }?.readText()?.trim()
         }.getOrNull()
         if (!known.isNullOrBlank() && known != bad) return known.also { visitor = it }
-        val v = post("visitor_id", JSONObject().put("context", JSONObject().put("client", client())))
+        val v = post("visitor_id", JSONObject().put("context", JSONObject().put("client", YtSetup.quick.client())))
             .getJSONObject("responseContext").getString("visitorData")
         visitor = v
         runCatching { visitorFile?.writeText(v) }
@@ -176,14 +173,14 @@ object VideoFinder {
             val v = visitorData(bad)
             val r = try {
                 post("player", JSONObject()
-                    .put("context", JSONObject().put("client", client().put("visitorData", v)))
+                    .put("context", JSONObject().put("client", YtSetup.quick.client().put("visitorData", v)))
                     .put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true))
             } catch (e: org.json.JSONException) { throw IOException(e) }
             val formats = r.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
             if (formats == null) {
                 why = r.optJSONObject("playabilityStatus")?.let { it.optString("status") + " " + it.optString("reason") } ?: why
                 // «Inicia sesión / no eres un bot» sí depende del visitante; lo demás, del vídeo
-                if (!why.startsWith("LOGIN_REQUIRED") || bad != null) throw NoVideo(why)
+                if (!why.startsWith("LOGIN_REQUIRED") || bad != null) { YtSetup.broken(); throw NoVideo(why) }
             } else {
                 val f = pick(formats) ?: throw NoVideo(tr("sin vídeo"))
                 val size = f.optString("contentLength").toLongOrNull()
@@ -205,9 +202,9 @@ object VideoFinder {
         .maxWithOrNull(compareBy({ it.optInt("height") }, { -it.optInt("fps") }))
 
     /** El audio con la calidad elegida, y en el idioma original si está doblado. */
-    private fun pickAudio(formats: JSONArray): JSONObject? = (0 until formats.length()).map { formats.getJSONObject(it) }
+    internal fun pickAudio(formats: JSONArray, kept: Long = 0): JSONObject? = (0 until formats.length()).map { formats.getJSONObject(it) }
         .filter { f -> f.optString("mimeType").startsWith("audio/") && f.optInt("itag") in StreamResolver.RATES && f.has("url") && !f.optBoolean("isDrc") }
-        .minWithOrNull(compareBy({ it.optJSONObject("audioTrack")?.optBoolean("audioIsDefault") == false }, { StreamResolver.farFrom(StreamResolver.RATES.getValue(it.optInt("itag"))) }))
+        .minWithOrNull(compareBy({ kept <= 0 || it.optString("contentLength") != kept.toString() }, { it.optJSONObject("audioTrack")?.optBoolean("audioIsDefault") == false }, { StreamResolver.farFrom(StreamResolver.RATES.getValue(it.optInt("itag"))) }))
 
     // ------------------------------------------------------------------ Lectura con caché
 

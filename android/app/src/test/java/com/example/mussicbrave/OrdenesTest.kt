@@ -60,6 +60,24 @@ class OrdenesTest {
         check()
     }
 
+    @Test fun masTiempoYFijar() {
+        all(Ask(TIMER, "more", n = 600), "10 minutos más", "dame 10 minutos más", "ponme diez minutos más", "añade 10 minutos más al temporizador", "10 more minutes", "give me 10 more minutes", "ten minutes more")
+        all(Ask(TIMER, "more", n = 3600), "una hora más", "one hour more")
+        all(Ask(TIMER, n = 600), "sigue 10 minutos más", "para en 10 minutos")
+        all(Ask(PIN, "verano", n = 1), "fija la playlist Verano", "fija arriba la playlist Verano", "ancla mi lista Verano", "pin my playlist Verano", "pin Verano to the top")
+        all(Ask(PIN, n = 1), "fija esta playlist", "fija esta lista arriba", "pin this playlist")
+        all(Ask(PIN, "verano", n = 0), "deja de fijar la playlist Verano", "desfija la playlist Verano", "unpin my playlist Verano"); all(Ask(PIN, n = 0), "deja de fijar esta playlist", "unpin this playlist")
+        check()
+    }
+
+    @Test fun guardarColaYLoMasOido() {
+        all(Ask(CREATE, by = "@queue"), "guarda la cola", "guarda la cola como playlist", "guarda la cola en una playlist", "guarda esta cola en una lista nueva", "convierte la cola en una playlist", "crea una playlist con la cola", "save the queue", "save the queue as a playlist", "turn my queue into a playlist")
+        all(Ask(CREATE, "viaje", "@queue"), "guarda la cola en una playlist llamada Viaje", "crea una playlist con la cola que se llame Viaje", "save the queue as a playlist called Viaje")
+        all(Ask(CREATE, by = "@top"), "guarda mis más escuchadas", "guarda mis canciones más escuchadas en una playlist", "hazme una playlist con lo que más escucho", "crea una playlist con mis más escuchadas", "crea una lista de las canciones que más he escuchado", "save my most played songs", "make a playlist with my most played songs", "save my top songs as a playlist")
+        all(Ask(CREATE, "verano"), "crea una playlist que se llame Verano", "crea la playlist Verano")
+        check()
+    }
+
     @Test fun queSuena() {
         all(Ask(WHAT), "¿Qué suena?", "qué está sonando", "qué canción es esta", "¿cómo se llama esta canción?", "qué canción es", "cómo se llama", "dime qué canción es", "qué es esto", "what's playing", "what song is this", "what's this song called", "what is this song", "what's this", "what's the name of this song", "qué canción está sonando", "qué estoy escuchando")
         all(Ask(WHAT, "who"), "¿quién canta?", "quién canta esta canción", "de quién es esta canción", "quién es", "who sings this", "who is this", "who's singing", "who sings this song")

@@ -30,8 +30,9 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
         private set
     var likedIds by mutableStateOf<Set<String>>(emptySet())
         private set
-    var covers by mutableStateOf<Map<Long, List<String>>>(emptyMap())
-        private set
+    private var mosaics by mutableStateOf<Map<Long, List<String>>>(emptyMap())
+    /** Las cuatro primeras de cada playlist, o la que se le haya elegido. */
+    val covers: Map<Long, List<String>> by androidx.compose.runtime.derivedStateOf { com.example.mussicbrave.Faces.over(mosaics, uids) }
     /** El id de la cuenta de cada playlist: por él se sabe en qué carpeta está. */
     var uids by mutableStateOf<Map<Long, String>>(emptyMap())
         private set
@@ -49,7 +50,7 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
         history = db.getRecentHistory(30)
         likedIds = liked.map { it.id }.toSet()
         val allCovers = db.getPlaylistCovers()
-        covers = playlists.associate { p -> p.id to allCovers[p.id].orEmpty() }
+        mosaics = playlists.associate { p -> p.id to allCovers[p.id].orEmpty() }
         version++
         // Que Android Auto también vea los cambios (me gusta, playlists, recientes)
         PlaybackEvents.notifyCarLibraryChanged()
@@ -101,9 +102,18 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
         refresh()
     }
 
-    fun deletePlaylist(id: Long) {
+    /** La borra y devuelve cómo recuperarla, con sus canciones, en su carpeta y fijada si lo estaba. */
+    fun deletePlaylist(id: Long): () -> Unit {
+        val name = playlists.firstOrNull { it.id == id }?.name; val songs = songsOf(id); val uid = uids[id]
+        val folder = uid?.let { com.example.mussicbrave.Folders.placed()[it] }; val pinned = com.example.mussicbrave.Pins.has(uid); val face = com.example.mussicbrave.Faces.of(uid); val from = com.example.mussicbrave.Origins.of(uid)
         db.deletePlaylist(id)
         refresh()
+        return {
+            if (name != null) {
+                val again = importPlaylist(name, songs)
+                uids[again]?.let { from?.let { l -> com.example.mussicbrave.Origins.set(it, l) }; if (folder != null) com.example.mussicbrave.Folders.put(it, folder); if (pinned) com.example.mussicbrave.Pins.set(it, true); if (face != null) com.example.mussicbrave.Faces.set(it, face) }
+            }
+        }
     }
 
     fun addToPlaylist(playlistId: Long, song: Song) {
@@ -117,6 +127,23 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
         db.addSongsToPlaylist(id, songs.distinctBy { it.id })
         refresh()
         return id
+    }
+
+    /** La que ya tienes de una importación anterior, para añadirle lo nuevo en vez de hacer otra copia. Las compartidas con amigos no se tocan. */
+    fun alreadyImported(context: android.content.Context, name: String, songs: List<Song>, link: String = ""): Playlist? {
+        val free = playlists.filter { com.example.mussicbrave.AccountSync.shareInfo(context, it.id) == null }
+        if (link.isNotBlank()) free.firstOrNull { com.example.mussicbrave.Origins.of(uids[it.id]) == link.trim() }?.let { return it }
+        val coming = songs.map { it.id }
+        return free.firstOrNull { p -> p.name == name && com.example.mussicbrave.SongList.sameList(songsOf(p.id).map { it.id }, coming) }
+    }
+
+    /** Lo mismo que [addSongsToPlaylist], y cómo deshacerlo: quita solo las que no estaban. */
+    fun addUndoable(playlistId: Long, songs: List<Song>): Pair<Int, (() -> Unit)?> {
+        val had = songsOf(playlistId).mapTo(HashSet()) { it.id }
+        val added = addSongsToPlaylist(playlistId, songs)
+        if (added == 0) return 0 to null
+        val new = songs.map { it.id }.distinct().filter { it !in had }
+        return added to { new.forEach { db.removeSongFromPlaylist(playlistId, it) }; refresh() }
     }
 
     /** Añade varias canciones a una playlist, saltándose las que ya tiene. Devuelve cuántas se añadieron. */
@@ -230,7 +257,7 @@ class SearchState(context: android.content.Context) {
 
     fun addRecent(text: String) {
         val q = text.trim()
-        if (q.length < 2) return
+        if (q.length < 2 || "http" in q) return
         recent = (listOf(q) + recent.filterNot { it.equals(q, ignoreCase = true) }).take(12)
         save()
     }
@@ -336,8 +363,16 @@ class ToastState {
     var undo by mutableStateOf<(() -> Unit)?>(null)
         private set
 
-    fun show(text: String, onUndo: (() -> Unit)? = null) {
+    /** Lo que pone el botón. */
+    var undoLabel by mutableStateOf("")
+        private set
+
+    fun show(text: String, onUndo: (() -> Unit)? = null) = offer(text, com.example.mussicbrave.tr("Deshacer"), onUndo)
+
+    /** Un aviso con otro botón: [label]. */
+    fun offer(text: String, label: String, onUndo: (() -> Unit)?) {
         message = text
+        undoLabel = label
         undo = onUndo
         id++
     }
@@ -379,5 +414,7 @@ data class AppActions(
     val obey: (List<String>) -> Unit = {},
     val showFolderOptions: (com.example.mussicbrave.Folders.Folder) -> Unit = {},
     /** Elegir qué playlists van dentro. */
-    val fillFolder: (com.example.mussicbrave.Folders.Folder) -> Unit = {}
+    val fillFolder: (com.example.mussicbrave.Folders.Folder) -> Unit = {},
+    /** Importar la playlist de ese enlace. */
+    val importLink: (String) -> Unit = {}
 )

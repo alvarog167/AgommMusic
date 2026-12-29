@@ -7,4 +7,5 @@
     <!-- La clave del PC no sale del móvil -->
     <exclude domain="sharedpref" path="pc_link.xml" />
     <exclude domain="sharedpref" path="yt_music.xml" />
+    <exclude domain="sharedpref" path="spotify_account.xml" />
 </full-backup-content>

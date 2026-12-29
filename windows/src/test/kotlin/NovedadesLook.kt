@@ -1,20 +1,19 @@
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
-import com.agomm.music.Lang
+import com.agomm.music.*
 import com.agomm.music.ui.*
 import java.io.File
 import java.util.prefs.Preferences
 
-/** «Novedades», tal como sale al abrir la app recién actualizada. Uso: NovedadesLookKt <carpeta>, con MemoryPrefs. */
+/** La ventana de novedades, como sale al actualizar. Uso: NovedadesLookKt <carpeta> [en] */
 fun main(args: Array<String>) {
     check("MemoryPrefs" in Preferences.userRoot().javaClass.name) { "faltan los ajustes de prueba" }
-    Preferences.userRoot().node("agommmusic").putBoolean("spotify_offer_shown", true)
-    val scene = ImageComposeScene(900, 760, Density(1f)) { Box(Modifier.fillMaxSize().background(Color(0xFF121212))) { WhatsNewDialog() } }
-    var t = 0L
-    repeat(40) { scene.render(t); t += 25_000_000; Thread.sleep(15) }
-    File(args[0], "novedades-${if (Lang.en) "en" else "es"}.png").writeBytes(scene.render(t).encodeToData()!!.bytes)
-    scene.close(); println("ok"); System.exit(0)
+    Preferences.userRoot().node("agommmusic").apply { putInt("whats_new", 0); putBoolean("spotify_offer_shown", true) }
+    Lang.init(AppDirs.data); Lang.choose(args.getOrElse(1) { "es" })
+    val scene = ImageComposeScene(1000, 760, Density(1f)) { AgommTheme(Green) { WhatsNewDialog() } }
+    val start = System.nanoTime(); repeat(40) { Snapshot.sendApplyNotifications(); scene.render(System.nanoTime() - start); Thread.sleep(30) }
+    File(args[0], "novedades.png").writeBytes(scene.render(System.nanoTime() - start).encodeToData()!!.bytes)
+    println("hecho"); Runtime.getRuntime().halt(0)
 }

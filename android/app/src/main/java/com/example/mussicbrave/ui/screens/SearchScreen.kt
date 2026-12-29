@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.columns
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import kotlinx.coroutines.async
@@ -82,6 +83,9 @@ import com.example.mussicbrave.Song
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.example.mussicbrave.SongList
+import com.example.mussicbrave.SongLink
+import com.example.mussicbrave.LinkImport
+import com.example.mussicbrave.SpotifyImporter
 import com.example.mussicbrave.YouTubeRepository
 import com.example.mussicbrave.ArtistSummary
 import com.example.mussicbrave.ui.AppActions
@@ -108,6 +112,7 @@ fun SearchScreen(
     bottomPadding: Dp
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var cloudFor by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
 
     // Sugerencias casi al instante mientras se escribe
@@ -125,7 +130,7 @@ fun SearchScreen(
         val q = state.lastQuery
         if (q == cloudFor) return@LaunchedEffect
         state.cloud = emptyList()
-        if (q.length >= 2) state.cloud = com.example.mussicbrave.SoundCloud.search(q).orEmpty().map { it.song }
+        if (q.length >= 2 && "http" !in q) state.cloud = com.example.mussicbrave.SoundCloud.search(q).orEmpty().map { it.song }
         cloudFor = q
     }
 
@@ -143,27 +148,42 @@ fun SearchScreen(
         }
         if (q == state.lastQuery) return@LaunchedEffect
         delay(450)
-        state.isLoading = true
-        // A la vez: YouTube (artista, playlists, vídeos) y YouTube Music (canciones oficiales,
-        // con título limpio y portada cuadrada). Estas van primero, como en Spotify.
-        val (result, music) = coroutineScope {
-            val web = async { YouTubeRepository.search(q) }
-            val ytm = async {
-                runCatching { com.example.mussicbrave.recommend.YouTubeMusic.searchSongs(q) }.getOrDefault(emptyList())
+        // Un enlace pegado: el de una canción, esa canción; el de una playlist, a importarla
+        if ("http" in q) {
+            val song = if (LinkImport.maybeSong(q)) { state.isLoading = true; LinkImport.song(q) { SongLink.fetch(context, it) } } else null
+            if (song != null) {
+                state.results = listOf(song); state.artist = null; state.playlists = emptyList(); state.lastQuery = q; state.isLoading = false
+                return@LaunchedEffect
             }
-            web.await() to ytm.await()
+            state.isLoading = false
+            if (YouTubeRepository.extractPlaylistId(q) != null || LinkImport.isLink(q) || SpotifyImporter.isSpotifyLink(q)) { state.query = ""; actions.importLink(q); return@LaunchedEffect }
         }
-        val clean = music.map { it.song }
-        val norm = { t: String -> t.lowercase().filter(Char::isLetterOrDigit) }
-        val cleanIds = clean.map { it.id }.toSet()
-        val cleanTitles = clean.map { norm(it.title) }.filter { it.length >= 3 }
-        // Los vídeos que son la misma canción que una oficial ya mostrada, fuera (evita duplicados)
-        val rest = result.songs.filter { v -> v.id !in cleanIds && cleanTitles.none { norm(v.title).contains(it) } }
-        state.results = clean + rest
-        state.artist = result.artist
-        state.playlists = result.playlists
-        state.lastQuery = q
-        state.isLoading = false
+        state.isLoading = true
+        suspend fun look() {
+            // A la vez: YouTube (artista, playlists, vídeos) y YouTube Music (canciones oficiales,
+            // con título limpio y portada cuadrada). Estas van primero, como en Spotify.
+            val (result, music) = coroutineScope {
+                val web = async { YouTubeRepository.search(q) }
+                val ytm = async {
+                    runCatching { com.example.mussicbrave.recommend.YouTubeMusic.searchSongs(q) }.getOrDefault(emptyList())
+                }
+                web.await() to ytm.await()
+            }
+            val clean = music.map { it.song }
+            val norm = { t: String -> t.lowercase().filter(Char::isLetterOrDigit) }
+            val cleanIds = clean.map { it.id }.toSet()
+            val cleanTitles = clean.map { norm(it.title) }.filter { it.length >= 3 }
+            // Los vídeos que son la misma canción que una oficial ya mostrada, fuera (evita duplicados)
+            val rest = result.songs.filter { v -> v.id !in cleanIds && cleanTitles.none { norm(v.title).contains(it) } }
+            state.results = clean + rest
+            state.artist = result.artist
+            state.playlists = result.playlists
+            state.lastQuery = q
+            state.isLoading = false
+        }
+        look()
+        // YouTube frena la conexión: en cuanto deje, se busca sola
+        repeat(3) { if (state.results.isEmpty() && state.artist == null && com.example.mussicbrave.YtRest.resting()) { com.example.mussicbrave.YtRest.pass(); look() } }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -237,6 +257,7 @@ fun SearchScreen(
                     Column { repeat(8) { SongRowSkeleton() } }
                 }
                 2 -> if (own.isEmpty) EmptyResults(state.query) else LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding), modifier = Modifier.fillMaxSize()) {
+                    restNote()
                     ownResults(own, controller, library, actions)
                 }
                 else -> {
@@ -299,7 +320,7 @@ private fun SearchField(
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
-                        Text(tr("Canción, artista o un trozo de la letra"), color = SpotifyTextSecondary, fontSize = 15.sp)
+                        Text(tr("Canción, artista o un trozo de la letra"), color = SpotifyTextSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     inner()
                 }
@@ -323,7 +344,7 @@ private fun SearchField(
 @Composable
 private fun BrowseGrid(actions: AppActions, state: SearchState, bottomPadding: Dp) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Fixed(columns(2, 210)),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -462,6 +483,12 @@ private fun CategoryTile(category: MusicCategory, onClick: () -> Unit, modifier:
     }
 }
 
+/** Si faltan los resultados de YouTube porque está frenando la conexión, se dice: abajo solo sale lo tuyo y lo de SoundCloud. */
+private fun androidx.compose.foundation.lazy.LazyListScope.restNote() {
+    val why = com.example.mussicbrave.YtRest.why() ?: return
+    item(key = "rest") { Text(why, color = SpotifyTextSecondary, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
+}
+
 @Composable
 private fun EmptyResults(query: String) {
     Column(
@@ -473,14 +500,14 @@ private fun EmptyResults(query: String) {
         Icon(Ico.SearchOff, null, tint = SpotifyTextSecondary, modifier = Modifier.size(56.dp))
         Spacer(Modifier.height(16.dp))
         Text(
-            tr("No se han encontrado resultados para \"{0}\"", query.trim()),
+            com.example.mussicbrave.YtRest.why() ?: tr("No se han encontrado resultados para \"{0}\"", query.trim()),
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
-        Text(
+        if (!com.example.mussicbrave.YtRest.resting()) Text(
             tr("Comprueba la ortografía o prueba con otras palabras."),
             color = SpotifyTextSecondary,
             textAlign = TextAlign.Center
@@ -503,6 +530,7 @@ private fun SearchResults(
     val source = tr("Búsqueda")
     var allCloud by remember { androidx.compose.runtime.mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding), modifier = Modifier.fillMaxSize()) {
+        if (artist == null && results.isEmpty()) restNote()
         if (artist != null) {
             item(key = "top-title") { ResultHeader(tr("Resultado principal")) }
             item(key = "artist-${artist.channelId}") {

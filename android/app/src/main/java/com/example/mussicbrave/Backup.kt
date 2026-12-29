@@ -87,9 +87,9 @@ object Backup {
         }
         root.put("prefs", prefs)
         // Cada playlist, por su número en esta copia: su id de la cuenta puede ser otro al restaurar en otro móvil
-        val inside = Folders.placed(); val where = JSONObject()
-        PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) -> inside[uid]?.let { where.put(id.toString(), it) } }
-        root.put("folders", JSONObject().apply { Folders.all.forEach { put(it.id, it.name) } }).put("placed", where)
+        val inside = Folders.placed(); val where = JSONObject(); val pinned = JSONObject(); val faces = JSONObject()
+        PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) -> inside[uid]?.let { where.put(id.toString(), it) }; if (Pins.has(uid)) pinned.put(id.toString(), true); Faces.of(uid)?.let { faces.put(id.toString(), it) } }
+        root.put("folders", JSONObject().apply { Folders.all.forEach { put(it.id, it.name) } }).put("placed", where).put("pinned", pinned).put("faces", faces)
 
         return root.toString() to Summary(counts["playlists"] ?: 0, counts["liked_songs"] ?: 0, counts["play_events"] ?: 0)
     }
@@ -256,7 +256,11 @@ object Backup {
             Folders.all.filter { !saved.has(it.id) }.forEach { Folders.remove(it.id) }
             saved.keys().forEach { Folders.restore(it, saved.optString(it)) }
             val inside = root.optJSONObject("placed") ?: JSONObject()
-            PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) -> Folders.put(uid, inside.optString(id.toString()).ifEmpty { null }) }
+            PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) ->
+                Folders.put(uid, inside.optString(id.toString()).ifEmpty { null })
+                root.optJSONObject("pinned")?.let { Pins.set(uid, it.has(id.toString())) }
+                root.optJSONObject("faces")?.let { Faces.set(uid, it.optString(id.toString()).ifEmpty { null }) }
+            }
         }
         // Las recomendaciones guardadas eran de la biblioteca anterior: se recalculan
         File(context.filesDir, "home_recs.json").delete()

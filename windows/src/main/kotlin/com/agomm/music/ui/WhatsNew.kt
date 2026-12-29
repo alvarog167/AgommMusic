@@ -29,9 +29,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 35
+private const val VERSION = 36
+/** Cuántas, desde la primera, son de esta versión. Las demás salen al pedirlas. */
+private const val FRESH = 11
 
 private val news: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+    Ico.Mic to tr("El asistente llega al PC: pulsa el micrófono (o Ctrl + Alt + J desde cualquier programa) y pide música hablando. Te entiende el propio Windows, sin internet. Se activa en Ajustes → Asistente"),
+    Ico.Mic to tr("También puede empezar al decir «Oye Melodía», sin tocar nada y con música puesta. Actívalo en el mismo sitio"),
+    Ico.Link to tr("Importa playlists y discos de Deezer y Apple Music: pega su enlace en el buscador, o en Tu biblioteca → +"),
+    Ico.Autorenew to tr("Importa otra vez una lista y se le añade lo nuevo, sin hacer otra copia. También en su menú: «Traer lo nuevo de su enlace»"),
+    Ico.PushPin to tr("Tus playlists, a tu gusto: fíjalas arriba, usa la portada de una de sus canciones y arrastra canciones y playlists con el ratón"),
+    Ico.MusicNote to tr("Las canciones se enlazan sin hueco entre una y otra"),
+    Ico.Lyrics to tr("Comparte un trozo de la letra como imagen. Y las canciones descargadas guardan también su letra, para verla sin conexión"),
+    Ico.QueueMusic to tr("Si tocas otra lista teniendo canciones puestas en la cola, la app te deja recuperarlas"),
+    Ico.Search to tr("Busca cualquier ajuste por su nombre, arriba en Ajustes"),
+    Ico.LibraryMusic to tr("Desvincula tu cuenta de YouTube Music cuando quieras, en Ajustes. Lo que ya importaste se queda"),
+    Ico.Lock to tr("Política de privacidad al día: explica cómo funciona el micrófono en el PC y qué datos salen de la app al importar listas de Deezer y Apple Music"),
     Ico.GridView to tr("Cada género y cada momento abre su propia página, con una lista hecha para eso. Están en Buscar → Explorar todo"),
     Ico.AutoAwesome to tr("Más canciones con el vídeo oficial de su portada en movimiento"),
     Ico.MusicNote to tr("Títulos más limpios: sin «Official Video» y sin repetir el artista"),
@@ -151,7 +164,8 @@ fun WhatsNewDialog() {
         title = { Text(tr("Novedades de AgommMusic"), color = TextMain, fontWeight = FontWeight.Black, fontSize = 24.sp) },
         text = {
             Column(Modifier.width(560.dp).heightIn(max = 480.dp).smoothVerticalScroll(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                news.forEach { (icon, text) ->
+                var all by remember { mutableStateOf(false) }
+                (if (all) news else news.take(FRESH)).forEach { (icon, text) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Green.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
                             androidx.compose.material3.Icon(icon, null, tint = Green, modifier = Modifier.size(21.dp))
@@ -160,6 +174,7 @@ fun WhatsNewDialog() {
                         Text(text, color = TextMain, fontSize = 15.sp)
                     }
                 }
+                if (!all) TextButton(onClick = { all = true }) { Text(tr("Ver las de versiones anteriores"), color = Green, fontWeight = FontWeight.Bold) }
             }
         },
         confirmButton = { TextButton(onClick = close) { Text(tr("¡A escuchar!"), color = Green, fontWeight = FontWeight.Bold) } }

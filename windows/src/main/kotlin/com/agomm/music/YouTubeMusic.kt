@@ -40,9 +40,7 @@ data class ArtistReleases(
  */
 object YouTubeMusic {
 
-    private const val CLIENT_VERSION = "1.20241023.01.00"
     private const val MAX_PARALLEL = 6
-    private const val REST_MS = 60_000L
     private const val HOUR = 60 * 60 * 1000L
 
     private val limiter = Semaphore(MAX_PARALLEL)
@@ -51,8 +49,7 @@ object YouTubeMusic {
     /** Artistas que ya han salido en alguna canción: su nombre → su página, sin tener que buscarlos. */
     private val knownArtists = ConcurrentHashMap<String, String>()
     /** YouTube Music ha dicho que le pedimos demasiado: hasta entonces no se le pide nada. */
-    @Volatile private var restUntil = 0L
-    val resting get() = System.currentTimeMillis() < restUntil
+    val resting get() = YtRest.resting()
 
     internal fun learnArtists(names: String, ids: List<String>) {
         if (ids.isEmpty()) return
@@ -506,7 +503,7 @@ object YouTubeMusic {
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
                 body.put("context", JSONObject().put("client", JSONObject()
                     .put("clientName", "WEB_REMIX")
-                    .put("clientVersion", CLIENT_VERSION)
+                    .put("clientVersion", YtSetup.music)
                     .put("hl", hl)
                     .put("gl", "ES")
                     .put("visitorData", visitor)))
@@ -516,9 +513,11 @@ object YouTubeMusic {
                 val code = connection.responseCode
                 if (code !in 200..299) {
                     System.err.println("YTMusic $endpoint: HTTP $code")
-                    if (code == 403 || code == 429) restUntil = System.currentTimeMillis() + REST_MS
+                    YtSetup.broken()
+                    if (code == 403 || code == 429) YtRest.refused()
                     return@withContext null
                 }
+                YtRest.fine()
                 val text = connection.inputStream.bufferedReader().use { it.readText() }
                 val parsed = JSONObject(text)
                 println("YTMusic " + "$endpoint ${text.length / 1024} KB en ${System.currentTimeMillis() - started} ms")

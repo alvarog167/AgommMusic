@@ -15,6 +15,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +34,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -99,6 +105,8 @@ import kotlinx.coroutines.launch
 internal fun SpotifySheet(
     onDismiss: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    /** Con muchas opciones seguidas: en pantallas bajas, apaisadas o con letra grande no caben todas. */
+    scrolls: Boolean = false,
     content: @Composable (dismiss: (then: () -> Unit) -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -114,7 +122,7 @@ internal fun SpotifySheet(
         containerColor = SpotifySheet,
         dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFF5A5A5A)) }
     ) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).navigationBarsPadding().padding(bottom = 12.dp)) {
             content(dismiss)
         }
     }
@@ -142,7 +150,11 @@ fun AddToPlaylistSheet(
     covers: Map<Long, List<String>>,
     onDismiss: () -> Unit,
     onSelect: (Playlist) -> Unit,
-    onNewPlaylist: () -> Unit
+    onNewPlaylist: () -> Unit,
+    /** En las que ya está: se marcan. */
+    inside: Set<Long> = emptySet(),
+    /** El círculo de cada una: la mete o la saca sin cerrar, para ponerla en varias de una vez. */
+    onMark: (Playlist, Boolean) -> Unit = { _, _ -> }
 ) {
     SpotifySheet(onDismiss) { dismiss ->
         Text(
@@ -165,20 +177,30 @@ fun AddToPlaylistSheet(
             }
         }
         Spacer(Modifier.height(12.dp))
+        var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+        ListFinder(playlists.size, text) { text = it }
         LazyColumn(Modifier.heightIn(max = 380.dp)) {
-            items(playlists, key = { it.id }) { playlist ->
+            items(playlists.filter { com.example.mussicbrave.SongList.matches(text, it.name) }, key = { it.id }) { playlist ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clickable { dismiss { onSelect(playlist) } }
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                        .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MosaicCover(covers[playlist.id].orEmpty(), Modifier.size(52.dp))
                     Spacer(Modifier.width(12.dp))
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(playlist.name, color = Color.White, fontWeight = FontWeight.Medium)
                         Text("${songsLabel(playlist.songsCount)}", color = SpotifyTextSecondary, fontSize = 13.sp)
+                    }
+                    val here = playlist.id in inside
+                    Box(
+                        Modifier.size(52.dp).clip(CircleShape).toggleable(here, role = androidx.compose.ui.semantics.Role.Checkbox) { onMark(playlist, it) }
+                            .semantics { contentDescription = tr("En {0}", playlist.name) }, Alignment.Center
+                    ) {
+                        if (here) Icon(Ico.CheckCircle, null, tint = SpotifyGreen, modifier = Modifier.size(24.dp))
+                        else Box(Modifier.size(21.dp).border(1.6.dp, Color.White.copy(alpha = 0.45f), CircleShape))
                     }
                 }
             }
@@ -193,6 +215,42 @@ fun AddToPlaylistSheet(
         }
     }
 }
+
+/** Con muchas playlists, escribir un trozo del nombre es más rápido que bajar. Con pocas no sale. */
+@Composable
+private fun ListFinder(lists: Int, text: String, onText: (String) -> Unit) {
+    if (lists <= 8) return
+    Row(
+        Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(start = 14.dp).heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Ico.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(19.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            text, onText, Modifier.weight(1f).padding(horizontal = 10.dp), singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(SpotifyGreen),
+            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (text.isEmpty()) Text(tr("Buscar en tus listas"), color = SpotifyTextSecondary, fontSize = 15.sp, maxLines = 1); inner() } }
+        )
+        if (text.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { onText("") }) { Icon(Ico.Close, tr("Borrar"), tint = SpotifyTextSecondary, modifier = Modifier.size(18.dp)) }
+    }
+}
+
+/** Que lo que se añada a una lista se descargue solo. */
+@Composable
+private fun KeepAction(kept: Boolean, onKeep: (Boolean) -> Unit) =
+    SheetAction(Ico.DownloadForOffline, if (kept) tr("Dejar de descargar lo que se añada") else tr("Tenerla siempre descargada"), if (kept) SpotifyGreen else SpotifyTextSecondary) { onKeep(!kept) }
+
+/** Lo pone o lo quita, y lo cuenta. Al ponerlo se descarga lo que falte de la lista. */
+internal fun keepList(list: String, songs: List<Song>, on: Boolean, say: (String) -> Unit) {
+    val keep = com.example.mussicbrave.KeepNew
+    if (!on) { keep.stop(list); say(tr("Lo que se añada ya no se descarga solo")); return }
+    keep.start(list, songs.map { it.id })
+    com.example.mussicbrave.playback.OfflineDownloads.enqueue(songs.filter { !com.example.mussicbrave.playback.OfflineDownloads.isDownloaded(it.id) })
+    say(tr("Lo que se añada se descargará solo, con Wi-Fi"))
+}
+
+/** «Tus me gusta»: no se puede cambiar de nombre ni borrar, pero sí tenerla siempre descargada. */
+@Composable
+fun LikedOptionsSheet(kept: Boolean, onKeep: (Boolean) -> Unit, onDismiss: () -> Unit) = SpotifySheet(onDismiss) { dismiss -> KeepAction(kept) { on -> dismiss { onKeep(on) } } }
 
 @Composable
 fun PlaylistOptionsSheet(
@@ -209,9 +267,18 @@ fun PlaylistOptionsSheet(
     onPlayOnPc: (() -> Unit)? = null,
     onAddToOther: (() -> Unit)? = null,
     onAddFromOther: (() -> Unit)? = null,
-    onMove: () -> Unit = {}
+    onMove: () -> Unit = {},
+    pinned: Boolean = false,
+    onPin: (Boolean) -> Unit = {},
+    /** Si se le ha elegido una portada: volver a la de sus canciones. */
+    onPlainCover: (() -> Unit)? = null,
+    onSaveFile: () -> Unit = {},
+    /** Si se importó de un enlace: volver a leerlo y añadir lo que haya de más. */
+    onFetchNew: (() -> Unit)? = null,
+    kept: Boolean = false,
+    onKeep: (Boolean) -> Unit = {}
 ) {
-    SpotifySheet(onDismiss) { dismiss ->
+    SpotifySheet(onDismiss, scrolls = true) { dismiss ->
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             MosaicCover(covers, Modifier.size(52.dp))
             Spacer(Modifier.width(12.dp))
@@ -225,11 +292,16 @@ fun PlaylistOptionsSheet(
         SheetAction(Ico.Shuffle, tr("Reproducir en aleatorio")) { dismiss(onShuffle) }
         onPlayOnPc?.let { SheetAction(Ico.SendToPc, tr("Escuchar en el PC"), SpotifyGreen) { dismiss(it) } }
         SheetAction(Ico.Share, tr("Compartir playlist")) { dismiss(onShare) }
+        SheetAction(Ico.PushPin, if (pinned) tr("Dejar de fijarla arriba") else tr("Fijar arriba"), if (pinned) SpotifyGreen else SpotifyTextSecondary) { dismiss { onPin(!pinned) } }
+        KeepAction(kept) { on -> dismiss { onKeep(on) } }
         onAddFromOther?.let { SheetAction(Ico.Add, tr("Añadir canciones de otra playlist")) { dismiss(it) } }
         onAddToOther?.let { SheetAction(Ico.Add, tr("Añadir a otra playlist")) { dismiss(it) } }
         SheetAction(Ico.Folder, tr("Mover a una carpeta")) { dismiss(onMove) }
         SheetAction(Ico.Alarm, tr("Despertarme con esta playlist")) { dismiss(onUseAsAlarm) }
         SheetAction(Ico.Alarm, tr("Usar en el Reloj del móvil (cambia cada día)")) { dismiss(onUseInClock) }
+        onPlainCover?.let { SheetAction(Ico.Image, tr("Volver a la portada de siempre")) { dismiss(it) } }
+        onFetchNew?.let { SheetAction(Ico.Autorenew, tr("Traer lo nuevo de su enlace")) { dismiss(it) } }
+        SheetAction(Ico.SaveAlt, tr("Guardar en un archivo")) { dismiss(onSaveFile) }
         SheetAction(Ico.Edit, tr("Cambiar nombre")) { dismiss(onRename) }
         SheetAction(Ico.Delete, tr("Eliminar playlist"), Color(0xFFE35A5A)) { dismiss(onDelete) }
     }
@@ -395,7 +467,7 @@ private fun QueueRow(
 /** Temporizador de apagado: pausa la música pasado un tiempo o al acabar la canción. */
 @Composable
 fun SleepTimerSheet(state: SleepTimer.State, onDismiss: () -> Unit) {
-    SpotifySheet(onDismiss) { dismiss ->
+    SpotifySheet(onDismiss, scrolls = true) { dismiss ->
         Text(
             tr("Temporizador"),
             color = Color.White,
@@ -417,6 +489,7 @@ fun SleepTimerSheet(state: SleepTimer.State, onDismiss: () -> Unit) {
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
         )
         Spacer(Modifier.height(8.dp))
+        (state as? SleepTimer.State.At)?.let { SheetAction(Ico.Add, tr("10 minutos más"), SpotifyGreen) { dismiss { SleepTimer.more(10) } } }
         listOf(5, 10, 15, 30, 45, 60, 90).forEach { minutes ->
             SheetAction(Ico.Bedtime, if (minutes < 60) tr("{0} minutos", minutes) else "${minutes / 60} h${if (minutes % 60 > 0) " ${minutes % 60} min" else ""}") {
                 dismiss { SleepTimer.setMinutes(minutes) }
@@ -521,7 +594,7 @@ fun CreatePlaylistDialog(
 
 @Composable
 fun CreateMenuSheet(onDismiss: () -> Unit, onCreatePlaylist: () -> Unit, onCreateFolder: () -> Unit, onImport: () -> Unit) {
-    SpotifySheet(onDismiss) { dismiss ->
+    SpotifySheet(onDismiss, scrolls = true) { dismiss ->
         CreateMenuItem(
             icon = Ico.PlaylistAdd,
             title = "Playlist",
@@ -537,7 +610,7 @@ fun CreateMenuSheet(onDismiss: () -> Unit, onCreatePlaylist: () -> Unit, onCreat
         CreateMenuItem(
             icon = Ico.Link,
             title = tr("Importar playlist"),
-            subtitle = tr("Desde un enlace de YouTube o Spotify"),
+            subtitle = tr("Desde un enlace de YouTube, Spotify, Deezer o Apple Music"),
             onClick = { dismiss(onImport) }
         )
     }
@@ -594,7 +667,7 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
         // Si en el portapapeles hay un enlace de playlist, lo pegamos directamente
         if (state.link.isBlank()) {
             val clip = clipboard.getText()?.text.orEmpty()
-            if (YouTubeRepository.extractPlaylistId(clip) != null || SpotifyImporter.isSpotifyLink(clip)) {
+            if (YouTubeRepository.extractPlaylistId(clip) != null || SpotifyImporter.isSpotifyLink(clip) || com.example.mussicbrave.LinkImport.isLink(clip)) {
                 state.link = clip.replace(Regex("\\s+"), " ").trim()
             }
         }
@@ -602,9 +675,10 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
         if (state.link.isBlank()) focus.requestFocus()
     }
 
-    // Fondo rojo para YouTube y verde para Spotify, con transición suave
+    // El fondo, del color de donde viene: rojo YouTube, verde Spotify, morado Deezer y rosa Apple Music
     val topColor by animateColorAsState(
-        if (SpotifyImporter.isSpotifyLink(state.link)) Color(0xFF0E5C2F) else Color(0xFF7A1A1A),
+        if (SpotifyImporter.isSpotifyLink(state.link)) Color(0xFF0E5C2F) else if (com.example.mussicbrave.LinkImport.isDeezer(state.link)) Color(0xFF4A1A7A)
+        else if (com.example.mussicbrave.LinkImport.isApple(state.link)) Color(0xFF7A1A3C) else Color(0xFF7A1A1A),
         tween(500),
         label = "importBg"
     )
@@ -630,12 +704,16 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                // Logos de YouTube y Spotify: se resalta el del enlace pegado
+                // De dónde se puede traer: se resalta el del enlace pegado
                 val isSpotify = SpotifyImporter.isSpotifyLink(state.link)
                 val isYouTube = !isSpotify && YouTubeRepository.extractPlaylistId(state.link) != null
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SourceBadge(Color(0xFFFF0033), Ico.PlayArrow, highlighted = isYouTube, dimmed = isSpotify)
-                    SourceBadge(SpotifyGreen, Ico.GraphicEq, highlighted = isSpotify, dimmed = isYouTube)
+                    val isDeezer = com.example.mussicbrave.LinkImport.isDeezer(state.link); val isApple = com.example.mussicbrave.LinkImport.isApple(state.link)
+                    val any = isYouTube || isSpotify || isDeezer || isApple
+                    SourceBadge(Color(0xFFFF0033), Ico.PlayArrow, highlighted = isYouTube, dimmed = any && !isYouTube)
+                    SourceBadge(SpotifyGreen, Ico.GraphicEq, highlighted = isSpotify, dimmed = any && !isSpotify)
+                    SourceBadge(Color(0xFFA238FF), Ico.Favorite, highlighted = isDeezer, dimmed = any && !isDeezer)
+                    SourceBadge(Color(0xFFFA2D48), Ico.MusicNote, highlighted = isApple, dimmed = any && !isApple)
                 }
                 Text(
                     tr("Importar playlist"),
@@ -645,7 +723,7 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    tr("Pega el enlace de una playlist pública de YouTube o de Spotify (Compartir → Copiar enlace). ") +
+                    tr("Pega el enlace de una playlist pública de YouTube, Spotify, Deezer o Apple Music (Compartir → Copiar enlace). ") +
                         tr("También puedes compartirla directamente con AgommMusic."),
                     color = SpotifyTextSecondary,
                     textAlign = TextAlign.Center,
@@ -682,7 +760,7 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                         decorationBox = { inner ->
                             Box {
                                 if (state.link.isEmpty()) {
-                                    Text(tr("Enlace de YouTube o Spotify"), color = Color(0xFF777777), fontSize = 15.sp)
+                                    Text(tr("Enlace de la playlist"), color = Color(0xFF777777), fontSize = 15.sp)
                                 }
                                 inner()
                             }
@@ -737,7 +815,7 @@ fun ImportPlaylistDialog(state: ImportState, onDismiss: () -> Unit, onImport: ()
                 // Archivo de Exportify: sin límite y sin depender del enlace
                 AnimatedVisibility(!state.isLoading) {
                     Text(
-                        tr("¿Tienes el archivo de Exportify (.csv)? Impórtalo aquí"),
+                        tr("¿Tienes un archivo .csv de AgommMusic o de Exportify? Impórtalo aquí"),
                         color = SpotifyGreen,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
@@ -875,8 +953,10 @@ fun SaveSongsSheet(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp)
             )
+            var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            ListFinder(playlists.size, text) { text = it }
             LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                items(playlists, key = { it.id }) { playlist ->
+                items(playlists.filter { com.example.mussicbrave.SongList.matches(text, it.name) }, key = { it.id }) { playlist ->
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -911,8 +991,10 @@ fun PickPlaylistSheet(
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (playlists.isEmpty()) Text(tr("No tienes otras playlists"), color = SpotifyTextSecondary, modifier = Modifier.padding(20.dp))
+        var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+        ListFinder(playlists.size, text) { text = it }
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
-            items(playlists, key = { it.id }) { playlist ->
+            items(playlists.filter { com.example.mussicbrave.SongList.matches(text, it.name) }, key = { it.id }) { playlist ->
                 Row(
                     Modifier
                         .fillMaxWidth()

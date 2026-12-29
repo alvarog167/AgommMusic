@@ -33,7 +33,10 @@ fun safeImage(url: String): String? {
     return url.takeIf { u.scheme == "https" && u.userInfo == null && (u.port == -1 || u.port == 443) && imageHosts.any { h == it || h.endsWith(".$it") } }
 }
 
-data class Playlist(val id: Long, val name: String, val songs: List<Song>)
+data class Playlist(val id: Long, val name: String, val songs: List<Song>) {
+    /** Para pintar su portada: la elegida o sus canciones. */
+    val face: List<Song> get() = Faces.of(LibraryStore.cloudId(id))?.let { listOf(Song("", name, "", it)) } ?: songs
+}
 
 fun JSONArray?.songs(): List<Song> =
     if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let { o -> runCatching { Song.fromJson(o) }.getOrNull() } }

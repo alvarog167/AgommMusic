@@ -206,8 +206,8 @@ fun HomeScreen() {
             item { Shelf(tr("Tus playlists")) }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
-                    items(LibraryStore.playlists, key = { "p" + it.id }) { p ->
-                        Card(p.name, songsLabel(p.songs.size), { PlaylistCover(p.songs, Modifier.fillMaxSize(), 6.dp) }, onOpen = { Nav.go(Screen.PlaylistView(p.id)) }) {
+                    items(com.agomm.music.Pins.first(LibraryStore.playlists.toList()) { LibraryStore.cloudId(it.id) }, key = { "p" + it.id }) { p ->
+                        Card(p.name, songsLabel(p.songs.size), { PlaylistCover(p.face, Modifier.fillMaxSize(), 6.dp) }, onOpen = { Nav.go(Screen.PlaylistView(p.id)) }, list = p.id) {
                             Player.play(p.songs, source = p.name)
                         }
                     }
@@ -268,7 +268,7 @@ private fun QuickGrid() {
     val tiles = buildList<Pair<String, @Composable () -> Unit>> {
         add(tr("Tus me gusta") to { PlaylistCover(emptyList(), Modifier.fillMaxSize(), 0.dp, liked = true) })
     }
-    val entries = listOf<Any>(Screen.Liked) + LibraryStore.playlists.take(7)
+    val entries = listOf<Any>(Screen.Liked) + com.agomm.music.Pins.first(LibraryStore.playlists.toList()) { LibraryStore.cloudId(it.id) }.take(7)
     BoxWithConstraints {
         val cols = if (maxWidth > 900.dp) 4 else if (maxWidth > 560.dp) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -277,7 +277,7 @@ private fun QuickGrid() {
                     row.forEach { e ->
                         Box(Modifier.weight(1f)) {
                             when (e) {
-                                is Playlist -> QuickTile(e.name, { PlaylistCover(e.songs, Modifier.fillMaxSize(), 0.dp) }, { Nav.go(Screen.PlaylistView(e.id)) }) {
+                                is Playlist -> QuickTile(e.name, { PlaylistCover(e.face, Modifier.fillMaxSize(), 0.dp) }, { Nav.go(Screen.PlaylistView(e.id)) }, e.id) {
                                     Player.play(e.songs, source = e.name)
                                 }
                                 else -> QuickTile(tr("Tus me gusta"), tiles[0].second, { Nav.go(Screen.Liked) }) {
@@ -294,17 +294,18 @@ private fun QuickGrid() {
 }
 
 @Composable
-private fun QuickTile(title: String, cover: @Composable () -> Unit, onOpen: () -> Unit, onPlay: () -> Unit) {
+private fun QuickTile(title: String, cover: @Composable () -> Unit, onOpen: () -> Unit, list: Long? = null, onPlay: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val lift by animateFloatAsState(if (hovered) 1.02f else 1f, tween(160))
     Row(
-        Modifier.fillMaxWidth().height(68.dp).graphicsLayer { scaleX = lift; scaleY = lift }.clip(RoundedCornerShape(10.dp))
+        Modifier.onSecondary(if (list == null) null else ({ menu = true })).fillMaxWidth().height(68.dp).graphicsLayer { scaleX = lift; scaleY = lift }.clip(RoundedCornerShape(10.dp))
             .background(Color.White.copy(alpha = if (hovered) 0.2f else 0.1f))
             .hoverable(source).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(68.dp)) { cover() }
+        Box(Modifier.size(68.dp)) { cover(); if (list != null) FolderMenu(menu, list, full = true) { menu = false } }
         Spacer(Modifier.width(14.dp))
         Text(title, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         AnimatedVisibility(hovered, enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
@@ -320,20 +321,22 @@ private fun Shelf(title: String) {
 
 /** Tarjeta de estantería: al pasar el ratón se aclara y sube el botón verde. */
 @Composable
-fun Card(title: String, subtitle: String, cover: @Composable () -> Unit, artist: Boolean = false, onOpen: (() -> Unit)? = null, onPlay: () -> Unit) {
+fun Card(title: String, subtitle: String, cover: @Composable () -> Unit, artist: Boolean = false, onOpen: (() -> Unit)? = null, /** Si es una playlist tuya: clic derecho abre su menú. */ list: Long? = null, onPlay: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     // Al pasar el ratón la portada crece un poco y se despega del fondo
     val zoom by animateFloatAsState(if (hovered) 1.04f else 1f, tween(180))
     val cardBg by androidx.compose.animation.animateColorAsState(Color.White.copy(alpha = if (hovered) 0.08f else 0f), tween(160))
     Column(
-        Modifier.width(194.dp).clip(RoundedCornerShape(14.dp))
+        Modifier.onSecondary(if (list == null) null else ({ menu = true })).width(194.dp).clip(RoundedCornerShape(14.dp))
             .background(cardBg)
             .hoverable(source).pointerHoverIcon(PointerIcon.Hand)
             .clickable { (onOpen ?: onPlay)() }
             .padding(12.dp)
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
+            if (list != null) FolderMenu(menu, list, full = true) { menu = false }
             Box(Modifier.fillMaxSize().shadow(if (hovered) 14.dp else 5.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))) { cover() }
             androidx.compose.animation.AnimatedVisibility(
                 hovered, Modifier.align(Alignment.BottomEnd).padding(8.dp),
@@ -436,7 +439,14 @@ fun SearchScreen() {
         if (query.isBlank()) { value = emptyList(); artists = emptyList(); albums = emptyList(); return@produceState }
         delay(350)
         value = null
-        kotlinx.coroutines.coroutineScope {
+        // Un enlace pegado: el de una canción, esa canción; el de una playlist, a importarla
+        if ("http" in query) {
+            val link = query.trim(); artists = emptyList(); albums = emptyList()
+            val song = if (com.agomm.music.LinkImport.maybeSong(link)) com.agomm.music.LinkImport.song(link, com.agomm.music.AppLinks::song) else null
+            if (song != null) { value = listOf(song); return@produceState }
+            if (com.agomm.music.Importer.canImport(link)) { value = emptyList(); query = ""; Nav.pastedLink = link; Nav.showImport = true; return@produceState }
+        }
+        suspend fun look() = kotlinx.coroutines.coroutineScope {
             val a = async { YouTubeMusic.searchArtists(query.trim()) }
             val al = async { YouTubeMusic.searchAlbums(query.trim()) }
             val s = async { YouTubeMusic.searchSongs(query.trim(), 40).map { it.song } }
@@ -448,11 +458,14 @@ fun SearchScreen() {
             if (q.length >= 3 && artists.none { com.agomm.music.SongList.plain(it.name) == q }) artists = com.agomm.music.Podcasts.creators(query)
                 .filter { p -> artists.none { it.channelId == p.id } }.map { com.agomm.music.RelatedArtist(it.id, it.name, it.cover, tr("Canal de pódcasts")) } + artists
         }
+        look()
+        // YouTube frena la conexión: en cuanto deje, se busca sola
+        repeat(3) { if (value.isNullOrEmpty() && artists.isEmpty() && com.agomm.music.YtRest.resting()) { com.agomm.music.YtRest.pass(); look() } }
     }
     // Lo que hay en SoundCloud, cuando ya ha salido lo demás
     val cloud by produceState(emptyList<Song>(), query) {
         value = emptyList()
-        if (query.trim().length < 2) return@produceState
+        if (query.trim().length < 2 || "http" in query) return@produceState
         delay(900)
         value = com.agomm.music.SoundCloud.search(query.trim()).orEmpty().map { it.song }
     }
@@ -468,7 +481,7 @@ fun SearchScreen() {
     // Lo que buscas (y no cambias en un rato) se guarda en "Búsquedas recientes"
     LaunchedEffect(query) {
         delay(2500)
-        if ((results?.isNotEmpty() == true) || artists.isNotEmpty()) SearchHelp.remember(query)
+        if ("http" !in query && (results?.isNotEmpty() == true || artists.isNotEmpty())) SearchHelp.remember(query)
     }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -540,9 +553,11 @@ fun SearchScreen() {
                     }
                 }
             }
-            list.isEmpty() && artists.isEmpty() && cloud.isEmpty() -> Text(tr("No hemos encontrado nada para «{0}»", query), color = TextSub, modifier = Modifier.padding(horizontal = 24.dp))
+            list.isEmpty() && artists.isEmpty() && cloud.isEmpty() -> Text(com.agomm.music.YtRest.why() ?: tr("No hemos encontrado nada para «{0}»", query), color = TextSub, modifier = Modifier.padding(horizontal = 24.dp))
             else -> ScrollColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                 item { Column {
+                    // Faltan los de YouTube: que se sepa por qué
+                    if (list.isEmpty() && artists.isEmpty()) com.agomm.music.YtRest.why()?.let { Text(it, color = TextSub, fontSize = 14.sp, modifier = Modifier.padding(12.dp)) }
                     // Si buscas un artista (su nombre coincide), sale él como resultado principal
                     val norm = { t: String -> t.lowercase().filter { it.isLetterOrDigit() } }
                     val topArtist = artists.firstOrNull()?.takeIf { a ->
@@ -630,9 +645,9 @@ private fun TopResult(song: Song, onPlay: () -> Unit) {
 // ====================================================================== Playlist / Tus me gusta
 
 @Composable
-fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistId: Long?, curated: com.agomm.music.Curated? = null, downloads: Boolean = false) {
+fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistId: Long?, curated: com.agomm.music.Curated? = null, downloads: Boolean = false, history: Boolean = false) {
     // La cabecera toma el color de la portada de la lista
-    val color = if (liked) Color(0xFF5038A0) else animatedCoverColor(curated?.cover ?: songs.firstOrNull()?.thumbnailUrl, curated?.let { Color(it.color) } ?: colorFor(title))
+    val color = if (liked) Color(0xFF5038A0) else if (downloads) Color(0xFF12713A) else if (history) Color(0xFF2A4F75) else animatedCoverColor(curated?.cover ?: songs.firstOrNull()?.thumbnailUrl, curated?.let { Color(it.color) } ?: colorFor(title))
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val state = rememberLazyListState()
@@ -673,14 +688,20 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                 val isAlbum = curated?.key?.startsWith("album-") == true
                 if (isAlbum) Thumb(curated!!.cover, Modifier.size(200.dp).shadow(24.dp, RoundedCornerShape(12.dp)), 12.dp)
                 else if (curated != null) MixCover(curated, Modifier.size(200.dp))
-                else PlaylistCover(songs, Modifier.size(200.dp).shadow(24.dp, RoundedCornerShape(12.dp)), 12.dp, liked = liked)
+                // Las mismas que en la biblioteca
+                else if (downloads || history) Box(
+                    Modifier.size(200.dp).shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(if (downloads) listOf(Color(0xFF148A08), Color(0xFF1ED760)) else listOf(Color(0xFF1E3264), Color(0xFF477D95)))),
+                    contentAlignment = Alignment.Center
+                ) { Icon(if (downloads) Ico.DownloadForOffline else Ico.History, null, tint = Color.White, modifier = Modifier.size(76.dp)) }
+                else PlaylistCover(playlistId?.let { LibraryStore.playlist(it) }?.face ?: songs, Modifier.size(200.dp).shadow(24.dp, RoundedCornerShape(12.dp)), 12.dp, liked = liked)
                 Spacer(Modifier.width(24.dp))
                 Column {
                     val shareInfo = playlistId?.let { LibraryStore.shareInfo(it) }
                     Text(if (isAlbum) tr("Álbum") else if (curated?.key?.startsWith("share-") == true) tr("Playlist compartida") else if (curated?.key?.startsWith("genre-") == true) tr("Género") else if (curated != null) tr("Hecho para ti")
                         else if (shareInfo == null) "Playlist" else if (shareInfo.optInt("n", 1) > 1) tr("Playlist colaborativa · {0} personas", shareInfo.optInt("n")) else tr("Playlist compartida por enlace"),
                         color = TextMain, fontSize = 13.sp)
-                    Text(title, color = TextMain, fontSize = if (title.length > 20) 44.sp else 64.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    BigTitle(title, if (title.length > 20) 44 else 64, 2)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         if (curated != null) curated.subtitle + " · " + songsLabel(songs.size)
@@ -714,7 +735,9 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                         if (all) Ico.DownloadDone else Ico.Download,
                         if (all) tr("Descargada") else tr("Descargar"), size = 28.dp, active = all
                     ) {
-                        if (all) { com.agomm.music.Downloads.remove(songs); Nav.toast(tr("Quitada de Descargas")) }
+                        if (all) {
+                            (if (liked) com.agomm.music.KeepNew.LIKED else playlistId?.let(LibraryStore::cloudId))?.let(com.agomm.music.KeepNew::stop)
+                            com.agomm.music.Downloads.remove(songs); Nav.toast(tr("Quitada de Descargas")) }
                         else { com.agomm.music.Downloads.download(songs); Nav.toast(tr("Descargando ") + songsLabel(songs.size) + tr(" para escuchar sin conexión")) }
                     }
                     if (prog != null) Text("${prog.first}/${prog.second}", color = Green, fontSize = 12.sp)
@@ -764,11 +787,16 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                     Spacer(Modifier.width(8.dp))
                     Box {
                         var toFolder by remember { mutableStateOf(false) }
-                        HoverIcon(Ico.Folder, tr("Mover a una carpeta"), size = 24.dp) { toFolder = true }
+                        HoverIcon(Ico.MoreHoriz, tr("Fijar, descargar siempre o mover a una carpeta"), size = 24.dp) { toFolder = true }
                         FolderMenu(toFolder, playlistId) { toFolder = false }
                     }
                     HoverIcon(Ico.Edit, tr("Cambiar nombre"), size = 24.dp) { renaming = true }
                     HoverIcon(Ico.Delete, tr("Borrar playlist"), size = 24.dp) { confirmDelete = true }
+                }
+                if (liked) Box {
+                    var more by remember { mutableStateOf(false) }
+                    HoverIcon(Ico.MoreHoriz, tr("Más opciones"), size = 24.dp) { more = true }
+                    LikedMenu(more) { more = false }
                 }
                 Spacer(Modifier.weight(1f))
                 if (songs.size > 5) {
@@ -819,7 +847,10 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
         if (songs.isEmpty()) {
             item {
                 Text(
-                    if (liked) tr("Las canciones que te gusten en el móvil o aquí aparecerán en esta lista.") else tr("Esta playlist está vacía. Busca canciones y añádelas con clic derecho."),
+                    if (liked) tr("Las canciones que te gusten en el móvil o aquí aparecerán en esta lista.")
+                    else if (downloads) tr("Aún no has descargado nada. Clic derecho en una canción, o el botón de descargar de una lista, y la tendrás sin conexión.")
+                    else if (playlistId == null) tr("Aún no hay nada por aquí. Pon música y aparecerá en esta lista.")
+                    else tr("Esta playlist está vacía. Busca canciones y añádelas con clic derecho."),
                     color = TextSub, modifier = Modifier.padding(24.dp)
                 )
             }
@@ -846,7 +877,8 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                     Box(Modifier.weight(1f)) {
                         SongRow(s, i + 1, onPlay = { Player.play(shown, i, source = title) }, playlistId = playlistId,
                             picked = picking && s.id in pick.ids, picking = picking,
-                            onPick = { reach -> if (reach) pick.reach(listKey, s.id, shown.map { it.id }) else pick.toggle(listKey, s.id) })
+                            onPick = { reach -> if (reach) pick.reach(listKey, s.id, shown.map { it.id }) else pick.toggle(listKey, s.id) },
+                            dragged = { if (pick.list == listKey && s.id in pick.ids) shown.filter { it.id in pick.ids }.distinctBy { it.id } else listOf(s) })
                     }
                 }
             }
@@ -861,24 +893,27 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
             renaming = false
         }
     }
-    if (confirmDelete && playlistId != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            containerColor = Elevated,
-            title = { Text(tr("¿Borrar «{0}»?", title), color = TextMain, fontWeight = FontWeight.Bold) },
-            text = { Text(tr("Se borrará también en el móvil."), color = TextSub) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    LibraryStore.deletePlaylist(playlistId)
-                    Nav.back()
-                    Nav.toast(tr("Playlist borrada"))
-                }) { Text(tr("Borrar"), color = Color(0xFFE35A5A), fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancelar"), color = TextMain) } }
-        )
-    }
+    if (confirmDelete && playlistId != null) DeleteListDialog(playlistId, title) { confirmDelete = false }
 }
+
+/** Preguntar antes de borrar una playlist; si se está viendo, se vuelve atrás. */
+@Composable
+internal fun DeleteListDialog(id: Long, title: String, onClose: () -> Unit) =
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Elevated,
+        title = { Text(tr("¿Borrar «{0}»?", title), color = TextMain, fontWeight = FontWeight.Bold) },
+        text = { Text(tr("Se borrará también en el móvil."), color = TextSub) },
+        confirmButton = {
+            TextButton(onClick = {
+                onClose()
+                val undo = LibraryStore.removePlaylist(id)
+                if (Nav.screen == Screen.PlaylistView(id)) Nav.back()
+                Nav.toast(tr("Playlist borrada"), undo)
+            }) { Text(tr("Borrar"), color = Color(0xFFE35A5A), fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("Cancelar"), color = TextMain) } }
+    )
 
 @Composable
 fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {

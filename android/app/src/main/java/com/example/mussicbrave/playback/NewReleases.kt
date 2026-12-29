@@ -154,6 +154,7 @@ class NewReleasesJob : android.app.job.JobService() {
             runCatching { NewReleases.check(applicationContext) }
             runCatching { NewEpisodes.check(applicationContext) }
             runCatching { CleanDownloads.run(applicationContext) }
+            runCatching { OfflineDownloads.keepNew(applicationContext) }
             jobFinished(params, false)
         }
         return true

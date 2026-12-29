@@ -49,8 +49,27 @@ tasks.register<Copy>("bundle") {
     into(layout.buildDirectory.dir("bundle/lib"))
 }
 
+// El oído del asistente (packaging/Oido.cs), con el compilador que trae Windows. Sin él, la app sale sin asistente
+val voz by tasks.registering(Exec::class) {
+    val net = "C:/Windows/Microsoft.NET/Framework64/v4.0.30319"
+    val out = layout.buildDirectory.file("voz/voz/AgommMusicVoz.exe").get().asFile
+    onlyIf { file("$net/csc.exe").exists() }
+    inputs.files("packaging/Oido.cs", "packaging/Eco.cs", "packaging/logo.ico"); outputs.file(out)
+    doFirst { out.parentFile.mkdirs() }
+    commandLine("$net/csc.exe", "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/codepage:65001", "/win32icon:" + file("packaging/logo.ico").path, "/out:" + out.path, "/lib:$net/WPF", "/r:System.Speech.dll", file("packaging/Oido.cs").path, file("packaging/Eco.cs").path)
+}
+
 // Versión y dirección de las actualizaciones (sin claves privadas)
 tasks.named<ProcessResources>("processResources") {
+    dependsOn(voz)
+    from(layout.buildDirectory.dir("voz"))
     // En el código público no está public.json: se usa release.example.json (sin actualizaciones)
-    from(listOf("../AgommRelease/public.json", "../release.example.json").first { file(it).exists() }) { rename { "release.json" } }
+    // Una versión de prueba (AgommRelease/release.js) lleva su propio número
+    val trial = providers.gradleProperty("agommPrueba").orNull?.toInt() ?: 0
+    val code = providers.gradleProperty("agommCode").orNull; val label = providers.gradleProperty("agommName").orNull
+    inputs.property("prueba", "$trial $code $label")
+    from(listOf("../AgommRelease/public.json", "../release.example.json").first { file(it).exists() }) {
+        rename { "release.json" }
+        if (trial > 0) filter { l -> l.replace(Regex("\"code\": *\\d+"), "\"beta\": $trial, \"code\": $code").replace(Regex("\"name\": *\"[^\"]*\""), "\"name\": \"$label\"") }
+    }
 }

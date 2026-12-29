@@ -94,6 +94,7 @@ object Ico {
     val Widgets by GridView.let { lazyOf(it) }
     val List by ico("M8.8 6.5h11M8.8 12h11M8.8 17.5h11", "=M4.6 6.5h.01M4.6 12h.01M4.6 17.5h.01")
     val PhoneAndroid by ico(box(6.4, 2.9, 11.2, 18.2, 3.8), "M11 17.7h2")
+    val Car by ico("M4.8 11.2l1.5 -4.1A2.8 2.8 0 0 1 8.9 5.2h6.2a2.8 2.8 0 0 1 2.6 1.9l1.5 4.1", "M6 11.2h12a2.6 2.6 0 0 1 2.6 2.6v3.4H3.4v-3.4A2.6 2.6 0 0 1 6 11.2Z", "M5.8 17.4v1.8M18.2 17.4v1.8", "=M7.4 14.2h.01M16.6 14.2h.01")
     val Computer by ico(box(3.2, 4.4, 17.6, 12.0, 3.6), "M9 19.8h6")
     /** Pasar lo que suena al PC o al móvil: su pantalla, con una flecha que entra. */
     val SendToPc by ico(box(3.2, 4.0, 17.6, 12.8, 3.6), "M9 20h6M12 13.4V7.6M9.5 9.9L12 7.4l2.5 2.5")
@@ -150,6 +151,7 @@ object Ico {
     val Share by ico(dot(17.4, 5.8, 2.7), dot(6.6, 12.0, 2.7), dot(17.4, 18.2, 2.7), "M9 10.6l6 -3.4M9 13.4l6 3.4")
     val Link by ico(LINK)
     val LinkOff by ico(LINK, SLASH)
+    val SaveAlt by ico("M13.4 3.6H7.6a2.6 2.6 0 0 0 -2.6 2.6v11.6a2.6 2.6 0 0 0 2.6 2.6h8.8a2.6 2.6 0 0 0 2.6 -2.6V9.2zM13.2 3.8v5.6h5.6M12 11.8v5.2M9.8 14.9l2.2 2.2l2.2 -2.2")
     val Download by ico("M12 4v10.6M7.6 10.4L12 14.8l4.4 -4.4M4.4 16.4v1.4a2.6 2.6 0 0 0 2.6 2.6h10a2.6 2.6 0 0 0 2.6 -2.6v-1.4")
     val DownloadForOffline by ico(ring, "M12 7.2v6.6M9 11l3 3l3 -3M9 17h6")
     val DownloadDone by ico("M5.4 10.6l4.6 4.5L18.8 6.2M5 19.8h14")
@@ -174,5 +176,6 @@ object Ico {
     val Cloud by ico(CLOUD)
     val CloudOff by ico(CLOUD, SLASH)
     val Backup by ico(CLOUD, "M12 16.2v-4.8M9.7 13.4l2.3 -2.3l2.3 2.3")
+    val SignalCellular by ico("M4.6 19v-2.6", "M9.5 19v-5.6", "M14.5 19v-9", "M19.4 19V5.6")
     val Wifi by ico("M3.4 9.6a12.2 12.2 0 0 1 17.2 0M6.4 12.8a7.9 7.9 0 0 1 11.2 0M9.4 16a3.7 3.7 0 0 1 5.2 0", "=M12 19.2h.01")
 }

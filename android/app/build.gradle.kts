@@ -74,6 +74,7 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert:1.0.1")
     // Escáner de QR incluido en la app (no depende de Play Services) para vincular con el PC
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303") // el de Android no funciona fuera del móvil
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

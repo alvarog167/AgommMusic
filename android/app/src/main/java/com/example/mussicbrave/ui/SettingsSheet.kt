@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -89,7 +91,8 @@ fun SettingsSheet(
     onSyncPc: () -> Unit = {},
     onPcRemote: () -> Unit = {},
     onSpotifyAccount: () -> Unit = {},
-    onYtAccount: () -> Unit = {}
+    onYtAccount: () -> Unit = {},
+    onImportLink: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Confirmación antes de borrar (título, explicación, acción)
@@ -97,9 +100,10 @@ fun SettingsSheet(
     var showLicenses by remember { mutableStateOf(false) }
     var showWidgets by remember { mutableStateOf(false) }
     var askClear by remember { mutableStateOf(false) }
+    var find by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     SpotifySheet(onDismiss) { dismiss ->
-      androidx.activity.compose.BackHandler(page != null) { page = null }
+      androidx.activity.compose.BackHandler(page != null || find.isNotEmpty()) { if (page != null) page = null else find = "" }
       confirm?.let { (title, text, action) ->
           androidx.compose.material3.AlertDialog(
               onDismissRequest = { confirm = null },
@@ -153,11 +157,99 @@ fun SettingsSheet(
               confirmButton = { androidx.compose.material3.TextButton(onClick = { showWidgets = false }) { Text(tr("Cerrar"), color = Color.White) } }
           )
       }
+      val show: @Composable (SettingsPage) -> Unit = { p ->
+          when (p) {
+              SettingsPage.LOOK -> LookSettings(controller)
+              SettingsPage.SOUND -> SoundSettings(controller) { dismiss(onOpenEqualizer) }
+              SettingsPage.VOICE -> VoiceSettings(controller)
+              SettingsPage.STORAGE -> StorageSettings(cacheBytes, downloadBytes,
+                  onClearCache = { dismiss(onClearCache) },
+                  onClearDownloads = { confirm = Triple(tr("¿Borrar todas las descargas?"), tr("Las canciones descargadas dejarán de estar disponibles sin conexión. Tus playlists no se tocan."), onClearDownloads) })
+              SettingsPage.IMPORT -> SettingsCard {
+                  SettingAction(Ico.Link, tr("Importar con un enlace"), tr("Una playlist o un disco de Spotify, Deezer, Apple Music o YouTube")) { dismiss(onImportLink) }
+                  RowLine()
+                  SettingAction(Ico.LibraryMusic, tr("Importar desde YouTube Music"), tr("Tus playlists y tus Me gusta, con tu cuenta de Google")) { dismiss(onYtAccount) }
+                  RowLine()
+                  val ytLinked = remember { com.example.mussicbrave.YtMusicAccount.run { open(com.example.mussicbrave.YtMusicStore(context)); isSignedIn } }
+                  if (ytLinked) {
+                      SettingAction(Ico.LinkOff, tr("Desvincular YouTube Music"), tr("AgommMusic olvida tu cuenta de Google; lo ya importado se queda"), danger = true) {
+                          confirm = Triple(tr("¿Desvincular YouTube Music?"), tr("Lo que ya has importado se queda en tu biblioteca."), { com.example.mussicbrave.YtMusicAccount.forget() })
+                      }
+                      RowLine()
+                  }
+                  val spotifyLinked = remember { com.example.mussicbrave.SpotifyAccount.isSignedIn(context) }
+                  SettingAction(
+                      Ico.MusicNote,
+                      if (spotifyLinked) tr("Importar desde Spotify") else tr("Vincular tu cuenta de Spotify"),
+                      if (spotifyLinked) tr("Elige qué listas y Me gusta traer de tu cuenta") else tr("Entra con tu cuenta e importa tus listas y tus Me gusta")
+                  ) { dismiss(onSpotifyAccount) }
+                  if (spotifyLinked) RowLine()
+                  if (spotifyLinked) SettingAction(Ico.LinkOff, tr("Desvincular Spotify"), tr("AgommMusic olvida tu cuenta de Spotify; lo ya importado se queda"), danger = true) {
+                      confirm = Triple(tr("¿Desvincular Spotify?"), tr("Lo que ya has importado se queda en tu biblioteca."), {
+                          com.example.mussicbrave.SpotifyAccount.signOut(context)
+                      })
+                  }
+              }
+              SettingsPage.PC -> SettingsCard {
+                  val pcName = com.example.mussicbrave.PcLink.linkedName
+                  val linkScope = rememberCoroutineScope()
+                  var searching by remember { mutableStateOf(false) }
+                  var notFound by remember { mutableStateOf(false) }
+                  if (pcName == null) {
+                      if (com.example.mussicbrave.CloudAccount.email != null) {
+                          SettingAction(
+                              Ico.Computer, tr("Vincular con el PC"),
+                              if (searching) tr("Buscando tu PC…") else if (notFound) tr("No encuentro tu PC: ábrelo con la misma cuenta y vuelve a tocar aquí") else tr("Se vincula solo: abre AgommMusic en el PC con tu misma cuenta · toca para buscarlo ya")
+                          ) {
+                              if (!searching) linkScope.launch {
+                                  searching = true
+                                  com.example.mussicbrave.PcLink.linkWithAccount(context, force = true)
+                                  notFound = com.example.mussicbrave.PcLink.linkedName == null
+                                  searching = false
+                              }
+                          }
+                      } else SettingAction(
+                          Ico.Computer, tr("Vincular con el PC"),
+                          tr("Entra con tu cuenta y se vincula solo con tu PC")
+                      ) { }
+                  } else {
+                      val last = com.example.mussicbrave.PcLink.lastSync
+                      SettingAction(
+                          Ico.Computer, tr("Vinculado con ") + pcName,
+                          (if (com.example.mussicbrave.PcLink.online) (when {
+                              com.example.mussicbrave.PcLink.viaRelay -> tr("Conectado por internet (buzón cifrado) · ")
+                              else -> tr("Conectado en casa · ")
+                          }) else "") +
+                          (if (last == 0L) tr("Aún sin sincronizar") else tr("Última vez: ") + java.text.SimpleDateFormat("d MMM HH:mm", com.example.mussicbrave.Lang.locale).format(java.util.Date(last))) +
+                              tr(" · toca para sincronizar ya")
+                      ) { onSyncPc() }
+                      RowLine()
+                      SettingAction(Ico.SettingsRemote, tr("Mando del PC"), tr("Mira qué suena en el PC y contrólalo desde aquí")) { dismiss(onPcRemote) }
+                      RowLine()
+                      SettingAction(Ico.LinkOff, tr("Desvincular el PC"), tr("El PC deja de recibir tus cambios"), danger = true) {
+                          confirm = Triple(tr("¿Desvincular ") + pcName + "?", tr("Tu biblioteca no se toca. No se volverá a vincular solo hasta que pulses «Vincular con el PC»."), {
+                              com.example.mussicbrave.PcLink.unlink(context, manual = true)
+                          })
+                      }
+                  }
+              }
+              SettingsPage.LIBRARY -> LibrarySettings(
+                  onExportBackup = { dismiss(onExportBackup) }, onRestoreBackup = { dismiss(onRestoreBackup) },
+                  onClearHistory = { confirm = Triple(tr("¿Borrar el historial?"), tr("Se vaciará «Escuchado recientemente». Tus playlists y me gusta no se tocan."), onClearHistory) },
+                  onClearLibrary = { askClear = true }, onCleanLibrary = { dismiss(onCleanLibrary) })
+              SettingsPage.ABOUT -> AboutSettings(onDismiss) { showLicenses = true }
+          }
+      }
       AnimatedContent(page, Modifier.fillMaxSize(), transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "ajustes") { p ->
         Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 24.dp)) {
             if (p == null) {
                 Text(tr("Ajustes"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp, modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 16.dp))
                 if (com.example.mussicbrave.CloudAccount.available) AccountRow { dismiss { com.example.mussicbrave.CloudAccount.showSheet = true } }
+                SettingsFinder(find) { find = it }
+                if (find.isNotBlank()) {
+                    FoundSettings(find, show)
+                    return@Column
+                }
                 UpdateBanner()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile(Ico.Insights, tr("Tu resumen"), Modifier.weight(1f)) { dismiss(onOpenStats) }
@@ -180,78 +272,7 @@ fun SettingsSheet(
                     Spacer(Modifier.width(4.dp))
                     Text(tr(p.title), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
                 }
-                when (p) {
-                    SettingsPage.LOOK -> LookSettings(controller)
-                    SettingsPage.SOUND -> SoundSettings(controller) { dismiss(onOpenEqualizer) }
-                    SettingsPage.VOICE -> VoiceSettings(controller)
-                    SettingsPage.STORAGE -> StorageSettings(cacheBytes, downloadBytes,
-                        onClearCache = { dismiss(onClearCache) },
-                        onClearDownloads = { confirm = Triple(tr("¿Borrar todas las descargas?"), tr("Las canciones descargadas dejarán de estar disponibles sin conexión. Tus playlists no se tocan."), onClearDownloads) })
-                    SettingsPage.IMPORT -> SettingsCard {
-                        SettingAction(Ico.LibraryMusic, tr("Importar desde YouTube Music"), tr("Tus playlists y tus Me gusta, con tu cuenta de Google")) { dismiss(onYtAccount) }
-                        RowLine()
-                        val spotifyLinked = remember { com.example.mussicbrave.SpotifyAccount.isSignedIn(context) }
-                        SettingAction(
-                            Ico.MusicNote,
-                            if (spotifyLinked) tr("Importar desde Spotify") else tr("Vincular tu cuenta de Spotify"),
-                            if (spotifyLinked) tr("Elige qué listas y Me gusta traer de tu cuenta") else tr("Entra con tu cuenta e importa tus listas y tus Me gusta")
-                        ) { dismiss(onSpotifyAccount) }
-                        if (spotifyLinked) RowLine()
-                        if (spotifyLinked) SettingAction(Ico.LinkOff, tr("Desvincular Spotify"), tr("AgommMusic olvida tu cuenta de Spotify; lo ya importado se queda"), danger = true) {
-                            confirm = Triple(tr("¿Desvincular Spotify?"), tr("Lo que ya has importado se queda en tu biblioteca."), {
-                                com.example.mussicbrave.SpotifyAccount.signOut(context)
-                            })
-                        }
-                    }
-                    SettingsPage.PC -> SettingsCard {
-                        val pcName = com.example.mussicbrave.PcLink.linkedName
-                        val linkScope = rememberCoroutineScope()
-                        var searching by remember { mutableStateOf(false) }
-                        var notFound by remember { mutableStateOf(false) }
-                        if (pcName == null) {
-                            if (com.example.mussicbrave.CloudAccount.email != null) {
-                                SettingAction(
-                                    Ico.Computer, tr("Vincular con el PC"),
-                                    if (searching) tr("Buscando tu PC…") else if (notFound) tr("No encuentro tu PC: ábrelo con la misma cuenta y vuelve a tocar aquí") else tr("Se vincula solo: abre AgommMusic en el PC con tu misma cuenta · toca para buscarlo ya")
-                                ) {
-                                    if (!searching) linkScope.launch {
-                                        searching = true
-                                        com.example.mussicbrave.PcLink.linkWithAccount(context, force = true)
-                                        notFound = com.example.mussicbrave.PcLink.linkedName == null
-                                        searching = false
-                                    }
-                                }
-                            } else SettingAction(
-                                Ico.Computer, tr("Vincular con el PC"),
-                                tr("Entra con tu cuenta y se vincula solo con tu PC")
-                            ) { }
-                        } else {
-                            val last = com.example.mussicbrave.PcLink.lastSync
-                            SettingAction(
-                                Ico.Computer, tr("Vinculado con ") + pcName,
-                                (if (com.example.mussicbrave.PcLink.online) (when {
-                                    com.example.mussicbrave.PcLink.viaRelay -> tr("Conectado por internet (buzón cifrado) · ")
-                                    else -> tr("Conectado en casa · ")
-                                }) else "") +
-                                (if (last == 0L) tr("Aún sin sincronizar") else tr("Última vez: ") + java.text.SimpleDateFormat("d MMM HH:mm", com.example.mussicbrave.Lang.locale).format(java.util.Date(last))) +
-                                    tr(" · toca para sincronizar ya")
-                            ) { onSyncPc() }
-                            RowLine()
-                            SettingAction(Ico.SettingsRemote, tr("Mando del PC"), tr("Mira qué suena en el PC y contrólalo desde aquí")) { dismiss(onPcRemote) }
-                            RowLine()
-                            SettingAction(Ico.LinkOff, tr("Desvincular el PC"), tr("El PC deja de recibir tus cambios"), danger = true) {
-                                confirm = Triple(tr("¿Desvincular ") + pcName + "?", tr("Tu biblioteca no se toca. No se volverá a vincular solo hasta que pulses «Vincular con el PC»."), {
-                                    com.example.mussicbrave.PcLink.unlink(context, manual = true)
-                                })
-                            }
-                        }
-                    }
-                    SettingsPage.LIBRARY -> LibrarySettings(
-                        onExportBackup = { dismiss(onExportBackup) }, onRestoreBackup = { dismiss(onRestoreBackup) },
-                        onClearHistory = { confirm = Triple(tr("¿Borrar el historial?"), tr("Se vaciará «Escuchado recientemente». Tus playlists y me gusta no se tocan."), onClearHistory) },
-                        onClearLibrary = { askClear = true }, onCleanLibrary = { dismiss(onCleanLibrary) })
-                    SettingsPage.ABOUT -> AboutSettings(onDismiss) { showLicenses = true }
-                }
+                show(p)
             }
         }
       }
@@ -273,9 +294,9 @@ private enum class SettingsPage(val title: String, val icon: ImageVector) {
     fun now(c: android.content.Context, p: PlayerController, bytes: Long): String = when (this) {
         LOOK -> tr(com.example.mussicbrave.ui.theme.Accent.name) + " · " + coverModeName(p.coverMode) + " · " + when (com.example.mussicbrave.Lang.chosen) { "es" -> "Español"; "en" -> "English"; else -> tr("Idioma automático") }
         SOUND -> tr("Calidad {0}", tr(listOf(es("baja"), es("normal"), es("alta"))[p.audioQuality.coerceIn(0, 2)])) + " · " + if (p.crossfadeSeconds == 0) tr("sin fundido") else tr("fundido de {0} s", p.crossfadeSeconds)
-        VOICE -> if (Assistant.on) tr("Activado · di «{0}»", Assistant.name) else tr("Desactivado")
+        VOICE -> if (Assistant.on && Assistant.carOnly) tr("Activado · solo con Android Auto") else if (Assistant.on) tr("Activado · di «{0}»", Assistant.name) else tr("Desactivado")
         STORAGE -> tr("{0} ocupados", formatBytes(bytes)) + if (com.example.mussicbrave.playback.OfflineDownloads.wifiOnly) tr(" · solo con Wi-Fi") else ""
-        IMPORT -> tr("Desde YouTube Music o Spotify")
+        IMPORT -> tr("Desde YouTube Music, Spotify, Deezer o Apple Music")
         PC -> com.example.mussicbrave.PcLink.linkedName?.let { tr("Vinculado con ") + it } ?: tr("Sin vincular")
         LIBRARY -> com.example.mussicbrave.Backup.lastAutoBackup(c).let { if (it == 0L) tr("Aún no hay copia") else tr("Última copia: {0}", day(it)) }
         ABOUT -> tr("Versión ") + com.example.mussicbrave.BuildConfig.VERSION_NAME
@@ -334,6 +355,10 @@ private fun SoundSettings(controller: PlayerController, onEqualizer: () -> Unit)
                 else -> tr("Alta · el mejor sonido (unos 75 MB por hora)")
             }
         ) { Chips(listOf(0 to tr("Baja"), 1 to "Normal", 2 to tr("Alta")), controller.audioQuality) { controller.updateAudioQuality(it) } }
+        RowLine()
+        SettingBlock(Ico.SignalCellular, tr("Con datos móviles"), if (controller.mobileQuality < 0) tr("La misma calidad que con Wi-Fi") else tr("Cambia sola al salir de casa; lo ya empezado sigue igual")) {
+            Chips(listOf(-1 to tr("La misma"), 0 to tr("Baja"), 1 to "Normal", 2 to tr("Alta")), controller.mobileQuality) { controller.updateMobileQuality(it) }
+        }
         RowLine()
         SettingAction(Ico.Equalizer, tr("Ecualizador"), tr("Graves, agudos y el sonido a tu gusto"), onClick = onEqualizer)
         RowLine()
@@ -394,6 +419,11 @@ private fun VoiceSettings(controller: PlayerController) {
         ) { if (it) on() else Assistant.turn(context, false) }
         if (Assistant.trained) {
             RowLine()
+            SettingSwitch(
+                Ico.Car, tr("Solo con Android Auto"),
+                tr("Espera su nombre solo con el móvil conectado al coche. El resto del tiempo no usa el micrófono y le hablas con los botones"), Assistant.carOnly
+            ) { Assistant.updateCarOnly(context, it) }
+            RowLine()
             SettingBlock(
                 Ico.Tune, tr("Cuándo responde"),
                 when (Assistant.care) {
@@ -416,7 +446,8 @@ private fun VoiceSettings(controller: PlayerController) {
             SettingAction(Ico.Refresh, tr("Volver a enseñarle el nombre"), if (Assistant.stale) tr("Ahora oye mejor con música, pero necesita oírte otra vez") else tr("Si no te reconoce o la va a usar otra persona"), onClick = again)
         }
     }
-    Note(tr("Escucha con la app abierta o mientras suena música, y gasta algo más de batería. Con la música muy alta le cuesta más oírte. Verás el punto verde de Android. Su nombre lo reconoce tu móvil sin internet; lo que pides después lo entiende el reconocimiento de voz del móvil."))
+    Note(if (Assistant.carOnly) tr("Escucha mientras Android Auto está conectado, y solo entonces verás el punto verde de Android. Si al subir al coche no te oye, dale a la música en su pantalla. Su nombre lo reconoce tu móvil sin internet; lo que pides después lo entiende el reconocimiento de voz del móvil.")
+    else tr("Escucha con la app abierta o mientras suena música, y gasta algo más de batería. Con la música muy alta le cuesta más oírte. Verás el punto verde de Android. Su nombre lo reconoce tu móvil sin internet; lo que pides después lo entiende el reconocimiento de voz del móvil."))
     SettingsSection(tr("Qué puedes pedir"))
     SettingsCard {
         assistantIdeas().forEachIndexed { i, (icon, text) -> if (i > 0) RowLine(); SettingRow(icon, text, "") }
@@ -441,7 +472,7 @@ private fun VoiceSettings(controller: PlayerController) {
 }
 
 @Composable
-private fun Note(text: String) = Text(text, color = SpotifyTextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 12.dp))
+private fun Note(text: String) = if (LocalFind.current != null) Unit else Text(text, color = SpotifyTextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 12.dp))
 
 /** Lo que marcaste como «No me interesa», para volver a verlo recomendado si cambias de idea. */
 @Composable
@@ -477,6 +508,7 @@ private fun HiddenRow() {
 private fun StorageSettings(cacheBytes: Long, downloadBytes: Long, onClearCache: () -> Unit, onClearDownloads: () -> Unit) {
     val context = LocalContext.current
     var wifiOnly by remember { mutableStateOf(com.example.mussicbrave.playback.OfflineDownloads.wifiOnly) }
+    var withLyrics by remember { mutableStateOf(com.example.mussicbrave.playback.OfflineDownloads.withLyrics) }
     var offlineMixes by remember { mutableStateOf(com.example.mussicbrave.playback.OfflineMixes.enabled(context)) }
     var cacheMax by remember { mutableStateOf(com.example.mussicbrave.playback.AudioCache.maxBytes(context)) }
     SettingsSection(tr("Descargas"))
@@ -489,6 +521,11 @@ private fun StorageSettings(cacheBytes: Long, downloadBytes: Long, onClearCache:
         SettingSwitch(Ico.DownloadForOffline, tr("Mixes sin conexión"), tr("Cada día se bajan solos con Wi-Fi los 5 primeros (unos 400 MB) y se borran los de ayer"), offlineMixes) {
             offlineMixes = it
             com.example.mussicbrave.playback.OfflineMixes.change(context, it)
+        }
+        RowLine()
+        SettingSwitch(Ico.Lyrics, tr("Guardar también la letra"), tr("Al descargar una canción se guarda su letra, para verla sin conexión. Ocupa muy poco"), withLyrics) {
+            withLyrics = it
+            com.example.mussicbrave.playback.OfflineDownloads.withLyrics = it
         }
         RowLine()
         CleanDownloadsBlock()
@@ -587,6 +624,12 @@ private fun AboutSettings(onDismiss: () -> Unit, onLicenses: () -> Unit) {
             WhatsNew.reopen = true
             onDismiss()
         }
+        if (com.example.mussicbrave.Updater.trialNumber > 0 && com.example.mussicbrave.CloudAccount.email != null) {
+            var writing by remember { mutableStateOf(false) }
+            RowLine()
+            SettingAction(Ico.Edit, tr("¿Qué tal la prueba?"), tr("Cuenta qué falla o qué cambiarías: le llega al autor")) { writing = true }
+            if (writing) TrialDialog { writing = false }
+        }
     }
     SettingsSection(tr("En el coche"))
     SettingsCard {
@@ -657,31 +700,82 @@ private fun QuickTile(icon: ImageVector, label: String, modifier: Modifier, onCl
     ) {
         Icon(icon, null, tint = SpotifyGreen, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(8.dp))
-        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            label, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 13.sp, 0.5.sp) // con la letra grande del móvil no cabía
+        )
     }
 }
 
 private val CardColor = Color.White.copy(alpha = 0.06f)
 private val DangerColor = Color(0xFFF0706E)
+// ---------------------------------------------------------------------- Buscar
+
+/** Lo que se está buscando en Ajustes y cuántas filas salen. null: no se busca, sale todo. */
+private class Find(text: String) {
+    val words = plain(text).split(' ').filter { it.isNotEmpty() }
+    var shown by mutableIntStateOf(0)
+    fun fits(title: String, subtitle: String) = plain("$title $subtitle").let { t -> words.all { it in t } }
+
+    companion object {
+        fun plain(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).filter { it.isLetterOrDigit() || it == ' ' }
+    }
+}
+
+private val LocalFind = androidx.compose.runtime.compositionLocalOf<Find?> { null }
+
+/** Si esa fila sale: sin buscar, siempre. */
+@Composable
+private fun wanted(title: String, subtitle: String): Boolean {
+    val find = LocalFind.current ?: return true
+    val yes = find.fits(title, subtitle)
+    if (yes) androidx.compose.runtime.DisposableEffect(find) { find.shown++; onDispose { find.shown-- } }
+    return yes
+}
+
+@Composable
+private fun SettingsFinder(text: String, onText: (String) -> Unit) =
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(CardColor).padding(start = 16.dp, end = 4.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ico.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(20.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            text, onText, Modifier.weight(1f).padding(horizontal = 12.dp), singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(SpotifyGreen),
+            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (text.isEmpty()) Text(tr("Buscar en Ajustes"), color = SpotifyTextSecondary, fontSize = 15.sp, maxLines = 1); inner() } }
+        )
+        if (text.isNotEmpty()) IconButton(onClick = { onText("") }) { Icon(Ico.Close, tr("Borrar"), tint = SpotifyTextSecondary, modifier = Modifier.size(18.dp)) }
+    }
+
+/** Los ajustes que coinciden, de todos los apartados, y ya se pueden tocar aquí mismo. */
+@Composable
+private fun FoundSettings(text: String, show: @Composable (SettingsPage) -> Unit) {
+    val find = remember(text) { Find(text) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalFind provides find) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardColor)) { SettingsPage.entries.forEach { show(it) } }
+    }
+    if (find.shown == 0) Text(tr("No hay ningún ajuste con «{0}»", text.trim()), color = SpotifyTextSecondary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+}
+
 /** Donde empieza el texto de las filas: lo que va debajo se alinea con él. */
 private val TextStart = 56.dp
 
 @Composable
 private fun SettingsSection(title: String) {
-    Text(title, color = SpotifyTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 32.dp, end = 20.dp, top = 20.dp, bottom = 8.dp))
+    if (LocalFind.current == null) Text(title, color = SpotifyTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 32.dp, end = 20.dp, top = 20.dp, bottom = 8.dp))
 }
 
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardColor)) { content() }
+    if (LocalFind.current != null) content() // buscando, van todas juntas en una sola
+    else Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardColor)) { content() }
 }
 
 @Composable
-private fun RowLine() { HorizontalDivider(Modifier.padding(start = TextStart), thickness = 0.5.dp, color = Color.White.copy(alpha = 0.08f)) }
+private fun RowLine() { if (LocalFind.current == null) HorizontalDivider(Modifier.padding(start = TextStart), thickness = 0.5.dp, color = Color.White.copy(alpha = 0.08f)) }
 
 /** Lo común a todas las filas: icono, título y explicación, con lo que toque a la derecha. */
 @Composable
 private fun SettingRow(icon: ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier, danger: Boolean = false, end: @Composable () -> Unit = {}) {
+    if (!wanted(title, subtitle)) return
     Row(modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = if (danger) DangerColor else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
@@ -701,9 +795,9 @@ private fun SettingAction(icon: ImageVector, title: String, subtitle: String, da
 
 @Composable
 private fun SettingSwitch(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) =
-    SettingRow(icon, title, subtitle, Modifier.clickable { onChange(!checked) }) {
+    SettingRow(icon, title, subtitle, Modifier.toggleable(checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)) {
         Switch(
-            checked, onChange, Modifier.padding(start = 12.dp),
+            checked, null, Modifier.padding(start = 12.dp),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White, checkedTrackColor = SpotifyGreen, uncheckedThumbColor = Color(0xFFDADADA),
                 uncheckedTrackColor = Color(0xFF565656), uncheckedBorderColor = Color.Transparent
@@ -715,7 +809,7 @@ private fun SettingSwitch(icon: ImageVector, title: String, subtitle: String, ch
 @Composable
 private fun SettingBlock(icon: ImageVector, title: String, subtitle: String, value: String? = null, content: @Composable () -> Unit) {
     SettingRow(icon, title, subtitle) { if (value != null) Text(value, color = SpotifyGreen, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp)) }
-    Box(Modifier.fillMaxWidth().padding(start = TextStart, end = 16.dp, bottom = 14.dp)) { content() }
+    if (wanted(title, subtitle)) Box(Modifier.fillMaxWidth().padding(start = TextStart, end = 16.dp, bottom = 14.dp)) { content() }
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -724,6 +818,44 @@ private fun <T> Chips(options: List<Pair<T, String>>, chosen: T, onChoose: (T) -
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (v, n) -> com.example.mussicbrave.ui.components.SpotifyChip(n, v == chosen, { onChoose(v) }) }
     }
+}
+
+/** Lo que quiera contar quien prueba una versión antes que los demás. */
+@Composable
+private fun TrialDialog(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    val ready = text.trim().length >= 3 && !sending
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Color(0xFF282828),
+        title = { Text(tr("¿Qué tal la prueba?"), color = Color.White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(tr("Se manda con tu correo y tu versión ({0}), y nada más.", com.example.mussicbrave.BuildConfig.VERSION_NAME), color = SpotifyTextSecondary, fontSize = 13.sp)
+                androidx.compose.material3.OutlinedTextField(
+                    value = text, onValueChange = { text = it.take(1500) }, minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(tr("Qué hacías y qué ha pasado"), color = SpotifyTextSecondary) },
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = SpotifyGreen, focusedBorderColor = SpotifyGreen
+                    )
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = ready, onClick = {
+                sending = true
+                scope.launch {
+                    val bad = com.example.mussicbrave.CloudAccount.sayTrial(text.trim()); sending = false
+                    android.widget.Toast.makeText(context, bad ?: tr("Enviado, gracias"), android.widget.Toast.LENGTH_SHORT).show()
+                    if (bad == null) onClose()
+                }
+            }) { Text(tr("Enviar"), color = if (ready) SpotifyGreen else Color.White.copy(alpha = 0.3f), fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text(tr("Cancelar"), color = Color.White) } }
+    )
 }
 
 /** Borrarlo todo no tiene vuelta atrás: hay que escribir la palabra. */

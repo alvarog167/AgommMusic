@@ -171,6 +171,11 @@ object LibraryStore {
         }
     }
 
+    /** La que ya tienes de una importación anterior, para añadirle lo nuevo en vez de hacer otra copia. Las compartidas con amigos no se tocan. */
+    fun alreadyImported(name: String, songs: List<Song>, link: String = ""): Playlist? =
+        (if (link.isBlank()) null else playlists.firstOrNull { p -> shareInfo(p.id) == null && Origins.of(cloudId(p.id)) == link.trim() })
+        ?: playlists.firstOrNull { p -> p.name == name && shareInfo(p.id) == null && SongList.sameList(p.songs.map { it.id }, songs.map { it.id }) }
+
     fun createPlaylist(name: String): Long {
         val uid = java.util.UUID.randomUUID().toString().replace("-", "")
         val id = idOf(uid)
@@ -179,6 +184,18 @@ object LibraryStore {
     }
 
     fun renamePlaylist(id: Long, name: String) { uidOf(id)?.let { addOp(JSONObject().put("type", "rename").put("pl", it).put("name", name)) } }
+    /** La borra y devuelve cómo recuperarla, con sus canciones, en su carpeta y fijada si lo estaba. */
+    fun removePlaylist(id: Long): () -> Unit {
+        val list = playlist(id) ?: return {}
+        val uid = uidOf(id); val folder = uid?.let { Folders.placed()[it] }; val pinned = Pins.has(uid); val face = Faces.of(uid); val from = Origins.of(uid)
+        uid?.let(KeepNew::stop)
+        deletePlaylist(id)
+        return {
+            val again = createPlaylist(list.name)
+            addManyToPlaylist(again, list.songs)
+            uidOf(again)?.let { from?.let { l -> Origins.set(it, l) }; if (folder != null) Folders.put(it, folder); if (pinned) Pins.set(it, true); if (face != null) Faces.set(it, face) }
+        }
+    }
     fun deletePlaylist(id: Long) { uidOf(id)?.let { addOp(JSONObject().put("type", "delete").put("pl", it)) } }
     fun follow(a: RelatedArtist, on: Boolean) = addOp(
         if (on) JSONObject().put("type", "follow").put("artistId", a.channelId).put("name", a.name).put("avatar", a.thumbnailUrl ?: "")

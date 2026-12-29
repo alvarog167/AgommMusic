@@ -165,3 +165,12 @@ fun putBack(now: List<Song>, before: List<Song>, song: Song): List<Song> {
     val at = before.take(before.indexOfFirst { it.id == song.id }).asReversed().firstNotNullOfOrNull { p -> now.indexOfFirst { it.id == p.id }.takeIf { it >= 0 } }?.plus(1) ?: 0
     return now.take(at) + song + now.drop(at)
 }
+
+private val imageHosts = listOf("ytimg.com", "googleusercontent.com", "ggpht.com", "gstatic.com", "youtube.com", "scdn.co", "sndcdn.com")
+
+/** Solo portadas por https de los servicios de música: nada que llegue de fuera (un archivo, la cuenta) puede hacer que el móvil abra otra dirección. */
+fun safeImage(url: String): String? {
+    val u = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+    val h = u.host?.lowercase() ?: return null
+    return url.takeIf { u.scheme == "https" && u.userInfo == null && (u.port == -1 || u.port == 443) && imageHosts.any { h == it || h.endsWith(".$it") } }
+}

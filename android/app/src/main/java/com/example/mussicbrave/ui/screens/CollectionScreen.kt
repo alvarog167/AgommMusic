@@ -195,6 +195,8 @@ fun CollectionScreen(
     val suggestions = rawSuggestions?.filter { it.id !in addedSuggestions }
     // ---- Editar el orden de tus playlists arrastrando (como "Editar playlist" en Spotify)
     var editOrder by remember(collection.key) { mutableStateOf(false) }
+    // Con qué nombre se apunta si está siempre descargada
+    val keepId = when (collection) { is MusicCollection.Liked -> com.example.mussicbrave.KeepNew.LIKED; is MusicCollection.UserPlaylist -> library.uids[collection.id]; else -> null }
     var orderList by remember(collection.key, editOrder) { mutableStateOf(songs.orEmpty().distinctBy { it.id }) }
     val reorderState = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
         val fromId = (from.key as? String)?.removePrefix("ed-") ?: return@rememberReorderableLazyListState
@@ -267,7 +269,8 @@ fun CollectionScreen(
                             is MusicCollection.Mix -> MixCover(collection.category, coverModifier)
                             is MusicCollection.Curated if collection.style != null -> MadeForYouCover(collection.style, coverModifier.clip(coverShape), animated = true)
                             is MusicCollection.UserPlaylist, is MusicCollection.Curated, is MusicCollection.Artist -> MosaicCover(
-                                songs.orEmpty().map { it.thumbnailUrl }.distinct().take(4), coverModifier, coverShape
+                                (collection as? MusicCollection.UserPlaylist)?.let { com.example.mussicbrave.Faces.of(library.uids[it.id]) }?.let(::listOf)
+                                    ?: songs.orEmpty().map { it.thumbnailUrl }.distinct().take(4), coverModifier, coverShape
                             )
                             is MusicCollection.YtPlaylist -> Artwork(
                                 collection.thumbnailUrl ?: songs?.firstOrNull()?.thumbnailUrl, coverModifier, coverShape
@@ -342,7 +345,7 @@ fun CollectionScreen(
                                 DownloadButton(
                                     songs = songs,
                                     onDownload = { actions.download(songs) },
-                                    onRemove = { actions.removeDownload(songs) }
+                                    onRemove = { keepId?.let(com.example.mussicbrave.KeepNew::stop); actions.removeDownload(songs) }
                                 )
                             }
                             if (collection is MusicCollection.Downloads) {
@@ -370,6 +373,13 @@ fun CollectionScreen(
                                 }) {
                                     Icon(Ico.SendToPc, tr("Escuchar en el PC"), tint = if (com.example.mussicbrave.PcLink.online) com.example.mussicbrave.ui.theme.SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(26.dp))
                                 }
+                            }
+                            if (collection is MusicCollection.Liked) {
+                                var more by remember { mutableStateOf(false) }
+                                IconButton(onClick = { more = true }) { Icon(Ico.MoreHoriz, tr("Opciones"), tint = SpotifyTextSecondary) }
+                                if (more) com.example.mussicbrave.ui.LikedOptionsSheet(keepId in com.example.mussicbrave.KeepNew.on, { on ->
+                                    com.example.mussicbrave.ui.keepList(com.example.mussicbrave.KeepNew.LIKED, library.liked, on) { actions.notify(it, null) }
+                                }) { more = false }
                             }
                             if (collection is MusicCollection.UserPlaylist) {
                                 IconButton(onClick = {
@@ -702,7 +712,7 @@ private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: In
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (text.isEmpty()) Text(tr("Buscar en la lista"), color = SpotifyTextSecondary, fontSize = 13.sp)
+                        if (text.isEmpty()) Text(tr("Buscar en la lista"), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         inner()
                     }
                 }

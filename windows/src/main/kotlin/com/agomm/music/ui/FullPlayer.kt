@@ -115,6 +115,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                         PlayCircleButton(Player.isPlaying, 60.dp, Player.isLoading && Player.isPlaying) { Player.toggle() }
                         ControlIcon(Ico.SkipNext, tr("Siguiente"), 30.dp) { Player.next() }
                         if (episode) JumpButton(30) else RepeatButton(Player.repeat, 22.dp, Color.White.copy(alpha = 0.8f)) { Player.cycleRepeat() }
+                        SpeedButton(Color.White.copy(alpha = 0.8f))
                         SleepTimerButton(Color.White.copy(alpha = 0.8f))
                     }
                 }
@@ -187,7 +188,7 @@ private fun BigLyrics(song: Song, scale: Float) {
         when {
             l == null -> Text(tr("Buscando la letra…"), color = Color.White.copy(alpha = 0.45f), style = look.style.copy(fontSize = (size * 0.7f).sp), modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
             !l.isSynced -> Column(Modifier.fillMaxSize().smoothVerticalScroll().padding(start = 24.dp, top = 90.dp, end = 48.dp, bottom = 90.dp)) { Text(l.plain, style = look.plainStyle()) }
-            else -> LyricsView(l, remember { LyricsClock() }, look, Modifier.fillMaxSize()) { Player.seek(it) }
+            else -> LyricsView(l, remember { LyricsClock() }, look, Modifier.fillMaxSize(), hidden = 0.1f, onHold = { shareLyric(song, l, it) }) { Player.seek(it) }
         }
     }
 }

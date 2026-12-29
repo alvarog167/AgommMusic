@@ -35,6 +35,17 @@ import java.io.File
 
 private var startMinimized = false
 
+/**
+ * En algún PC, al dormirse la pantalla o cambiar de gráfica, dibujar con Direct3D cierra la app de golpe y Java deja
+ * escrito por qué («hs_err_pid…log») en su carpeta. Si ha pasado hace poco, desde entonces se dibuja con OpenGL.
+ */
+internal object DrawingCrash {
+    fun found(dir: java.io.File, now: Long = System.currentTimeMillis()): Boolean = runCatching {
+        dir.listFiles { f -> f.name.startsWith("hs_err_pid") && f.name.endsWith(".log") && now - f.lastModified() < 90L * 86400_000 }.orEmpty()
+            .any { f -> f.useLines { l -> l.take(120).any { "org.jetbrains.skiko" in it && ("Direct3D" in it || "directx" in it.lowercase()) } } }
+    }.getOrDefault(false)
+}
+
 fun main(args: Array<String>) {
     startMinimized = "--minimized" in args
     // Registro de errores (sin consola no se verían): %LOCALAPPDATA%\AgommMusic\agommmusic.log
@@ -47,10 +58,12 @@ fun main(args: Array<String>) {
         System.setOut(out)
         Thread.setDefaultUncaughtExceptionHandler { t, e -> out.println("Error en " + t.name); e.printStackTrace(out); runCatching { CrashReport.report(e, t.name) } }
     }
+    if (DrawingCrash.found(java.io.File("").absoluteFile)) System.setProperty("skiko.renderApi", "OPENGL")
     // Solo una ventana: si ya está abierta, la mostramos y salimos
     // Enlace agomm://p/… (botón «Abrir en AgommMusic» de una playlist compartida)
     val openLink = args.firstOrNull { AppLinks.ours(it) }
     if (System.getenv("AGOMM_TEST") == null && LinkServer.focusExisting(openLink)) return
+    YtSetup.init(java.io.File(AppDirs.data, "youtube.json"), Updater::youtube, Updater::verify) {}
     YouTubeMusic.init(AppDirs.base)
     Lang.init(AppDirs.data)
     LyricsTranslator.init(AppDirs.data)
@@ -60,10 +73,12 @@ fun main(args: Array<String>) {
     openLink?.let { LinkServer.openRequest = it }
     Recommender.start()
     Discord.start()
-    MediaKeys.start()
     Followed.migrate()
     Downloads.migrate()
+    Downloads.oldLyrics()
     Updater.start()
+    if (Settings.voice && Assistant.available) AssistantKey.set(true)
+    Assistant.standby(4_000) // «Oye Melodía», si está encendido
     Presence.start()
     Chores.start()
 
@@ -98,6 +113,8 @@ fun main(args: Array<String>) {
                     override fun windowLostFocus(e: java.awt.event.WindowEvent?) { windowFocused = false }
                 }
                 window.addWindowFocusListener(l)
+                // Los controles de Windows ya traen las teclas del teclado; si no se puede, las teclas a secas
+                if (!WindowsControls.start(window)) MediaKeys.start()
                 onDispose { window.removeWindowFocusListener(l) }
             }
             // Cada vez que se abre la ventana se busca si hay versión nueva
@@ -248,9 +265,11 @@ internal fun shortcut(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
             val to = Player.positionMs + if (e.key == Key.DirectionRight) 10_000 else -10_000
             Player.seek(to.coerceIn(0, (Player.durationMs - 1000).coerceAtLeast(0))); true
         }
+        e.isCtrlPressed && e.key == Key.Z && !Nav.textFocused && Nav.screen != Screen.Search -> Nav.doUndo()
         e.isCtrlPressed && e.key == Key.R -> { Player.cycleRepeat(); true }
         e.isCtrlPressed && e.key == Key.M -> { Player.toggleMute(); true }
         e.isCtrlPressed && e.key == Key.G -> { Player.current?.let { com.agomm.music.ui.toggleLike(it) }; true }
+        e.isCtrlPressed && e.key == Key.J && Settings.voice && Assistant.available -> { Assistant.press(); true }
         e.isCtrlPressed && e.key == Key.L -> { Nav.go(Screen.Search); true }
         e.isCtrlPressed && e.key == Key.K -> { com.agomm.music.ui.Nav.showSwitcher = !com.agomm.music.ui.Nav.showSwitcher; true }
         e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> { com.agomm.music.ui.Nav.showShortcuts = true; true }

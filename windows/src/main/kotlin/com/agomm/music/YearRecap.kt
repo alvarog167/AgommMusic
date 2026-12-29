@@ -96,7 +96,7 @@ data class YearRecap(
                 bestDayMinutes = (best?.value ?: 0L) / 60_000,
                 firstSong = list.firstOrNull()?.song,
                 days = days.mapValues { it.value / 60_000 },
-                playlist = bySong.take(50).map { it.first }
+                playlist = bySong.map { it.first }.distinctBy { it.title.lowercase().trim() to it.artist.substringBefore(",").lowercase().trim() }.take(50) // la misma subida dos veces, una sola
             )
         }
     }

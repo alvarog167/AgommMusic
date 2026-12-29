@@ -62,6 +62,8 @@ fun SongOptionsSheet(
     isDownloaded: Boolean,
     onToggleDownload: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)?,
+    /** Su portada, para la playlist que se está viendo. */
+    onUseCover: (() -> Unit)? = null,
     onAddToQueue: () -> Unit,
     onNotInterested: () -> Unit,
     onHideArtist: (artistName: String) -> Unit,
@@ -101,6 +103,7 @@ fun SongOptionsSheet(
             Spacer(Modifier.height(12.dp))
             Card {
                 if (onRemoveFromPlaylist != null && from is MusicCollection.UserPlaylist) Line(Ico.RemoveCircleOutline, tr("Quitar de esta playlist")) { dismiss(onRemoveFromPlaylist) }
+                if (onUseCover != null) Line(Ico.Image, tr("Usar como portada de la playlist")) { dismiss(onUseCover) }
                 if (com.example.mussicbrave.Jam.room != null) Line(Ico.Group, tr("Añadir al Jam"), SpotifyGreen) { dismiss { com.example.mussicbrave.Jam.add(song) } }
                 if (artists.size == 1) Line(Ico.Person, tr("Ir al artista")) { dismiss { onGoToArtist(artists[0]) } }
                 else {
@@ -138,9 +141,10 @@ private fun BigButtons(all: List<Big>) = BoxWithConstraints(Modifier.fillMaxWidt
     // Con la letra grande del sistema, la palabra más larga tiene que caber entera: si no, se encoge un poco
     val measurer = rememberTextMeasurer()
     val room = with(LocalDensity.current) { ((maxWidth - 24.dp) / all.size - 10.dp).toPx() }
-    val style = TextStyle(fontSize = 13.sp)
-    val longest = all.flatMap { it.text.split(' ') }.maxOf { measurer.measure(it, style).size.width }
-    val size = 13.sp * (room / longest).coerceAtMost(1f)
+    val words = all.flatMap { it.text.split(' ') }
+    val base = androidx.compose.material3.LocalTextStyle.current
+    // Se mide cada tamaño: Android agranda más las letras pequeñas que las grandes y con una regla de tres no salía
+    val size = (26 downTo 16).firstOrNull { half -> words.all { measurer.measure(it, base.copy(fontSize = (half / 2f).sp)).size.width <= room } }.let { ((it ?: 16) / 2f).sp }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         all.forEach { b ->
             Column(

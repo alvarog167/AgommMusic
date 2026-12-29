@@ -604,7 +604,7 @@ fun SpotifyChip(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Icon(it, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
-            Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
         }
     }
 }

@@ -44,6 +44,21 @@ class VariasTest {
         assertEquals("abcdefgh", now().take(8))
     }
 
+    @Test fun anadirYDeshacer() {
+        val lib = LibraryState(db)
+        val songs = ('a'..'d').map { Song("prueba_$it", "$it", "Prueba", "") }
+        val id = lib.importPlaylist("Varias", songs.take(2))
+        val (n, undo) = lib.addUndoable(id, songs)
+        assertEquals(2, n); assertEquals(4, lib.songsOf(id).size)
+        undo!!()
+        assertEquals("ab", lib.songsOf(id).joinToString("") { it.title })
+        assertEquals(0 to null, lib.addUndoable(id, songs.take(1)))
+        // Importarla otra vez es la misma, no otra
+        val c = InstrumentationRegistry.getInstrumentation().targetContext
+        assertEquals(id, lib.alreadyImported(c, "Varias", songs)?.id)
+        assertEquals(null, lib.alreadyImported(c, "Varias", songs.drop(2)))
+    }
+
     @Test fun meGustaDeVarias() {
         val lib = LibraryState(db)
         val songs = ('a'..'d').map { Song("prueba_$it", "$it", "Prueba", "") }

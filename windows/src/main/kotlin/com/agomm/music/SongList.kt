@@ -19,6 +19,9 @@ object SongList {
         return if (low.all { it.code < 128 }) low else Normalizer.normalize(low, Normalizer.Form.NFD).replace(marks, "")
     }
 
+    /** Si lo que se importa es una lista que ya se tiene: al menos la mitad de lo que hay en ella viene también ahora. */
+    fun sameList(mine: Collection<String>, coming: Collection<String>): Boolean = coming.toSet().let { c -> mine.isNotEmpty() && mine.count { it in c } * 2 >= mine.size }
+
     /** Todas las palabras de [query] están en alguno de los textos: «bunny titi» encuentra «Tití me preguntó» de Bad Bunny. */
     fun matches(query: String, vararg texts: String): Boolean {
         val words = plain(query).split(' ').filter { it.isNotEmpty() }

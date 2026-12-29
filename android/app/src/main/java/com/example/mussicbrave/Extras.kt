@@ -21,7 +21,11 @@ object Extras {
     const val EPISODE = "ep"
     const val FOLDER = "dir"
     const val PLACED = "pld"
+    const val PIN = "pin"
+    const val COVER = "cov"
     private const val ALL = "*"
+    /** Lo que entiende un servidor que no dice qué entiende: lo demás espera aquí hasta que lo diga. */
+    private val FIRST = setOf(HIDE, SHOW, EPISODE, FOLDER, PLACED)
 
     /** [v] null: se quitó. */
     data class Item(val k: String, val id: String, val at: Long, val v: JSONObject?, val sent: Boolean = false)
@@ -36,6 +40,7 @@ object Extras {
     private val items = LinkedHashMap<String, Item>()
     private val sides = HashMap<String, Side>()
     private var since = 0L
+    private var known = FIRST
     private var file: File? = null
     private var post: ((JSONObject) -> Pair<Int, JSONObject?>)? = null
     private var ready: () -> Boolean = { false }
@@ -54,6 +59,9 @@ object Extras {
         val o = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
         since = o.optLong("since")
         o.optJSONArray("items").each { x -> read(x)?.let { items[key(it.k, it.id)] = it.copy(sent = x.optBoolean("sent")) } }
+        known = o.optJSONArray("kinds")?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: FIRST
+        // Si se dieron por enviadas a un servidor que aún no las entendía, van otra vez (repetirlas da igual)
+        if (!o.has("kinds")) items.replaceAll { _, x -> if (x.k in FIRST) x else x.copy(sent = false) }
         version++
     }
 
@@ -132,13 +140,14 @@ object Extras {
         lastTry = System.currentTimeMillis()
         gather()
         repeat(60) {
-            val out = synchronized(this) { items.values.filter { !it.sent }.sortedBy { it.id != ALL }.take(200) }
+            val out = synchronized(this) { items.values.filter { !it.sent && it.k in known }.sortedBy { it.id != ALL }.take(200) }
             val asked = since
             val (code, r) = runCatching { post(JSONObject().put("since", asked).put("items", JSONArray(out.map(::json)))) }.getOrNull() ?: return false
             if (code != 200 || r == null) return false
             val new = ArrayList<Item>()
             synchronized(this) {
                 if (since != asked) return false // se ha cerrado la sesión mientras tanto
+                known = r.optJSONArray("kinds")?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: FIRST
                 out.forEach { x -> val k = key(x.k, x.id); if (items[k] === x) items[k] = x.copy(sent = true) }
                 r.optJSONArray("items").each { o ->
                     val x = read(o)?.copy(sent = true) ?: return@each
@@ -152,7 +161,7 @@ object Extras {
             }
             new.forEach { x -> synchronized(this) { sides[x.k] }?.let { runCatching { it.arrived(x) } } }
             changed(seen = new.isNotEmpty())
-            if (!r.optBoolean("more") && synchronized(this) { items.values.all { it.sent } }) return true
+            if (!r.optBoolean("more") && synchronized(this) { items.values.all { it.sent || it.k !in known } }) return true
         }
         false
     }
@@ -171,7 +180,7 @@ object Extras {
             // De los episodios, los últimos: son los que se pueden retomar
             val old = items.values.filter { it.k == EPISODE && it.sent && it.id != ALL }.sortedByDescending { it.at }.drop(600).toSet()
             if (old.isNotEmpty()) items.values.removeAll { it in old }
-            JSONObject().put("since", since).put("items", JSONArray(items.values.map { json(it).put("sent", it.sent) })).toString()
+            JSONObject().put("since", since).apply { if (known != FIRST) put("kinds", JSONArray(known.toList())) }.put("items", JSONArray(items.values.map { json(it).put("sent", it.sent) })).toString()
         }
         synchronized(f) {
             val tmp = File(f.path + ".tmp"); tmp.writeText(text)

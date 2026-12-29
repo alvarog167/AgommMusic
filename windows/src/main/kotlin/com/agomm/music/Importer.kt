@@ -51,9 +51,10 @@ object Importer {
             ?: link.trim().takeIf { it.matches(Regex("""(PL|OLAK5uy_|RD|UU|FL)[A-Za-z0-9_-]{8,}""")) }
 
     fun canImport(text: String) =
-        SpotifyImporter.isSpotifyLink(text) || SharedPlaylist.parse(text) != null || extractYouTubePlaylistId(text) != null
+        SpotifyImporter.isSpotifyLink(text) || LinkImport.isLink(text) || SharedPlaylist.parse(text) != null || extractYouTubePlaylistId(text) != null
 
     suspend fun import(text: String, onProgress: (Int, Int) -> Unit): PlaylistImportResult = withContext(Dispatchers.IO) {
+        if (LinkImport.isLink(text)) return@withContext LinkImport.import(text) { done, total, _ -> onProgress(done, total) }
         SharedPlaylist.parse(text)?.let { shared ->
             val songs = shared.ids.map { id ->
                 Song(id, "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg")
@@ -73,7 +74,7 @@ object Importer {
             return@withContext SpotifyImporter.import(text) { done, total, _ -> onProgress(done, total) }
         }
         val id = extractYouTubePlaylistId(text)
-            ?: return@withContext PlaylistImportResult.Failure(tr("Pega un enlace de una playlist de Spotify o YouTube"))
+            ?: return@withContext PlaylistImportResult.Failure(tr("Pega un enlace de una playlist de Spotify, YouTube, Deezer o Apple Music"))
         runCatching {
             val ex = ServiceList.YouTube.getPlaylistExtractor("https://www.youtube.com/playlist?list=$id")
             ex.fetchPage()

@@ -58,6 +58,25 @@ object AudioCache {
 
     /** Si hay algo guardado de esa canción. */
     fun hasSome(id: String): Boolean = listOf(streamingCache, downloadsCache).any { c -> c != null && runCatching { c.getCachedSpans(id).isNotEmpty() }.getOrDefault(false) }
+    private const val SIZE = "agomm_size"
+    private const val QUALITY = "agomm_quality"
+    /** Lo que pesa entero el audio del que hay un trozo guardado, para seguir con ese mismo aunque ahora toque otra calidad; 0 = no hay nada o no se sabe. */
+    fun keptSize(id: String): Long = listOf(downloadsCache, streamingCache).firstNotNullOfOrNull { c ->
+        if (c == null) null else runCatching {
+            if (c.getCachedSpans(id).isEmpty()) null
+            else c.getContentMetadata(id).let { m -> m.get(SIZE, 0L).takeIf { it > 0 } ?: androidx.media3.datasource.cache.ContentMetadata.getContentLength(m).takeIf { it > 0 } }
+        }.getOrNull()
+    } ?: 0
+    private fun started(id: String, size: Long) {
+        if (size > 0 && !hasSome(id)) runCatching { streamingCache?.applyContentMetadataMutations(id, androidx.media3.datasource.cache.ContentMetadataMutations().set(SIZE, size).set(QUALITY, StreamResolver.quality.toLong())) }
+    }
+    /** Olvida lo escuchado con menos calidad que [quality] (con los datos móviles), menos [busy]: así en casa vuelve a sonar, y se descarga, en la buena. */
+    fun dropBelow(quality: Int, busy: Set<String>) {
+        val c = streamingCache ?: return
+        runCatching { c.keys.toList() }.getOrDefault(emptyList()).filter { it !in busy }.forEach { id ->
+            runCatching { if (c.getContentMetadata(id).get(QUALITY, 9L) < quality) { c.removeResource(id); StreamResolver.drop(id) } }
+        }
+    }
     /** Olvida lo escuchado de esa canción (no toca las descargas). */
     fun forget(id: String) { runCatching { streamingCache?.removeResource(id) } }
 
@@ -120,7 +139,7 @@ object AudioCache {
             }
         }
 
-        private fun find() { url = Uri.parse(StreamResolver.resolveAudioUrl(id)); all = url.getQueryParameter("clen")?.toLongOrNull() ?: 0 }
+        private fun find() { url = Uri.parse(StreamResolver.resolveAudioUrl(id)); all = url.getQueryParameter("clen")?.toLongOrNull() ?: 0; started(id, all) }
         private fun dead(e: HttpDataSource.InvalidResponseCodeException) = e.responseCode in setOf(403, 404, 410)
         private fun another() { left = -1; runCatching { net.close() }; StreamResolver.invalidate(id) }
 

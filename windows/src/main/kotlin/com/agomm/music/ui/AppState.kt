@@ -39,6 +39,7 @@ enum class SidePanel { None, Lyrics, Queue }
 object Nav {
     /** Lo que se está compartiendo (ShareDialog). */
     var share by mutableStateOf<ToShare?>(null)
+    var lyric by mutableStateOf<LyricBit?>(null)
     /** Lo último que se ha buscado en «Pódcasts». */
     var podcastQuery = ""
     /** Código de un Jam abierto desde un enlace. */
@@ -63,6 +64,8 @@ object Nav {
     var miniPlayer by mutableStateOf(false)
     var nowPlayingTab by mutableStateOf(0)
     var importLink: String? = null
+    /** Enlace pegado en el buscador: se deja puesto, pero lo empiezas tú. */
+    var pastedLink: String? = null
     var showSwitcher by mutableStateOf(false)
     /** Barra lateral plegada (solo iconos y portadas). */
     var sidebarCollapsed by mutableStateOf(java.util.prefs.Preferences.userRoot().node("agommmusic").getBoolean("sidebar_collapsed", false))
@@ -80,6 +83,8 @@ object Nav {
     var switcherQuery = ""
     /** El apartado abierto en Ajustes. */
     var settingsPage by mutableStateOf(SettingsPage.ACCOUNT)
+    /** Lo que se está buscando en Ajustes. */
+    var settingsFind by mutableStateOf("")
     var showShortcuts by mutableStateOf(false)
     var showImport by mutableStateOf(false)
     var showSpotifyAccount by mutableStateOf(false)
@@ -129,14 +134,30 @@ object Nav {
     var undo by mutableStateOf<(() -> Unit)?>(null)
         private set
 
-    fun toast(text: String, onUndo: (() -> Unit)? = null) {
+    /** Lo que pone el botón. */
+    var undoLabel by mutableStateOf("")
+        private set
+
+    fun toast(text: String, onUndo: (() -> Unit)? = null) = offer(text, com.agomm.music.tr("Deshacer"), onUndo)
+
+    /** Un aviso con otro botón: [label]. */
+    fun offer(text: String, label: String, onUndo: (() -> Unit)?) {
         toastJob?.cancel()
+        undoLabel = label
         toast = text
         undo = onUndo
         toastJob = scope.launch {
             delay(if (onUndo != null) 5500 else 2600)
             toast = null
         }
+    }
+
+    /** Lo del botón del aviso, si se está viendo (también con Ctrl + Z). */
+    fun doUndo(): Boolean {
+        val go = undo.takeIf { toast != null } ?: return false
+        val label = undoLabel; go()
+        toast(if (label == com.agomm.music.tr("Deshacer")) com.agomm.music.tr("Deshecho") else com.agomm.music.tr("Hecho"))
+        return true
     }
 
     // Diálogo "Añadir a playlist"

@@ -54,6 +54,7 @@ import androidx.compose.animation.core.animateFloat
 import com.agomm.music.formatTime
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 // Los mismos botones del reproductor que en el móvil: rebote al pulsar, play redondo blanco que
 // cambia con un pequeño zoom, aleatorio con el mismo dibujo y el puntito verde cuando está activo.
@@ -308,4 +309,20 @@ fun WaveSeekBar(
             drawText(label, topLeft = androidx.compose.ui.geometry.Offset(bx + 8.dp.toPx(), by + 3.dp.toPx()), alpha = bubble)
         }
     }
+}
+
+/** El título grande de una lista o un artista: [top] sp, o menos si con la ventana pequeña se partiría una palabra o no cabría. */
+@Composable
+internal fun BigTitle(text: String, top: Int, lines: Int) = androidx.compose.foundation.layout.BoxWithConstraints {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val base = androidx.compose.material3.LocalTextStyle.current.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Black)
+    val room = constraints.maxWidth
+    val size = remember(text, top, room) {
+        (top downTo 28 step 4).firstOrNull { sp ->
+            val style = base.copy(fontSize = sp.sp, lineHeight = (sp * 1.12f).sp)
+            text.split(' ').all { measurer.measure(it, style, softWrap = false).size.width <= room } &&
+                !measurer.measure(text, style, maxLines = lines, constraints = androidx.compose.ui.unit.Constraints(maxWidth = room)).hasVisualOverflow
+        } ?: 28
+    }
+    androidx.compose.material3.Text(text, color = TextMain, fontSize = size.sp, lineHeight = (size * 1.12f).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Black, maxLines = lines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }

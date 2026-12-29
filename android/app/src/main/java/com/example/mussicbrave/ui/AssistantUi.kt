@@ -166,7 +166,7 @@ fun assistantIdeas() = listOf(
     Ico.Autorenew to tr("«Pon algo alegre» y, si no te gusta, «pon otra lista»"), Ico.History to tr("«¿Qué ha sonado antes?»"), Ico.RemoveCircleOutline to tr("«Quita Columbia de Verano» o «de la cola»"),
     Ico.VolumeUp to tr("«Volumen al 40» o «no se oye nada»"), Ico.SkipNext to tr("«Siguiente», «para», «sigue» o «desde el principio»"), Ico.Favorite to tr("«Me gusta» o «pon mis me gusta»"),
     Ico.PlaylistAdd to tr("«Añádela a la playlist Verano» o «pon Columbia después»"), Ico.Shuffle to tr("«Pon el aleatorio» o «repite esta canción»"), Ico.Radio to tr("«Pon algo parecido» o «más de este artista»"),
-    Ico.Bedtime to tr("«Apágate en media hora» o «al acabar la canción»"), Ico.Alarm to tr("«Despiértame a las ocho con Quevedo»"),
+    Ico.PushPin to tr("«Fija la playlist Verano» o «10 minutos más»"), Ico.Bedtime to tr("«Apágate en media hora» o «al acabar la canción»"), Ico.Alarm to tr("«Despiértame a las ocho con Quevedo»"),
     Ico.Search to tr("«¿Qué suena?», «¿de qué disco es?» o «¿cuánto le queda?»"), Ico.Insights to tr("«¿Cuál es mi canción más escuchada?»"), Ico.Lyrics to tr("«Enséñame la letra» o «abre la cola»"),
     Ico.Person to tr("«¿Quién es este artista?» o «sigue a este artista»"), Ico.PlaylistPlay to tr("«¿Cuáles son las próximas canciones?»"), Ico.LibraryMusic to tr("«¿En qué playlist está esta canción?»"),
     Ico.Mic to tr("«Sigue con el pódcast»"), Ico.Download to tr("«Descarga esta canción»"), Ico.Share to tr("«Comparte esta canción»"),
@@ -223,7 +223,7 @@ fun rememberMic(without: () -> Unit = {}, then: () -> Unit): () -> Unit {
 /** Enseñarle a reconocer su nombre con la voz de quien la va a llamar. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun TeachSheet(onDismiss: () -> Unit) = SpotifySheet(onDismiss) { dismiss ->
+fun TeachSheet(onDismiss: () -> Unit) = SpotifySheet(onDismiss, scrolls = true) { dismiss ->
     val context = LocalContext.current
     val teacher = remember { Teacher(context) }
     val finished = teacher.done
@@ -236,7 +236,7 @@ fun TeachSheet(onDismiss: () -> Unit) = SpotifySheet(onDismiss) { dismiss ->
         Text(if (finished) tr("Ya reconoce su nombre") else tr("Di «{0}»", Assistant.name), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(
             when {
-                finished -> if (Assistant.quick(context)) tr("Di «{0}» y, seguido, lo que quieras.", Assistant.name) else tr("Di «{0}», espera el aviso y pide lo que quieras.", Assistant.name)
+                finished -> if (Assistant.carOnly) tr("Di «{0}» en el coche, con Android Auto conectado.", Assistant.name) else if (Assistant.quick(context)) tr("Di «{0}» y, seguido, lo que quieras.", Assistant.name) else tr("Di «{0}», espera el aviso y pide lo que quieras.", Assistant.name)
                 teacher.broken -> tr("Otra app está usando el micrófono. Ciérrala y vuelve a probar.")
                 teacher.again -> tr("Esa ha sonado distinta. Dilo otra vez, igual que las demás.")
                 else -> tr("Cuatro veces, con una pausa entre una y otra. Mejor en un sitio tranquilo.")

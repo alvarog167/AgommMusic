@@ -85,6 +85,12 @@ fun StatsScreen() {
                 Column(Modifier.weight(1.5f)) {
                     Title(tr("Tus canciones"))
                     songs.forEachIndexed { i, s -> SongRow(s, i + 1, onPlay = { Player.play(songs, i, source = tr("Tu resumen")) }) }
+                    if (d.now.playlist.size > 4) PillButton(tr("Guardar las {0} primeras como playlist", d.now.playlist.size), filled = false, modifier = Modifier.padding(top = 12.dp)) {
+                        val name = tr("Mis más escuchadas · {0}", listOf(tr("4 semanas"), tr("6 meses"), tr("siempre"))[period])
+                        val id = LibraryStore.createPlaylist(name)
+                        LibraryStore.addManyToPlaylist(id, d.now.playlist)
+                        Nav.go(Screen.PlaylistView(id)); Nav.toast(tr("Playlist \"{0}\" creada", name))
+                    }
                 }
                 if (!d.fromPhone) Column(Modifier.weight(1f)) {
                     Title(tr("Cuándo escuchas"))
@@ -106,12 +112,13 @@ private fun Minutes(d: Period, period: Int) = Box(Modifier.padding(top = 22.dp).
     val r = d.now
     Box(Modifier.fillMaxSize()) { YearGlow(r.topSongs.firstOrNull()?.first?.thumbnailUrl) }
     val n by animateFloatAsState(r.minutes.toFloat(), tween(1100, easing = FastOutSlowInEasing))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 30.dp), verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) {
+    // Si no caben al lado (con un panel abierto), los otros números van debajo
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 30.dp), Arrangement.SpaceBetween, Arrangement.spacedBy(18.dp), Alignment.Bottom) {
+        Column(Modifier.widthIn(max = 480.dp)) {
             Text(if (d.fromPhone) tr("Lo que has escuchado últimamente en el PC y en el móvil") else listOf(tr("Las últimas 4 semanas"), tr("Los últimos 6 meses"), tr("Desde siempre"))[period], color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(nice(n.toLong()), color = Color.White, fontSize = 104.sp, lineHeight = 112.sp, letterSpacing = (-3).sp, fontWeight = FontWeight.Black, modifier = Modifier.alignByBaseline())
-                Text(tr("minutos"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp).alignByBaseline())
+                Text(tr("minutos"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, softWrap = false, modifier = Modifier.padding(start = 14.dp).alignByBaseline())
             }
             if (d.before >= 30) {
                 val change = ((r.minutes - d.before) * 100 / d.before).toInt()

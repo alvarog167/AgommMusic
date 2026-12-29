@@ -116,6 +116,12 @@ object SpotifyImporter {
         val durationCol = col("duration (ms)", "duration_ms")
         val uriCol = col("track uri", "spotify uri", "uri")
         if (titleCol < 0 && uriCol < 0) return@withContext PlaylistImportResult.Failure(tr("No parece un archivo de Exportify: falta la columna «Track Name»"))
+        // Un archivo hecho por la propia app: las mismas canciones, sin buscarlas
+        val linkCol = col(ListFile.LINK); val coverCol = col(ListFile.COVER)
+        if (linkCol >= 0 && titleCol >= 0) {
+            val own = rows.drop(1).map { r -> ListFile.song(r.getOrNull(linkCol), r.getOrNull(titleCol).orEmpty().trim(), r.getOrNull(artistCol).orEmpty().trim(), r.getOrNull(coverCol)) }
+            if (own.all { it != null && it.title.isNotEmpty() }) return@withContext PlaylistImportResult.Success(fileName.substringBeforeLast('.').trim().ifBlank { "Playlist" }, own.filterNotNull().distinctBy { it.id })
+        }
         val sources = rows.drop(1).mapNotNull { r ->
             val title = r.getOrNull(titleCol)?.trim().orEmpty()
             val id = r.getOrNull(uriCol)?.let { Regex("track[:/]([A-Za-z0-9]{22})").find(it)?.groupValues?.get(1) }
@@ -216,6 +222,12 @@ object SpotifyImporter {
         }
         return PlaylistImportResult.Success(name, songs, notes.joinToString(" · ").ifBlank { null })
     }
+
+    /** El id si el texto es el enlace de una sola canción (no una lista copiada). */
+    internal fun oneTrack(text: String): String? =
+        if (linkRegex.containsMatchIn(text)) null else trackRegex.findAll(text).map { it.groupValues[1] }.distinct().toList().singleOrNull()
+    internal suspend fun findOne(id: String): Song? = readTrack(id)?.let { findOne(it) }
+    internal suspend fun findOne(track: SpotifyTrack): Song? = if (track.title.isBlank()) null else findSong(track)
 
     /** Datos de una canción suelta desde su página pública de embed. */
     private suspend fun readTrack(id: String): SpotifyTrack? {

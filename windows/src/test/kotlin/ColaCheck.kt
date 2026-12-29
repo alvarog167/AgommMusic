@@ -50,6 +50,14 @@ fun main() {
     lateinit var undo: () -> Unit
     ui { undo = Player.clearUpcoming() }; ok("vaciar", ids().size == 1); ui { undo() }; ok("deshacer", ids() == local.take(3) + local[7])
 
+    // Lo puesto a mano no se pierde al tocar otra lista
+    ui { Player.play(local.take(3).map(::song)); Player.addToQueue(song(local[6])); Player.playNext(song(local[5])) }
+    ui { com.agomm.music.ui.Nav.toast("") ; Player.play(local.drop(3).take(2).map(::song)) }
+    ok("avisa de lo que había en la cola", com.agomm.music.ui.Nav.toast?.contains("2") == true)
+    ui { com.agomm.music.ui.Nav.undo!!() }; ok("y lo recupera, a continuación", ids() == listOf(local[3], local[5], local[6], local[4]))
+    ui { com.agomm.music.ui.Nav.toast(""); Player.play(listOf(local[5], local[6], local[0]).map(::song)) }; ok("si ya van en la lista nueva, no avisa", com.agomm.music.ui.Nav.toast == "")
+    ui { Player.play(local.take(2).map(::song)) }; ok("ni si no había nada tuyo", com.agomm.music.ui.Nav.toast == "")
+
     Online.probe = { net }; net = false
     ui { Player.play(listOf(song(local[0]), song("noexiste001"), song("noexiste002"))) }; until { !Player.isLoading }
     ui { Player.next() }

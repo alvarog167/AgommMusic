@@ -45,13 +45,15 @@ object AppLinks {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
     fun ours(text: String?) = PlaylistShare.parse(text) != null || Jam.codeFrom(text) != null || SongLink.parse(text) != null
 
+    /** La canción con ese id: la radio de una canción empieza por ella misma, con su título y portada buenos. */
+    suspend fun song(id: String): Song? = withContext(Dispatchers.IO) { runCatching { YouTubeMusic.radio(id).firstOrNull()?.song?.takeIf { it.id == id } }.getOrNull() }
+
     fun open(text: String?): Boolean {
         if (PlaylistShare.open(text)) return true
         Jam.codeFrom(text)?.let { Nav.jamCode = it; Nav.go(Screen.Jam); return true }
         val id = SongLink.parse(text) ?: return false
         scope.launch {
-            // La radio de una canción empieza por ella misma, con su título y portada buenos
-            val s = withContext(Dispatchers.IO) { runCatching { YouTubeMusic.radio(id).firstOrNull()?.song?.takeIf { it.id == id } }.getOrNull() }
+            val s = song(id)
             if (s != null) Player.play(listOf(s), source = tr("Compartida contigo")) else Nav.toast(tr("No se ha podido abrir la canción"))
         }
         return true

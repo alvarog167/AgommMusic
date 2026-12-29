@@ -31,6 +31,10 @@ fun main() {
     ok("Esc deja de elegir", press(Key.Escape) && Nav.pick.list == null && !press(Key.Escape))
     ok("Ctrl+A sin lista, nada", !press(Key.A, ctrl = true))
     ok("una letra suelta, nada", !press(Key.R))
+    invokeAndWait { Player.addToQueue(Song("p_sf9DFRgBF", "Otra", "Prueba", "")); Nav.toast("Cola vacía", Player.clearUpcoming()) }; val left = Player.queue.size
+    Nav.textFocused = true; ok("Ctrl+Z escribiendo, nada", !press(Key.Z, ctrl = true)); Nav.textFocused = false
+    ok("Ctrl+Z deshace lo del aviso", left == 1 && press(Key.Z, ctrl = true) && Player.queue.size == 2)
+    ok("y una sola vez", !press(Key.Z, ctrl = true))
     println(if (bad == 0) "TODO BIEN" else "$bad MAL")
     Runtime.getRuntime().halt(if (bad == 0) 0 else 1)
 }

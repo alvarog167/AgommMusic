@@ -36,6 +36,7 @@ enum class SettingsPage(val title: String, val icon: ImageVector) {
     ACCOUNT(es("Cuenta y móvil"), Ico.AccountCircle),
     LOOK(es("Apariencia"), Ico.Palette),
     SOUND(es("Reproducción y sonido"), Ico.GraphicEq),
+    VOICE(es("Asistente"), Ico.Mic),
     STORAGE(es("Descargas y espacio"), Ico.Download),
     IMPORT(es("Trae tu música"), Ico.LibraryAdd),
     WINDOWS("Windows", Ico.Computer),
@@ -50,6 +51,9 @@ fun SettingsScreen() {
     // Vuelve a mirar si están los archivos del administrador (para enseñar el panel de dispositivos)
     LaunchedEffect(Unit) { Stats.refresh() }
     val page = Nav.settingsPage
+    val find = Nav.settingsFind
+    DisposableEffect(Unit) { onDispose { Nav.settingsFind = "" } }
+    val pages = SettingsPage.entries.filter { (it != SettingsPage.DEVICES || Stats.available) && (it != SettingsPage.VOICE || Assistant.available) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
       // Con la ventana pequeña, el menú se queda en los iconos
       val narrow = maxWidth < 760.dp
@@ -57,8 +61,9 @@ fun SettingsScreen() {
         Column(Modifier.width(if (narrow) 72.dp else 262.dp).padding(start = if (narrow) 14.dp else 20.dp, end = if (narrow) 14.dp else 12.dp)) {
             if (narrow) Spacer(Modifier.height(52.dp))
             else Text(tr("Ajustes"), color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 18.dp))
-            SettingsPage.entries.filter { it != SettingsPage.DEVICES || Stats.available }.forEach { p ->
-                HoverRow(Modifier.fillMaxWidth().padding(vertical = 1.dp), selected = p == page, onClick = { Nav.settingsPage = p }) {
+            if (!narrow) SettingsFinder(find) { Nav.settingsFind = it }
+            pages.forEach { p ->
+                HoverRow(Modifier.fillMaxWidth().padding(vertical = 1.dp), selected = p == page && find.isBlank(), onClick = { Nav.settingsFind = ""; Nav.settingsPage = p }) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(p.icon, tr(p.title), tint = if (p == page) Green else TextSub, modifier = Modifier.size(20.dp))
                         if (!narrow) Spacer(Modifier.width(14.dp))
@@ -68,23 +73,13 @@ fun SettingsScreen() {
                 }
             }
         }
-        key(page) {
+        key(page, find.isBlank()) {
             val scroll = rememberScrollState()
             WithScrollbar(scroll, Modifier.weight(1f).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().smoothVerticalScroll(scroll).padding(start = 16.dp, end = 28.dp, bottom = 32.dp)) {
                     Column(Modifier.widthIn(max = 760.dp)) {
-                        Text(tr(page.title), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp, bottom = 19.dp))
-                        when (page) {
-                            SettingsPage.ACCOUNT -> AccountSettings()
-                            SettingsPage.LOOK -> LookSettings()
-                            SettingsPage.SOUND -> SoundSettings()
-                            SettingsPage.STORAGE -> StorageSettings()
-                            SettingsPage.IMPORT -> ImportSettings()
-                            SettingsPage.WINDOWS -> WindowsSettings()
-                            SettingsPage.LIBRARY -> LibrarySettings()
-                            SettingsPage.ABOUT -> AboutSettings()
-                            SettingsPage.DEVICES -> StatsCard()
-                        }
+                        Text(if (find.isBlank()) tr(page.title) else tr("Resultados"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp, bottom = 19.dp))
+                        if (find.isBlank()) Page(page) else FoundSettings(find) { pages.forEach { if (it != SettingsPage.DEVICES) Page(it) } }
                     }
                 }
             }
@@ -97,8 +92,22 @@ fun SettingsScreen() {
 // ---------------------------------------------------------------------- Apartados
 
 @Composable
+private fun Page(page: SettingsPage) = when (page) {
+    SettingsPage.ACCOUNT -> AccountSettings()
+    SettingsPage.LOOK -> LookSettings()
+    SettingsPage.SOUND -> SoundSettings()
+    SettingsPage.VOICE -> VoiceSettings()
+    SettingsPage.STORAGE -> StorageSettings()
+    SettingsPage.IMPORT -> ImportSettings()
+    SettingsPage.WINDOWS -> WindowsSettings()
+    SettingsPage.LIBRARY -> LibrarySettings()
+    SettingsPage.ABOUT -> AboutSettings()
+    SettingsPage.DEVICES -> StatsCard()
+}
+
+@Composable
 private fun AccountSettings() {
-    if (Account.available) AccountCard()
+    if (Account.available && LocalFind.current == null) AccountCard()
     SettingsLabel(tr("Tu móvil"))
     SettingsCard {
         SettingRow(Ico.PhoneAndroid, tr("Móvil"), if (LinkServer.isLinked) tr("Vinculado con ") + LinkServer.deviceName else tr("Sin vincular")) {
@@ -150,6 +159,8 @@ private fun SoundSettings() {
         }
         RowLine()
         SettingSwitch(Ico.VolumeUp, tr("Igualar volumen"), tr("Todas las canciones suenan a un volumen parecido, sin saltos de una a otra"), Settings.normalize) { Settings.changeNormalize(it) }
+        RowLine()
+        SettingSwitch(Ico.SkipNext, tr("Saltar silencios"), tr("Quita el silencio del principio y del final de las canciones"), Settings.skipSilence) { Settings.changeSkipSilence(it) }
     }
     SettingsLabel(tr("Reproducción"))
     SettingsCard {
@@ -212,6 +223,8 @@ private fun StorageSettings() {
         RowLine()
         SettingSwitch(Ico.DownloadForOffline, tr("Mixes sin conexión"), tr("Cada día se bajan solos los 5 primeros (unos 500 MB) y se borran los de ayer"), OfflineMixes.enabled) { OfflineMixes.change(it) }
         RowLine()
+        SettingSwitch(Ico.Lyrics, tr("Guardar también la letra"), tr("Al descargar una canción se guarda su letra, para verla sin conexión. Ocupa muy poco"), Settings.downloadLyrics) { Settings.changeDownloadLyrics(it) }
+        RowLine()
         CleanDownloadsRow()
     }
     SettingsLabel(tr("Espacio"))
@@ -266,7 +279,11 @@ private fun chooseFolder() = javax.swing.SwingUtilities.invokeLater {
 
 @Composable
 private fun ImportSettings() = SettingsCard {
-    SettingRow(Ico.QueueMusic, "YouTube Music", tr("Trae tus playlists y tus Me gusta con tu cuenta de Google")) {
+    SettingRow(Ico.Link, tr("Con un enlace"), tr("Una playlist o un disco de Spotify, Deezer, Apple Music o YouTube")) { SmallButton(tr("Pegar enlace"), filled = true) { Nav.showImport = true } }
+    RowLine()
+    var ytLinked by remember(Nav.showYtAccount) { YtMusicAccount.open(YtMusicStore); mutableStateOf(YtMusicAccount.isSignedIn) }
+    SettingRow(Ico.QueueMusic, "YouTube Music", if (ytLinked) tr("Cuenta vinculada · importa tus listas y tus Me gusta") else tr("Trae tus playlists y tus Me gusta con tu cuenta de Google")) {
+        if (ytLinked) SmallButton(tr("Desvincular")) { YtMusicAccount.forget(); ytLinked = false; Nav.toast(tr("Cuenta de YouTube Music desvinculada")) }
         SmallButton(tr("Importar"), filled = true) { Nav.showYtAccount = true }
     }
     RowLine()
@@ -354,6 +371,40 @@ internal fun ClearLibraryDialog(onClose: () -> Unit, onClear: () -> Unit) {
     )
 }
 
+/** Lo que quiera contar quien prueba una versión antes que los demás. */
+@Composable
+internal fun TrialDialog(onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    val ready = text.trim().length >= 3 && !sending
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = Elevated,
+        title = { Text(tr("¿Qué tal la prueba?"), color = TextMain, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(tr("Se manda con tu correo y tu versión ({0}), y nada más.", AppRelease.name), color = TextSub, fontSize = 13.sp)
+                DisposableEffect(Unit) { Nav.textFocused = true; onDispose { Nav.textFocused = false } }
+                OutlinedTextField(
+                    text, { text = it.take(1500) }, minLines = 5, maxLines = 9, modifier = Modifier.width(420.dp),
+                    placeholder = { Text(tr("Qué hacías y qué ha pasado"), color = TextSub) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextMain, unfocusedTextColor = TextMain, cursorColor = Green, focusedBorderColor = Green)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ready, onClick = {
+                sending = true
+                scope.launch {
+                    val bad = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Account.sayTrial(text.trim()) }; sending = false
+                    Nav.toast(bad ?: tr("Enviado, gracias")); if (bad == null) onClose()
+                }
+            }) { Text(tr("Enviar"), color = if (ready) Green else TextMain.copy(alpha = 0.3f), fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("Cancelar"), color = TextMain) } }
+    )
+}
+
 @Composable
 private fun AboutSettings() {
     SettingsCard {
@@ -364,6 +415,12 @@ private fun AboutSettings() {
             if ((Updater.ready != null || Updater.available != null) && Updater.canInstall) SmallButton(tr("Actualizar"), filled = true) { Updater.dismissed = false; Updater.updateNow() }
             else SmallButton(tr("Buscar")) { Updater.checkNow() }
         }
+        if (AppRelease.trial > 0 && Account.email != null) {
+            var writing by remember { mutableStateOf(false) }
+            RowLine()
+            SettingRow(Ico.Edit, tr("¿Qué tal la prueba?"), tr("Cuenta qué falla o qué cambiarías: le llega al autor")) { SmallButton(tr("Escribir")) { writing = true } }
+            if (writing) TrialDialog { writing = false }
+        }
     }
     SettingsLabel(tr("Legal"))
     SettingsCard {
@@ -373,7 +430,7 @@ private fun AboutSettings() {
         RowLine()
         SettingRow(Ico.Code, tr("Licencias"), tr("Código abierto (GPLv3) y librerías que usa")) { SmallButton(tr("Ver")) { Legal.showLicenses = true } }
     }
-    Text(tr("AgommMusic · software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify"), color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 16.dp))
+    if (LocalFind.current == null) Text(tr("AgommMusic · software libre (GPLv3) · no está afiliada a YouTube, Google ni Spotify"), color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 16.dp))
 }
 
 // ---------------------------------------------------------------------- Piezas
@@ -382,19 +439,20 @@ internal val DangerColor = Color(0xFFF0706E)
 
 @Composable
 internal fun SettingsLabel(title: String, first: Boolean = false) =
-    Text(title, color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (first) 0.dp else 24.dp, bottom = 8.dp))
+    if (LocalFind.current != null) Unit else Text(title, color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (first) 0.dp else 24.dp, bottom = 8.dp))
 
 @Composable
 internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.05f)), content = content)
+    if (LocalFind.current != null) Column(content = content) // buscando, van todas juntas en una sola
+    else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.05f)), content = content)
 
 @Composable
-internal fun RowLine() = HorizontalDivider(Modifier.padding(start = 56.dp), thickness = 1.dp, color = Color.White.copy(alpha = 0.06f))
+internal fun RowLine() = if (LocalFind.current != null) Unit else HorizontalDivider(Modifier.padding(start = 56.dp), thickness = 1.dp, color = Color.White.copy(alpha = 0.06f))
 
 /** Lo común a todas las filas: icono, título y explicación, con lo que toque a la derecha. */
 @Composable
 internal fun SettingRow(icon: ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier, danger: Boolean = false, end: @Composable RowScope.() -> Unit = {}) =
-    Row(modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (!wanted(title, subtitle)) Unit else Row(modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = if (danger) DangerColor else TextMain.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {

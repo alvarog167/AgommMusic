@@ -18,11 +18,15 @@ class AgommApp : Application(), ImageLoaderFactory {
         runCatching { CrashReport.install(this) }
         runCatching { com.example.mussicbrave.ui.theme.Accent.init(this) }
         runCatching { Updater.init(this) }
+        runCatching { YtSetup.init(java.io.File(filesDir, "youtube.json"), Updater::youtube, Updater::verify, com.example.mussicbrave.playback.StreamResolver::renewed) }
         runCatching { CloudAccount.init(this) }
         runCatching { Lang.init(filesDir) }
         runCatching { LyricsRepository.init(this) }
         runCatching { LyricsTranslator.init(filesDir) }
         com.example.mussicbrave.playback.SongSound.init(this)
+        runCatching { KeepNew.init(java.io.File(filesDir, "keep.json")) }
+        runCatching { Origins.init(java.io.File(filesDir, "origins.json")) }
+        runCatching { LongMixes.init(java.io.File(filesDir, "mixes.json")) }
         runCatching { Podcasts.init(java.io.File(filesDir, "podcasts.json")) }
         runCatching { AccountSync.init(this) }
         runCatching {

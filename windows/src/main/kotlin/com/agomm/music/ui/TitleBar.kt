@@ -1,5 +1,7 @@
 package com.agomm.music.ui
 
+import com.agomm.music.Assistant
+import com.agomm.music.Settings
 import com.agomm.music.tr
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -132,6 +134,10 @@ fun WindowTitleBar(focused: Boolean) {
             Spacer(Modifier.width(8.dp))
             // En la pantalla de buscar ya está el buscador grande
             if (Nav.screen == Screen.Search) Spacer(Modifier.width(360.dp)) else SearchPill()
+            if (Settings.voice && Assistant.available) {
+                Spacer(Modifier.width(8.dp))
+                TitleIcon(Ico.Mic, tr("Hablar con el asistente (Ctrl + J)"), size = 19, active = Assistant.state != Assistant.State.OFF) { Assistant.press() }
+            }
         }
         Row(Modifier.weight(1f), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             TitleIcon(Ico.Insights, tr("Tu resumen"), size = 19, active = Nav.screen == Screen.Stats) { Nav.go(Screen.Stats) }

@@ -116,7 +116,7 @@ private fun MusicianScreen(channelId: String, fallbackName: String, podcasts: co
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(24.dp)) {
                     Text(tr("Artista"), color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(name, color = TextMain, fontSize = if (name.length > 18) 52.sp else 80.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BigTitle(name, if (name.length > 18) 52 else 80, 1)
                 }
             }
         }

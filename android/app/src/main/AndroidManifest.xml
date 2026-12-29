@@ -42,6 +42,8 @@
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <!-- La voz con la que contesta el asistente: la del móvil -->
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <!-- Para saber si Android Auto está conectado -->
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
 
     <application

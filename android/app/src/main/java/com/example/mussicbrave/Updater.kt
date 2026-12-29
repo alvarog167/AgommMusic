@@ -61,6 +61,14 @@ object Updater {
         private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Número de la versión de prueba («3.17 prueba 2»); 0, la de todos. Las hace AgommRelease/release.js. */
+    val trialNumber: Int = BuildConfig.VERSION_NAME.substringAfter(" prueba ", "").toIntOrNull() ?: 0
+    /** Para comparar: la prueba 2 de la 3.17 es más nueva que la 1, y la 3.17 definitiva, más que todas sus pruebas. */
+    internal fun rank(code: Int, trial: Int) = code * 1000 + (if (trial in 1..998) trial else 999)
+    private val own = rank(BuildConfig.VERSION_CODE, trialNumber)
+    /** «3.17», sin decir si es una prueba: para el servidor. */
+    val plainVersion: String = BuildConfig.VERSION_NAME.substringBefore(' ')
+
     private val mutex = Mutex()
     private fun prefs(c: Context) = c.getSharedPreferences("updater", Context.MODE_PRIVATE)
     private fun apk(c: Context) = File(File(c.filesDir, "update").apply { mkdirs() }, "update.apk")
@@ -68,7 +76,7 @@ object Updater {
     fun init(c: Context) {
         val app = c.applicationContext
         val p = prefs(app)
-        if (p.getInt("code", 0) > BuildConfig.VERSION_CODE && apk(app).exists()) {
+        if (p.getInt("rank", 0) > own && apk(app).exists()) {
             ready = p.getString("name", "")
             available = ready
             notes = p.getString("notes", "").orEmpty()
@@ -130,20 +138,26 @@ object Updater {
         if (BuildConfig.REL_URL.isBlank()) { status = tr("Las actualizaciones aún no están activadas"); return@withLock }
         try {
             status = tr("Buscando…")
-            val m = verify(String(connect(BuildConfig.REL_URL + "/" + BuildConfig.REL_PATH + "/version.json").inputStream.use { it.readBytes() })) ?: run { status = tr("No se ha podido comprobar"); return@withLock }
+            val all = verify(String(connect(BuildConfig.REL_URL + "/" + BuildConfig.REL_PATH + "/version.json").inputStream.use { it.readBytes() })) ?: run { status = tr("No se ha podido comprobar"); return@withLock }
             prefs(c).edit().putLong("checked", System.currentTimeMillis()).apply()
+            // A quien el autor ha apuntado para probar, además, la versión de prueba. Gana la más nueva de las dos
+            val test = trial()
+            fun rankOf(o: JSONObject?) = o?.optJSONObject("android")?.let { rank(it.optInt("code"), it.optInt("beta")) } ?: 0
+            val isTest = rankOf(test?.second) > rankOf(all)
+            val m = if (isTest) test!!.second else all
+            val folder = if (isTest) test!!.first else BuildConfig.REL_PATH
             val a = m.optJSONObject("android")
-            val code = a?.optInt("code") ?: 0
-            if (a == null || code <= BuildConfig.VERSION_CODE) { status = tr("Tienes la última versión (") + BuildConfig.VERSION_NAME + ")"; return@withLock }
+            val code = rankOf(m)
+            if (a == null || code <= own) { status = tr("Tienes la última versión (") + BuildConfig.VERSION_NAME + ")"; return@withLock }
             val name = a.optString("name")
             if (available != name) dismissed = false // versión distinta: que vuelva a salir el aviso
             available = name
             notes = (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes"))
-            if (ready != null && prefs(c).getInt("code", 0) >= code) { status = tr("La versión {0} está lista", name); return@withLock }
+            if (ready != null && prefs(c).getInt("rank", 0) >= code) { status = tr("La versión {0} está lista", name); return@withLock }
             if (!force && !unmetered(c)) { status = tr("Hay versión nueva ({0})", name); return@withLock }
-            download(c, a, name)
+            download(c, a, name, folder)
             if (!sameSigner(c)) { apk(c).delete(); status = tr("La descarga no es válida"); return@withLock }
-            prefs(c).edit().putInt("code", code).putString("name", name).putString("notes", (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes"))).apply()
+            prefs(c).edit().putInt("rank", code).putString("name", name).putString("notes", (m.optString("notes_en").takeIf { Lang.en && it.isNotBlank() } ?: m.optString("notes"))).apply()
             ready = name
             status = tr("La versión {0} está lista", name)
         } catch (e: Exception) {
@@ -152,6 +166,9 @@ object Updater {
             progress = null
         }
     }
+
+    /** Los datos para entrar en YouTube que haya puesto el autor (ver [YtSetup]); null si no hay. */
+    internal fun youtube(): String? = if (BuildConfig.REL_URL.isBlank()) null else connect(BuildConfig.REL_URL + "/" + BuildConfig.REL_PATH + "/youtube.json").run { if (responseCode == 200) inputStream.use { it.readBytes().decodeToString() } else null }
 
     fun verify(text: String): JSONObject? = runCatching {
         val o = JSONObject(text)
@@ -167,7 +184,14 @@ object Updater {
         setRequestProperty("User-Agent", "AgommMusic")
     }
 
-    private fun download(c: Context, a: JSONObject, name: String) {
+    /** La carpeta de las pruebas y lo que hay en ella, o null si a esta cuenta no le tocan. */
+    private fun trial(): Pair<String, JSONObject>? = runCatching {
+        val path = CloudAccount.trialPath()?.takeIf { Regex("p[0-9a-f]{48}").matches(it) } ?: return null
+        val m = verify(String(connect(BuildConfig.REL_URL + "/" + path + "/version.json").inputStream.use { it.readBytes() }))
+        m?.takeIf { it.optString("kind") == "beta" }?.let { path to it }
+    }.getOrNull()
+
+    private fun download(c: Context, a: JSONObject, name: String, folder: String) {
         val size = a.getLong("size")
         require(size in 1..200_000_000)
         val tmp = File(apk(c).path + ".part")
@@ -178,7 +202,7 @@ object Updater {
             for (i in 0 until parts.length()) {
                 val n = parts.getString(i)
                 require(Regex("[a-z0-9.]+").matches(n))
-                connect(BuildConfig.REL_URL + "/" + BuildConfig.REL_PATH + "/" + n).inputStream.use { s ->
+                connect(BuildConfig.REL_URL + "/" + folder + "/" + n).inputStream.use { s ->
                     val b = ByteArray(64 * 1024)
                     while (true) {
                         val r = s.read(b)
@@ -340,7 +364,7 @@ object Presence {
     private fun send(c: Context) {
         if (BuildConfig.REL_URL.isBlank()) return
         val id = prefs(c).getString("id", null) ?: java.util.UUID.randomUUID().toString().also { prefs(c).edit().putString("id", it).apply() }
-        val body = JSONObject().put("id", id).put("kind", "android").put("ver", BuildConfig.VERSION_NAME).put("name", deviceName(c)).toString()
+        val body = JSONObject().put("id", id).put("kind", "android").put("ver", Updater.plainVersion).put("name", deviceName(c)).toString()
         val ts = System.currentTimeMillis().toString()
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(BuildConfig.REL_KEY.toByteArray(), "HmacSHA256")) }
         val sig = mac.doFinal((ts + "\n" + body).toByteArray()).joinToString("") { "%02x".format(it) }

@@ -96,7 +96,7 @@ private const val TILT = 0.03f
  * vuelve sola. Todo va con [clock], a ritmo constante. De [bottom] a [end] (de 0 a 1) se pierde por abajo.
  */
 @Composable
-fun LyricsView(lyrics: Lyrics, clock: LyricsClock, look: LyricsLook, modifier: Modifier = Modifier, bottom: () -> Float = { 0.78f }, end: () -> Float = { bottom() + 0.22f }, onHold: ((Int) -> Unit)? = null, onSeek: (Long) -> Unit) {
+fun LyricsView(lyrics: Lyrics, clock: LyricsClock, look: LyricsLook, modifier: Modifier = Modifier, bottom: () -> Float = { 0.78f }, end: () -> Float = { bottom() + 0.22f }, /** Lo de arriba que no se ve: donde hay botones. */ hidden: Float = 0f, onHold: ((Int) -> Unit)? = null, onSeek: (Long) -> Unit) {
     val lines = lyrics.synced
     val list = rememberLazyListState()
     val motion = remember(clock) { Motion(clock.at(System.nanoTime())) }
@@ -136,7 +136,7 @@ fun LyricsView(lyrics: Lyrics, clock: LyricsClock, look: LyricsLook, modifier: M
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.14f to Color.Black, bottom() to Color.Black, end().coerceIn(bottom(), 1f) to Color.Transparent), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.verticalGradient(hidden to Color.Transparent, hidden + 0.14f to Color.Black, bottom() to Color.Black, end().coerceIn(bottom(), 1f) to Color.Transparent), blendMode = BlendMode.DstIn)
                 },
             list, PaddingValues(top = top, bottom = maxHeight * (1 - look.anchor))
         ) {
@@ -279,6 +279,7 @@ private fun SungLine(
                 val r = far.value * look.blur.toPx()
                 renderEffect = if (r > 0.6f) BlurEffect(r, r, TileMode.Decal) else null
             }
+            .onSecondary(onHold)
             .combinedClickable(remember { MutableInteractionSource() }, null, onLongClick = onHold, onClick = onClick)
             .padding(horizontal = look.side, vertical = look.gap / 2)
             .semantics { text = AnnotatedString(line.text) }

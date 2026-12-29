@@ -26,6 +26,10 @@ private val bg = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 enum class CoverMode { CANVAS, ANIMATION, OFF }
 
 object Settings {
+    /** En qué orden salen las playlists en la barra. */
+    var listOrder by mutableStateOf(ListOrder.entries.getOrElse(prefs.getInt("library_order", 0)) { ListOrder.RECENT })
+        private set
+    fun changeListOrder(v: ListOrder) { listOrder = v; prefs.putInt("library_order", v.ordinal) }
     var autoplay by mutableStateOf(prefs.getBoolean("autoplay", true))
         private set
     var privateSession by mutableStateOf(false)
@@ -48,6 +52,9 @@ object Settings {
     fun changePrivate(v: Boolean) { privateSession = v }
     fun changeCrossfade(v: Int) { crossfadeSec = v.coerceIn(0, 12); prefs.putInt("crossfade", crossfadeSec) }
     fun changeQuality(v: Int) { quality = v; prefs.putInt("quality", v) }
+    var skipSilence by mutableStateOf(prefs.getBoolean("skip_silence", true))
+        private set
+    fun changeSkipSilence(v: Boolean) { skipSilence = v; prefs.putBoolean("skip_silence", v) }
     fun changeNormalize(v: Boolean) { normalize = v; prefs.putBoolean("normalize", v); Player.refreshVolume() }
 
     /** El orden elegido en cada lista tuya (ver [SongList]). */
@@ -59,6 +66,22 @@ object Settings {
     var episodeNotifications by mutableStateOf(prefs.getBoolean("episode_notif", true))
         private set
     fun changeEpisodeNotifications(v: Boolean) { episodeNotifications = v; prefs.putBoolean("episode_notif", v) }
+    /** El asistente por voz: apagado hasta que se quiera. */
+    var voice by mutableStateOf(prefs.getBoolean("voice", false))
+        private set
+    fun changeVoice(v: Boolean) { voice = v; prefs.putBoolean("voice", v); AssistantKey.set(v); if (v) Assistant.standby() else Assistant.stop() }
+    /** Que también empiece al decir «Oye Melodía»: hace falta tener el micrófono abierto, así que lo tiene que pedir uno. */
+    var voiceCall by mutableStateOf(prefs.getBoolean("voice_call", false))
+        private set
+    fun changeVoiceCall(v: Boolean) { voiceCall = v; prefs.putBoolean("voice_call", v); if (v) Assistant.standby() else Assistant.stop() }
+    var voiceTalks by mutableStateOf(prefs.getBoolean("voice_talks", true))
+        private set
+    fun changeVoiceTalks(v: Boolean) { voiceTalks = v; prefs.putBoolean("voice_talks", v) }
+
+    /** Guardar con cada descarga su letra, para verla sin conexión. */
+    var downloadLyrics by mutableStateOf(prefs.getBoolean("download_lyrics", true))
+        private set
+    fun changeDownloadLyrics(v: Boolean) { downloadLyrics = v; prefs.putBoolean("download_lyrics", v); if (v) Downloads.oldLyrics(0) }
     /** Quitar solas las descargas que lleven estos meses sin sonar; 0, nunca. */
     var cleanMonths by mutableStateOf(prefs.getInt("clean_months", 0))
         private set
@@ -116,7 +139,7 @@ object Equalizer {
     private fun load(): List<Float> =
         prefs.get("eq_gains", "").split(",").mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 10 } ?: List(10) { 0f }
 
-    fun changeEnabled(v: Boolean) { enabled = v; prefs.putBoolean("eq_on", v); Player.applyEqualizer() }
+    fun changeEnabled(v: Boolean) { enabled = v; prefs.putBoolean("eq_on", v); keep(); Player.applyEqualizer() }
 
     fun choose(name: String) {
         val g = presets[name] ?: return
@@ -134,7 +157,63 @@ object Equalizer {
     private fun save() {
         prefs.put("eq_gains", gains.joinToString(","))
         prefs.put("eq_preset", preset)
+        keep()
         Player.applyEqualizer()
+    }
+
+    // ------------------------------------------------------------------ Uno para cada altavoz
+
+    /** Cada altavoz o casco del PC recuerda su ecualizador. */
+    var perDevice by mutableStateOf(prefs.getBoolean("eq_per_device", false))
+        private set
+    /** Por dónde suena ahora; null hasta saberlo. */
+    var output by mutableStateOf<AudioOutput?>(null)
+        private set
+
+    /** Al activarlo, lo que hay puesto queda para el que suena; los demás empiezan igual hasta que los cambies. */
+    fun changePerDevice(v: Boolean) {
+        perDevice = v
+        prefs.putBoolean("eq_per_device", v)
+        if (!v) return
+        prefs.put("eq_base", pack())
+        val o = output ?: return
+        if (prefs.get(slot(o), null) != null) load(o) else keep()
+    }
+
+    /** Windows ha cambiado de salida (o es la primera vez que se mira). */
+    internal fun outputChanged(to: AudioOutput) {
+        if (to == output) return
+        val other = to.key != output?.key
+        output = to
+        if (perDevice && other) load(to)
+    }
+
+    /** Mira de vez en cuando por dónde suena: solo cuando hace falta. */
+    suspend fun watch() {
+        while (true) {
+            if (perDevice || com.agomm.music.ui.Nav.showEqualizer) {
+                val now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AudioOutput.now() }
+                if (now != null) outputChanged(now)
+            }
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+
+    // El nombre que da Windows es largo y las claves de los ajustes no pueden pasar de 80 letras
+    private fun slot(o: AudioOutput) = "eq_dev_" + java.util.UUID.nameUUIDFromBytes(o.key.toByteArray())
+
+    private fun pack() = org.json.JSONObject().put("on", enabled).put("preset", preset).put("gains", gains.joinToString(",")).toString()
+
+    private fun keep() { if (perDevice) output?.let { prefs.put(slot(it), pack()) } }
+
+    private fun load(o: AudioOutput) {
+        val saved = prefs.get(slot(o), null) ?: prefs.get("eq_base", null) ?: return
+        val j = runCatching { org.json.JSONObject(saved) }.getOrNull() ?: return
+        gains = j.optString("gains").split(",").mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 10 } ?: return
+        preset = j.optString("preset", "Normal")
+        enabled = j.optBoolean("on")
+        prefs.putBoolean("eq_on", enabled)
+        save()
     }
 }
 
@@ -152,7 +231,14 @@ object SleepTimer {
 
     fun start(minutes: Int) {
         cancel()
-        endsAt = System.currentTimeMillis() + minutes * 60_000L
+        until(System.currentTimeMillis() + minutes * 60_000L)
+    }
+
+    /** Un rato más del que quedaba. */
+    fun more(minutes: Int) { val end = endsAt; if (end > 0) { cancel(); until(end + minutes * 60_000L) } }
+
+    private fun until(end: Long) {
+        endsAt = end
         job = bg.launch {
             while (System.currentTimeMillis() < endsAt - 15_000) delay(1000)
             Player.fadeOutAndPause(15_000)
@@ -330,6 +416,29 @@ object Downloads {
         (names[id]?.let { File(dir, it) }?.takeIf { it.exists() } ?: File(oldDir, "$id.m4a")).takeIf { it.exists() && it.length() > 10_000 }
     fun isDownloaded(id: String) = id in ids
 
+    /** De una en una, para no agobiar a quien da las letras. */
+    private val lyricsTurn = kotlinx.coroutines.sync.Mutex()
+
+    /** Con la canción se guarda su letra, para verla sin conexión. Hace falta saber lo que dura: hay varias versiones. */
+    private suspend fun keepLyrics(s: Song): Boolean {
+        if (Podcasts.isEpisode(s.id) || LyricsRepository.looked(s.id)) return true
+        lyricsTurn.lock()
+        try { return LyricsRepository.keep(s, VideoStreams.seconds(s.id).toFloat()) } finally { lyricsTurn.unlock() }
+    }
+
+    /** Las que se descargaron antes de que se guardara la letra: de una en una y sin prisa. */
+    fun oldLyrics(wait: Long = 45_000) {
+        bg.launch(Dispatchers.IO) {
+            delay(wait)
+            var failed = 0
+            for (s in music.filter { !LyricsRepository.looked(it.id) }) {
+                if (failed >= 3 || !Settings.downloadLyrics) return@launch
+                if (runCatching { keepLyrics(s) }.getOrDefault(false)) failed = 0 else failed++
+                delay(2_000)
+            }
+        }
+    }
+
     fun download(list: List<Song>) {
         val todo = list.distinctBy { it.id }.filter { it.id !in ids && it.id !in working }
         if (todo.isEmpty()) return
@@ -351,6 +460,7 @@ object Downloads {
                                 else Player.fetchAudio(s, tmp)
                                 java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                                 kotlinx.coroutines.withContext(Dispatchers.Main) { add(s) }
+                                if (Settings.downloadLyrics) bg.launch(Dispatchers.IO) { runCatching { keepLyrics(s) } }
                             }
                         }
                         kotlinx.coroutines.withContext(Dispatchers.Main) { done++; progress = done to todo.size; working = working - s.id }
@@ -359,6 +469,23 @@ object Downloads {
             }
             progress = null
         }
+    }
+
+    /** Baja lo nuevo de las listas que se quieren siempre descargadas. Lo que falle se vuelve a intentar la próxima vez. */
+    fun keepNew() {
+        for (list in KeepNew.on) {
+            val songs = if (list == KeepNew.LIKED) LibraryStore.liked else LibraryStore.localIdOf(list)?.let(LibraryStore::playlist)?.songs ?: continue
+            val fresh = KeepNew.fresh(list, songs) { it.id }.ifEmpty { continue }
+            KeepNew.done(list, fresh.filter { it.id in ids }.map { it.id })
+            download(fresh)
+        }
+    }
+
+    /** Pone o quita que una lista esté siempre descargada; al ponerlo se baja lo que falte. */
+    fun keep(list: String, songs: List<Song>, on: Boolean) {
+        if (!on) { KeepNew.stop(list); return }
+        KeepNew.start(list, songs.filter { it.id in ids }.map { it.id })
+        download(songs)
     }
 
     fun remove(list: List<Song>) {
@@ -406,6 +533,7 @@ object Downloads {
         songs = listOf(s) + songs
         ids = ids + s.id
         save()
+        KeepNew.on.forEach { KeepNew.done(it, listOf(s.id)) } // si luego la quitas tú, no vuelve sola
     }
 
     fun bytes(): Long = songs.sumOf { fileFor(it.id)?.length() ?: 0L }
@@ -422,6 +550,7 @@ object Chores {
             while (true) {
                 runCatching { Podcasts.look(6 * 60 * 60_000L).let { if (it.isNotEmpty()) kotlinx.coroutines.withContext(Dispatchers.Main) { notifyEpisodes(it) } } }
                 runCatching { Downloads.cleanDaily() }
+                runCatching { Downloads.keepNew() }
                 delay(60 * 60_000L)
             }
         }

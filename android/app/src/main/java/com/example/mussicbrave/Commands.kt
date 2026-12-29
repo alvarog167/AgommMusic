@@ -241,6 +241,9 @@ internal object Commands {
             "(?:cuando (?:se )?(?:acabe|termine)|al (?:acabar|terminar|final))(?: (?:de )?(?:$THIS|(?:el|este) episodio))?(?: $STOP(?: $ALL)?)?", "(?:when|after|at the end of) (?:$THIS|this episode)(?: (?:ends|finishes|is over))?(?: $STOP(?: $ALL)?)?",
             "(?:$THIS (?:es|sera) )?la ultima(?: cancion)? (?:y )?(?:ya|$STOP|a dormir|listo|se acabo)(?: $ALL)?", "$THIS (?:es|sera|va a ser) la ultima(?: cancion)?", "una mas y (?:ya|$STOP|a dormir|listo)", "this is the last (?:one|song)", "(?:last|one more)(?: (?:one|song))? (?:and |then )+$STOP", what = "end"
         ),
+        rule("(?:(?:dame|ponme|pon|anade(?:le)?|suma(?:le)?|alarga(?:lo)?|give me|add) )?(.+?) mas(?: (?:de|al|en el) (?:musica|temporizador))?|(?:(?:give me|add) )?(.+? (?:minutes?|hours?)) more(?: (?:to the )?(?:sleep )?timer)?|(?:(?:give me|add) )?(.+?) more minutes?(?: (?:to the )?(?:sleep )?timer)?") { g ->
+            later(if (g[3].isNotEmpty()) g[3] + " minutes" else g.said())?.copy(what = "more")
+        },
         rule("(?:$PUT )?(?:(?:un|el|a|the) )?(?:temporizador|apagado(?: automatico)?|sleep timer|timer)(?: (?:de|a|para|en|for|to|of|dentro de))* (.+)|(?:set )?(?:a )?(.+?) (?:sleep )?timer") { g -> later(g.said()) },
         rule("$STOP(?: $ALL)?(?: (?:sola|solo))? (?:en|dentro de|al cabo de|despues de|cuando pasen?|a los|in|after) (.+)") { g -> later(g.said()) },
         rule("(?:en|dentro de|in|after) (.+?) $STOP(?: $ALL)?") { g -> later(g.said()) },
@@ -358,7 +361,11 @@ internal object Commands {
         rule(Kind.FOLLOW, "da(?:le)? (?:a|al boton de) seguir(?: (?:a )?(?:$THIS|(?:est[ea]|el|la) (?:artista|cantante|grupo)))?", "hit follow(?: on $THIS)?", n = 1),
         rule("(?:sigue|empieza a seguir|da(?:le)? a seguir) (?:a|al) (.+)|(?:follow|start following) (.+)") { g -> Ask(Kind.FOLLOW, someone(g.said()), n = 1) },
 
-        // Borrar una playlist o cambiarle el nombre
+        // Fijarla arriba en la biblioteca, borrarla o cambiarle el nombre
+        rule(Kind.PIN, "(?:deja de fijar|desfija|desancla|quita de arriba) (?:esta|la) $LIST", "unpin this playlist", n = 0),
+        rule("(?:deja de fijar|desfija|desancla|quita de arriba)(?: (?:la|mi))? $LIST(?: (?:de|llamada))? (.+)|unpin (?:the |my )?(?:playlist )?(.+?)(?: playlist)?") { g -> Ask(Kind.PIN, g.said(), n = 0) },
+        rule(Kind.PIN, "(?:fija|ancla|deja fija)(?:me)? (?:esta|la) $LIST(?: arriba)?", "pin this playlist(?: to the top)?", n = 1),
+        rule("(?:fija|ancla|deja fija)(?:me)?(?: arriba)?(?: (?:la|mi))? $LIST(?: (?:de|llamada))? (.+?)(?: arriba)?|pin (?:the |my )?(?:playlist )?(.+?)(?: playlist)?(?: to the top)?") { g -> Ask(Kind.PIN, g.said(), n = 1) },
         rule("(?:borra|elimina|delete|remove)(?:me)?(?: (?:la|mi|the|my))? $LIST(?: (?:de|del|que se llama|llamada|called))? (.+)|(?:delete|remove) (?:my |the )?((?:(?! from ).)+) playlist") { g -> Ask(Kind.DELETE, g.said()) },
         rule(Kind.DELETE, "(?:borra|elimina)(?:me)? (?:esta|la) $LIST", "(?:delete|remove) this playlist"),
         rule("(?:cambia(?:le)? el nombre (?:de |a |del )?|renombra |rename )(?:(?:la|mi|the|my) )?(?:$LIST )?(?:(?:de|del) )?(.+?)(?: playlist)? (?:a|por|como|to|as) (.+)") { g -> Ask(Kind.RENAME, g[1], g[2]) },
@@ -372,6 +379,9 @@ internal object Commands {
         rule("(?:pon(?:me)?|mete|anade|reproduce|play|quiero|put(?: on)?) (.+) (?:despues(?: de $THIS)?|luego|a continuacion|la siguiente|la proxima|de siguiente|cuando (?:acabe|termine)(?: $THIS)?|next|after $THIS|afterwards|later)") { g -> after(g.said(), true) },
 
         // Playlists
+        // La cola entera, o lo que más se escucha, hechas playlist
+        rule("(?:guarda|convierte|pasa|mete|haz)(?:me)? (?:(?:toda )?(?:la|esta|mi) cola|(?:todo )?lo que hay en la cola)(?: (?:entera|actual))?(?: (?:en|como|a|de))?(?: (?:una|la))?(?: nueva)?(?: $LIST)?(?: nueva)?(?: (?:que se llame|llamada|con el nombre(?: de)?|de nombre) (.+))?|(?:crea|haz)(?:me)? (?:una )?(?:nueva )?$LIST(?: nueva)? (?:con|de) (?:toda )?(?:la|esta|mi) cola(?: (?:que se llame|llamada|con el nombre(?: de)?|de nombre) (.+))?|(?:save|turn|make) (?:the |my |this )?(?:whole )?queue(?: (?:as|to|into|in))?(?: an?)?(?: new)?(?: playlist)?(?: (?:called|named) (.+))?") { g -> Ask(Kind.CREATE, g.said(), "@queue") },
+        rule("(?:guarda|convierte|mete)(?:me)? (?:(?:mis|las) canciones|(?:las|lo|mis)) (?:que )?mas (?:escuchadas|oidas|puestas|escucho|oigo|he (?:escuchado|oido|puesto))(?: (?:en|como))?(?: una)?(?: nueva)?(?: $LIST)?(?: nueva)?(?: (?:que se llame|llamada|con el nombre(?: de)?|de nombre) (.+))?|(?:crea|haz)(?:me)? (?:una )?(?:nueva )?$LIST(?: nueva)? (?:con|de) (?:(?:mis|las) canciones|(?:las|lo|mis)) (?:que )?mas (?:escuchadas|oidas|puestas|escucho|oigo|he (?:escuchado|oido|puesto))(?: (?:que se llame|llamada|con el nombre(?: de)?|de nombre) (.+))?|(?:save|make)(?: me)? (?:a (?:new )?playlist (?:of|with) )?my (?:most (?:played|listened(?: to)?)|top)(?: songs)?(?: (?:as|to|into|in))?(?: an?)?(?: new)?(?: playlist)?(?: (?:called|named) (.+))?") { g -> Ask(Kind.CREATE, g.said(), "@top") },
         rule("(?:crea|haz|genera|prepara|monta|anade)(?:me|nos)?(?: (?:una|la|otra))?(?: nueva)? $LIST(?: (?:nueva|vacia))*(?: (?:que se llame|llamada|titulada|con el nombre(?: de)?|de nombre|para|de))?(?: (.+?))??( con $THIS)?|(?:una )?(?:nueva $LIST|$LIST nueva)(?: (?:que se llame|llamada|para|de))?(?: (.+?))??( con $THIS)?|(?:create|make|build|start)(?: me)?(?: a)?(?: new)? playlist(?: (?:called|named|for|titled))?(?: (.+?))??( with $THIS)?|(?:a )?new playlist(?: (?:called|named))?(?: (.+?))??( with $THIS)?") { g ->
             Ask(Kind.CREATE, g[1] + g[3] + g[5] + g[7], first = (g[2] + g[4] + g[6] + g[8]).isNotEmpty())
         },

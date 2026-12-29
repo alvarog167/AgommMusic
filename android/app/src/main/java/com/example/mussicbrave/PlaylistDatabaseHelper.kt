@@ -709,6 +709,11 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
     }
 
     /** Todas las canciones que tienes en alguna playlist (señal de gusto). */
+    /** En qué playlists está esa canción. */
+    fun playlistsWith(songId: String): Set<Long> = readableDatabase.query(
+        TABLE_PLAYLIST_SONGS, arrayOf(KEY_FOREIGN_PLAYLIST_ID), "$KEY_SONG_ID = ?", arrayOf(songId), null, null, null
+    ).use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
+
     fun getAllPlaylistSongs(): List<Song> {
         val songs = mutableListOf<Song>()
         readableDatabase.query(

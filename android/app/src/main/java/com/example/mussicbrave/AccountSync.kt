@@ -214,7 +214,7 @@ object AccountSync {
         wipeExtras()
     }
 
-    private fun wipeExtras() = Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED)
+    private fun wipeExtras() = Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED, Extras.PIN, Extras.COVER)
 
     /** Lo que hay ahora en el móvil, en el formato de la cuenta. */
     private fun localLibrary(c: Context, db: PlaylistDatabaseHelper): JSONObject {

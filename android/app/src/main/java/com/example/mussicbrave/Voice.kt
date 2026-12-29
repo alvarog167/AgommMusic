@@ -53,7 +53,9 @@ data class Ask(val kind: Kind, val what: String = "", val by: String = "", val l
         /** Borrar una playlist. */
         DELETE,
         /** Cambiarle el nombre a una playlist, por [by]. */
-        RENAME
+        RENAME,
+        /** Una playlist arriba en la biblioteca ([n] 1) o ya no (0). */
+        PIN
     }
 }
 
@@ -392,7 +394,7 @@ object Voice {
         return listOf(Part(parse(said, en, true), said))
     }
     /** Las que llevan un nombre: se quedarían también con lo que va detrás de la «y». */
-    private val named = setOf(Ask.Kind.FOLLOW, Ask.Kind.DELETE, Ask.Kind.RENAME, Ask.Kind.CREATE, Ask.Kind.ADD, Ask.Kind.QUEUE, Ask.Kind.REMOVE, Ask.Kind.DOWNLOAD, Ask.Kind.OPEN, Ask.Kind.ALARM, Ask.Kind.PODCAST)
+    private val named = setOf(Ask.Kind.FOLLOW, Ask.Kind.DELETE, Ask.Kind.PIN, Ask.Kind.RENAME, Ask.Kind.CREATE, Ask.Kind.ADD, Ask.Kind.QUEUE, Ask.Kind.REMOVE, Ask.Kind.DOWNLOAD, Ask.Kind.OPEN, Ask.Kind.ALARM, Ask.Kind.PODCAST)
 
     /** Lo que ya dice qué es: «la playlist…», «el disco…», «música de…». */
     private fun named(rest: String): Ask? {

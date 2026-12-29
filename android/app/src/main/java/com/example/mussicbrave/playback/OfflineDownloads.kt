@@ -128,6 +128,34 @@ object OfflineDownloads {
         resumePending()
         updateNotice()
         scope.launch { kotlinx.coroutines.delay(20_000); runCatching { mend() } }
+        scope.launch { for (song in lyricsQueue) if (withLyrics) runCatching { keepLyrics(song) } }
+        scope.launch { kotlinx.coroutines.delay(45_000); runCatching { oldLyrics() } }
+    }
+
+    /** Las recién descargadas, a la espera de su letra. */
+    private val lyricsQueue = kotlinx.coroutines.channels.Channel<Song>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+
+    /** Con la canción se guarda su letra, para verla sin conexión. Hace falta saber lo que dura: hay varias versiones. */
+    private suspend fun keepLyrics(song: Song): Boolean {
+        if (com.example.mussicbrave.LyricsRepository.looked(song.id)) return true
+        val long = runCatching { DownloadFiles.seconds(appContext, song.id) }.getOrDefault(0).takeIf { it > 0 } ?: runCatching { VideoFinder.seconds(song.id) }.getOrDefault(0)
+        return com.example.mussicbrave.LyricsRepository.keep(song, long.toFloat())
+    }
+
+    /** Las que se descargaron antes de que se guardara la letra: con Wi-Fi, de una en una y sin prisa. */
+    private suspend fun oldLyrics() {
+        if (!lyricsTurn.tryLock()) return // ya se están mirando
+        try { findOld() } finally { lyricsTurn.unlock() }
+    }
+    private val lyricsTurn = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun findOld() {
+        var failed = 0
+        for (song in _downloaded.value.values.filter { !Podcasts.isEpisode(it.id) && !com.example.mussicbrave.LyricsRepository.looked(it.id) }) {
+            if (!withLyrics || !isOnWifi() || failed >= 3) return
+            if (runCatching { keepLyrics(song) }.getOrDefault(false)) failed = 0 else failed++
+            kotlinx.coroutines.delay(2_000)
+        }
     }
 
     /**
@@ -184,6 +212,11 @@ object OfflineDownloads {
         get() = prefs().getBoolean("wifi_only", true)
         set(value) { prefs().edit().putBoolean("wifi_only", value).apply() }
 
+    /** Guardar con cada canción su letra, para verla sin conexión. Activado por defecto. */
+    var withLyrics: Boolean
+        get() = prefs().getBoolean("lyrics", true)
+        set(value) { prefs().edit().putBoolean("lyrics", value).apply(); if (value) scope.launch { runCatching { oldLyrics() } } }
+
     private val _waitingForWifi = MutableStateFlow(false)
     /** Hay descargas pendientes esperando a tener Wi-Fi. */
     val waitingForWifi: StateFlow<Boolean> = _waitingForWifi
@@ -206,6 +239,22 @@ object OfflineDownloads {
         }
         songs.forEach { if (Podcasts.isEpisode(it.id)) Podcasts.keep(it) }
         add(songs)
+    }
+
+    /** Baja lo nuevo de las listas que se quieren siempre descargadas. Solo con Wi-Fi: nadie lo ha pedido en ese momento. */
+    fun keepNew(c: Context) {
+        val keep = com.example.mussicbrave.KeepNew
+        if (keep.on.isEmpty()) return
+        init(c)
+        if (!isOnWifi()) return
+        val db = com.example.mussicbrave.PlaylistDatabaseHelper(c)
+        val lists = db.uids(db.getAllPlaylists().map { it.id }).entries.associate { it.value to it.key }
+        for (list in keep.on) {
+            val songs = if (list == com.example.mussicbrave.KeepNew.LIKED) db.getLikedSongs() else db.getSongsForPlaylist(lists[list] ?: continue)
+            val fresh = keep.fresh(list, songs) { it.id }.ifEmpty { continue }
+            enqueue(fresh.filter { !isDownloaded(it.id) })
+            keep.done(list, fresh.map { it.id })
+        }
     }
 
     private fun setAuto(ids: Set<String>) { _auto.value = ids; prefs().edit().putStringSet("auto", ids).apply() }
@@ -355,6 +404,7 @@ object OfflineDownloads {
                 attempts.remove(song.id)
                 _pending.update { it - song.id }
                 saveIndex(); savePending()
+                lyricsQueue.trySend(song)
                 // El archivo con su nombre se crea aparte (ver exportQueue) para no frenar la cola
                 if (song.id !in _auto.value) {
                     exportsInFlight.incrementAndGet()

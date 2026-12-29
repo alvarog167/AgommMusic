@@ -60,7 +60,7 @@ fun DevicesSheet(onPc: () -> Unit, onDismiss: () -> Unit) {
     DisposableEffect(Unit) { if (needsLocalNetwork(context)) permission.launch(LOCAL_NETWORK) else Casting.find(context); onDispose { Casting.stopFinding(context) } }
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(8_000); waited = true }
-    SpotifySheet(onDismiss) { dismiss ->
+    SpotifySheet(onDismiss, scrolls = true) { dismiss ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(8.dp)) {
             Text(tr("Escuchar en"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
             Device(Ico.PhoneAndroid, tr("Este móvil"), if (current == null) tr("Sonando aquí") else "", current == null, false) { if (current != null) Casting.disconnect() }

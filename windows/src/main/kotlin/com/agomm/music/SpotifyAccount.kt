@@ -52,15 +52,27 @@ object SpotifyAccount {
 
     private val prefs = java.util.prefs.Preferences.userRoot().node("agommmusic").node("spotify")
 
-    fun isSignedIn() = prefs.get("sp_dc", null) != null
+    fun isSignedIn() = prefs.get("session", null) != null || prefs.get("sp_dc", null) != null
+
+    /** La sesión, cifrada con la cuenta de Windows. Hasta la 3.15 se guardaba sin cifrar: se cifra al leerla. */
+    private fun read(): String? {
+        prefs.get("session", null)?.let { return WinVault.unprotect(it) }
+        return prefs.get("sp_dc", null)?.also { write(it) }
+    }
+
+    private fun write(spDc: String?) {
+        val sealed = spDc?.let { WinVault.protect(it) }
+        prefs.remove("sp_dc"); prefs.remove("session")
+        if (sealed != null) prefs.put("session", sealed) else if (spDc != null) prefs.put("sp_dc", spDc)
+    }
 
     fun saveSignIn(spDc: String) {
-        prefs.put("sp_dc", spDc)
+        write(spDc)
         session = null
     }
 
     fun signOut() {
-        prefs.remove("sp_dc")
+        write(null)
         session = null
         // Que el próximo inicio de sesión empiece de cero
         SpotifyBrowserLogin.forget()
@@ -225,7 +237,7 @@ object SpotifyAccount {
     private val sessionLock = Mutex()
 
     private suspend fun session(): Session = sessionLock.withLock {
-        val spDc = prefs.get("sp_dc", null) ?: throw SignedOut()
+        val spDc = read() ?: throw SignedOut()
         session?.takeIf { it.spDc == spDc }?.let { return it }
         connect(spDc).also { session = it }
     }

@@ -54,15 +54,31 @@ object SpotifyAccount {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun isSignedIn(context: Context) = prefs(context).getString("sp_dc", null) != null
+    fun isSignedIn(context: Context) = kept(prefs(context))
+
+    // Con esta cookie se entra en la cuenta de Spotify: cifrada con una llave del almacén seguro de Android, y fuera de la copia de Google
+    internal fun kept(p: android.content.SharedPreferences) = p.contains("session") || p.contains("sp_dc")
+
+    /** La sesión, o null si no hay o no se puede abrir. Hasta la 3.15 se guardaba sin cifrar: se cifra al leerla. */
+    internal fun read(p: android.content.SharedPreferences): String? {
+        p.getString("session", null)?.let { return KeyVault.open(it) }
+        return p.getString("sp_dc", null)?.also { write(p, it) }
+    }
+
+    internal fun write(p: android.content.SharedPreferences, spDc: String?) {
+        val sealed = spDc?.let { KeyVault.seal(it) }
+        p.edit().remove("sp_dc").remove("session").apply {
+            if (sealed != null) putString("session", sealed) else if (spDc != null) putString("sp_dc", spDc) // sin almacén seguro (rarísimo), como antes
+        }.apply()
+    }
 
     fun saveSignIn(context: Context, spDc: String) {
-        prefs(context).edit().putString("sp_dc", spDc).apply()
+        write(prefs(context), spDc)
         session = null
     }
 
     fun signOut(context: Context) {
-        prefs(context).edit().remove("sp_dc").apply()
+        write(prefs(context), null)
         session = null
         // Que el próximo inicio de sesión empiece de cero
         val cookies = android.webkit.CookieManager.getInstance()
@@ -240,7 +256,7 @@ object SpotifyAccount {
     private val sessionLock = Mutex()
 
     private suspend fun session(context: Context): Session = sessionLock.withLock {
-        val spDc = prefs(context).getString("sp_dc", null) ?: throw SignedOut()
+        val spDc = read(prefs(context)) ?: throw SignedOut()
         session?.takeIf { it.spDc == spDc }?.let { return it }
         connect(context, spDc).also { session = it }
     }

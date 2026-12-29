@@ -66,6 +66,15 @@ class PlayerController(
         settings?.edit()?.putInt(PlaybackService.KEY_AUDIO_QUALITY, value)?.apply()
     }
 
+    /** La de los datos móviles; -1 = la misma. */
+    var mobileQuality by mutableIntStateOf(settings?.getInt(PlaybackService.KEY_MOBILE_QUALITY, -1) ?: -1)
+        private set
+
+    fun updateMobileQuality(value: Int) {
+        mobileQuality = value
+        settings?.edit()?.putInt(PlaybackService.KEY_MOBILE_QUALITY, value)?.apply()
+    }
+
     /** Igualar el volumen entre canciones (activado por defecto). */
     var levelVolume by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_LEVEL_VOLUME, true) ?: true)
         private set
@@ -245,6 +254,7 @@ class PlayerController(
             PlaybackService.KEY_CROSSFADE_SECONDS -> crossfadeSeconds = s.getInt(key, 0)
             PlaybackService.KEY_PRIVATE_SESSION -> privateSession = s.getBoolean(key, false)
             PlaybackService.KEY_AUDIO_QUALITY -> audioQuality = s.getInt(key, 2)
+            PlaybackService.KEY_MOBILE_QUALITY -> mobileQuality = s.getInt(key, -1)
             PlaybackService.KEY_LEVEL_VOLUME -> levelVolume = s.getBoolean(key, true)
             PlaybackService.KEY_SKIP_SILENCE -> skipSilence = s.getBoolean(key, true)
             PlaybackService.KEY_AUTOPLAY -> autoplayState = s.getBoolean(key, true)
@@ -333,8 +343,15 @@ class PlayerController(
 
     // ------------------------------------------------------------------ Acciones
 
+    /** Lo que has metido tú en la cola: al poner otra lista se ofrece recuperar lo que no llegó a sonar. */
+    private val queuedByHand = HashSet<String>()
+    var onQueueLost: ((List<Song>) -> Unit)? = null
+
     fun playFrom(songs: List<Song>, index: Int, sourceName: String, startMs: Long = 0L) {
         if (songs.isEmpty() || index !in songs.indices) return
+        val lost = if (queuedByHand.isEmpty() || com.example.mussicbrave.Jam.active) emptyList()
+        else songs.mapTo(HashSet()) { it.id }.let { new -> upcoming().filter { it.id in queuedByHand && it.id !in new }.distinctBy { it.id } }
+        queuedByHand.clear()
         direction = 1
         source = sourceName
         store.saveSource(sourceName)
@@ -344,6 +361,7 @@ class PlayerController(
         // Lista nueva: si el aleatorio inteligente está activo, le busca sus recomendaciones
         smartIds = emptySet()
         if (smartShuffle) scope?.launch { kotlinx.coroutines.delay(300); addSmartSongs() }
+        if (lost.isNotEmpty()) onQueueLost?.invoke(lost)
     }
 
     /** Para pasar la música al PC: dónde va la canción actual (ms) y pausar aquí. */
@@ -389,6 +407,7 @@ class PlayerController(
             playFrom(songs, 0, songs.first().title)
             return
         }
+        queuedByHand += songs.map { it.id }
         if (!CarQueue.add(songs, first = true)) player.addMediaItems(player.currentMediaItemIndex + 1, songs.map { it.toMediaItem() })
     }
 
@@ -401,6 +420,7 @@ class PlayerController(
             playFrom(songs, 0, songs.first().title)
             return
         }
+        queuedByHand += songs.map { it.id }
         if (!CarQueue.add(songs)) player.addMediaItems(songs.map { it.toMediaItem() })
     }
 

@@ -163,6 +163,18 @@ object LyricsRepository {
         }
     }
 
+    /** Ya se buscó alguna vez la de esta canción, la haya o no. */
+    fun looked(id: String) = java.io.File(dir, "$id.json").isFile
+
+    /** Deja guardada la letra de [song], para verla sin conexión. Falso: no ha contestado nadie. */
+    suspend fun keep(song: Song, seconds: Float): Boolean {
+        if (remote != null || Podcasts.isEpisode(song.id)) return true
+        val held = cache.containsKey(song.id)
+        lyricsFor(song, seconds)
+        if (!held) cache.remove(song.id) // en memoria, solo las que se ven
+        return looked(song.id)
+    }
+
     /** [sure]: han contestado todos; si no, que falte algo no significa que no exista. */
     private class Sources(val words: Candidate?, val lines: List<Candidate>, val sure: Boolean) {
         val any get() = words != null || lines.any { it.synced.isNotEmpty() || it.plain.isNotBlank() }

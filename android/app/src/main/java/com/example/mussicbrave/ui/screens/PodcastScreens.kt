@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.columns
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -106,6 +107,7 @@ fun PodcastsScreen(controller: PlayerController, actions: AppActions, bottomPadd
             val started = Podcasts.started; val followed = Podcasts.followed; val news = Podcasts.news
             val saved = LocalDownloadedIds.current
             val kept = Podcasts.kept.values.filter { it.song.id in saved }.sortedByDescending { it.on }
+            val across = columns(2, 210)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
                 if (started.isNotEmpty()) {
                     item { Head(tr("Seguir escuchando")) }
@@ -136,7 +138,7 @@ fun PodcastsScreen(controller: PlayerController, actions: AppActions, bottomPadd
                     items(followed, { it.id }) { ShowRow(it) { open(it) } }
                 }
                 item { Head(tr("Por temas")) }
-                items(podcastTopics().chunked(2)) { pair ->
+                items(podcastTopics().chunked(across)) { pair ->
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), Arrangement.spacedBy(10.dp)) {
                         pair.forEach { topic ->
                             Text(
@@ -144,6 +146,7 @@ fun PodcastsScreen(controller: PlayerController, actions: AppActions, bottomPadd
                                 modifier = Modifier.weight(1f).bounceClick(0.96f) { query = topic }.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 16.dp, vertical = 15.dp)
                             )
                         }
+                        repeat(across - pair.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 if (started.isEmpty() && followed.isEmpty()) item { Text(tr("Sigue los que te gusten: aquí los tendrás, con los episodios que dejes a medias."), color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(16.dp)) }

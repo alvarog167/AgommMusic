@@ -25,6 +25,8 @@ fun main(args: Array<String>) {
             // Dos carpetas: una con una playlist y otra vacía
             val l = LibraryStore.createPlaylist("Pierna"); LibraryStore.addToPlaylist(l, song)
             Folders.put(LibraryStore.cloudId(l)!!, Folders.create("Gym").id); Folders.create("Coche")
+            // Fijada arriba y con la portada de una canción
+            Pins.set(LibraryStore.cloudId(l)!!, true); Faces.set(LibraryStore.cloudId(l)!!, song.thumbnailUrl)
             login(); ok(Extras.sync(), "A sube lo suyo")
         }
         "b" -> {
@@ -36,6 +38,8 @@ fun main(args: Array<String>) {
             ok(Podcasts.heard[ep(2).song.id]?.done == true, "episodio oído"); ok(ep(3).song.id !in Podcasts.heard, "el que no se ha oído no viaja")
             val gym = Folders.all.firstOrNull { it.name == "Gym" }; val leg = LibraryStore.playlists.firstOrNull { it.name == "Pierna" }
             ok(Folders.all.map { it.name } == listOf("Coche", "Gym") && leg != null && Folders.placed() == mapOf(LibraryStore.cloudId(leg.id) to gym?.id), "carpetas ${Folders.all.map { it.name }} ${Folders.placed().size}")
+            val uid = leg?.let { LibraryStore.cloudId(it.id) }; ok(Pins.has(uid) && Faces.of(uid) == song.thumbnailUrl, "fijada y con su portada ${Pins.all()} ${Faces.of(uid)}")
+            Pins.set(uid!!, false); Faces.set(uid, null)
             Folders.rename(gym!!.id, "Gimnasio"); Folders.remove(Folders.all.first { it.name == "Coche" }.id)
             Podcasts.tell(ep(1).song.id, 1_200_000, 3_600_000); Podcasts.toggle(show); Hidden.show(Hidden.all.first { !it.isArtist })
             ok(Extras.sync(), "B sube sus cambios")
@@ -44,6 +48,7 @@ fun main(args: Array<String>) {
             ok(Hidden.all.size == 2 && Podcasts.isFollowed(show.id), "al abrir, A tiene lo que tenía")
             ok(Extras.sync(), "A se pone al día")
             ok(Podcasts.resumeAt(ep(1).song.id) == 1_197_000L, "sigue por donde iba en B"); ok(!Podcasts.isFollowed(show.id), "dejado de seguir en B"); ok(Hidden.songs.isEmpty() && Hidden.artists.size == 1, "quitado en B")
+            ok(Pins.all().isEmpty() && LibraryStore.playlists.all { Faces.of(LibraryStore.cloudId(it.id)) == null }, "ya no está fijada ni con esa portada")
             ok(Folders.all.map { it.name } == listOf("Gimnasio") && Folders.placed().size == 1, "carpeta renombrada en B y la otra quitada")
             val err = AccountSync.clearLibraryNow(); ok(err == null, "borrar la biblioteca $err"); Extras.sync()
             ok(Folders.all.isEmpty() && Folders.placed().isEmpty(), "sin carpetas")

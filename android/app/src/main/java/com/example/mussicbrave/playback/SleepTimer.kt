@@ -22,6 +22,11 @@ object SleepTimer {
         _state.value = State.At(System.currentTimeMillis() + minutes * 60_000L)
     }
 
+    /** Un rato más del que quedaba. */
+    fun more(minutes: Int) {
+        (_state.value as? State.At)?.let { _state.value = State.At(it.endsAtMs + minutes * 60_000L) }
+    }
+
     fun setEndOfSong() {
         _state.value = State.EndOfSong
     }

@@ -62,6 +62,17 @@ class ColaTest {
                     c.moveInQueue(0, 5); until("mover") { next()[5] == before[0] && next()[0] == before[1] }
                     c.removeFromQueue(5); until("quitar") { before[0] !in next() }
 
+                    // Lo puesto a mano no se pierde al tocar otra lista
+                    var lost: List<Song> = emptyList(); c.onQueueLost = { lost = it }
+                    player.shuffleModeEnabled = false; c.playFrom(ids.take(3).map(::song), 0, "prueba"); player.pause(); until("otra lista") { next().size == 2 }
+                    c.playNext(song("mia00000001")); c.addToQueue(song("mia00000002")); until("las mías") { next().size == 4 }
+                    lost = emptyList(); c.playFrom(ids.drop(5).take(3).map(::song), 0, "prueba"); player.pause()
+                    assertEquals("avisa", listOf("mia00000001", "mia00000002"), lost.map { it.id })
+                    until("la nueva") { next() == ids.drop(6).take(2) }
+                    c.playNext(lost); until("recuperadas") { next() == listOf("mia00000001", "mia00000002") + ids.drop(6).take(2) }
+                    lost = emptyList(); c.playFrom((ids.take(2) + "mia00000001" + "mia00000002").map(::song), 0, "prueba"); player.pause()
+                    assertTrue("ya van en la nueva", lost.isEmpty())
+
                     // Aleatorio a mitad de una lista: todas menos las ya escuchadas
                     c.shuffle = false; delay(200)
                     c.playFrom(ids.map(::song), 10, "prueba"); delay(300)

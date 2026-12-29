@@ -24,8 +24,7 @@ import java.util.concurrent.TimeUnit
  * Los descodifica [VideoPlayer].
  */
 object VideoStreams {
-    private const val UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
-    private const val VERSION = "1.02"
+    private val UA get() = YtSetup.quick.ua
     private const val KEEP_MS = 4 * 3600_000L
 
     internal class Fragment(val start: Double, val seconds: Double, val offset: Long, val size: Int)
@@ -95,6 +94,9 @@ object VideoStreams {
     /** El audio M4A de una canción por este camino, para cuando el normal se corta con un 403. Bloqueante. */
     fun audioUrl(videoId: String): String? = formatOf(videoId).audioUrl
 
+    /** Lo que dura [videoId], en segundos; 0 si no se sabe. Bloqueante. */
+    fun seconds(videoId: String): Int = runCatching { ((formatOf(videoId).format.optString("approxDurationMs").toLongOrNull() ?: 0) / 1000).toInt() }.getOrDefault(0)
+
     /** Lo que ya se sabe de [videoId], sin esperar. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun known(videoId: String): Video? = found[videoId]?.takeIf { it.isCompleted && !it.isCancelled }?.getCompleted()
@@ -121,16 +123,12 @@ object VideoStreams {
     @Volatile private var visitor: String? = null
     private val visitorFile by lazy { File(AppDirs.base, "video_visitor.txt") }
 
-    private fun client() = JSONObject().put("clientName", "VISIONOS").put("clientVersion", VERSION)
-        .put("deviceMake", "Apple").put("deviceModel", "RealityDevice17,1").put("userAgent", UA)
-        .put("osName", "visionOS").put("osVersion", "26.5.23O471").put("hl", "es").put("gl", "ES")
-
     private fun post(path: String, body: JSONObject): JSONObject {
         val req = okhttp3.Request.Builder().url("https://youtubei.googleapis.com/youtubei/v1/$path?prettyPrint=false")
-            .header("User-Agent", UA).header("X-YouTube-Client-Name", "101").header("X-YouTube-Client-Version", VERSION)
+            .header("User-Agent", UA).header("X-YouTube-Client-Name", YtSetup.quick.number).header("X-YouTube-Client-Version", YtSetup.quick.version)
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return quick.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code} en $path")
+            if (!r.isSuccessful) { YtSetup.broken(); throw IOException("HTTP ${r.code} en $path") }
             JSONObject(r.body!!.string())
         }
     }
@@ -140,7 +138,7 @@ object VideoStreams {
             visitorFile.takeIf { System.currentTimeMillis() - it.lastModified() < 7 * 24 * 3600_000L }?.readText()?.trim()
         }.getOrNull()
         if (!known.isNullOrBlank() && known != bad) return known.also { visitor = it }
-        val v = post("visitor_id", JSONObject().put("context", JSONObject().put("client", client())))
+        val v = post("visitor_id", JSONObject().put("context", JSONObject().put("client", YtSetup.quick.client())))
             .getJSONObject("responseContext").getString("visitorData")
         visitor = v
         runCatching { visitorFile.writeText(v) }
@@ -161,13 +159,13 @@ object VideoStreams {
         repeat(6) {
             val v = visitorData(bad)
             val r = post("player", JSONObject()
-                .put("context", JSONObject().put("client", client().put("visitorData", v)))
+                .put("context", JSONObject().put("client", YtSetup.quick.client().put("visitorData", v)))
                 .put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true))
             val formats = r.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
             if (formats == null) {
                 why = r.optJSONObject("playabilityStatus")?.let { it.optString("status") + " " + it.optString("reason") } ?: why
                 // «Inicia sesión / no eres un bot» sí depende del visitante; lo demás, del vídeo
-                if (!why.startsWith("LOGIN_REQUIRED") || bad != null) throw NoVideo(why)
+                if (!why.startsWith("LOGIN_REQUIRED") || bad != null) { YtSetup.broken(); throw NoVideo(why) }
             } else {
                 val f = pick(formats) ?: throw NoVideo(tr("sin H.264"))
                 val d = r.optJSONObject("videoDetails")

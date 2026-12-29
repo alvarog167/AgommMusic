@@ -65,7 +65,7 @@ import kotlin.math.sin
 
 /**
  * El asistente de la app: se dice su nombre y lo que se quiere, seguido o esperando al aviso. Escucha con la app delante o
- * mientras suena música, y solo si se ha activado en Ajustes. El nombre se reconoce en el propio móvil, sin guardar ni
+ * mientras suena música (o solo con Android Auto conectado, si se elige), y solo si se ha activado en Ajustes. El nombre se reconoce en el propio móvil, sin guardar ni
  * mandar nada; lo que se pide después lo pasa a texto el reconocimiento de voz del móvil.
  */
 object Assistant {
@@ -87,6 +87,15 @@ object Assistant {
     /** Contesta en voz alta cuando no entiende, no encuentra algo o se le pregunta. */
     var talks by mutableStateOf(true)
         private set
+    /** Esperar su nombre solo con el móvil conectado a Android Auto. Sin él, se le habla con los botones. */
+    var carOnly by mutableStateOf(false)
+        private set
+    /** Android Auto está conectado. Solo se mira si [carOnly]. */
+    private var car = false
+    /** Toca esperar su nombre. */
+    internal val waits: Boolean get() = on && (!carOnly || car)
+    /** Va en el coche y es ahí donde se le quiere: oye todo el viaje, aunque la música esté parada. */
+    internal val driving: Boolean get() = on && carOnly && car
     /** Ya se le ha enseñado el nombre. */
     val trained: Boolean get() = who != null
     /** Se puede pedir seguido del nombre, sin esperar al aviso. */
@@ -129,6 +138,8 @@ object Assistant {
         on = prefs(c).getBoolean("assistant", false) && trained
         care = prefs(c).getInt("assistant_care", 1)
         talks = prefs(c).getBoolean("assistant_talks", true)
+        carOnly = prefs(c).getBoolean("assistant_car", false)
+        if (carOnly) CarLink.start(c)
     }
 
     internal fun spotter(c: Context): NameSpotter? = who?.let { NameSpotter.of(c, it, care) }
@@ -157,10 +168,25 @@ object Assistant {
 
     fun updateTalks(c: Context, value: Boolean) { talks = value; prefs(c).edit().putBoolean("assistant_talks", value).apply() }
 
+    fun updateCarOnly(c: Context, value: Boolean) {
+        carOnly = value; prefs(c).edit().putBoolean("assistant_car", value).apply()
+        if (value) CarLink.start(c)
+        wake(c); EarService.live?.recheck()
+    }
+
+    /** Lo que se sabe de Android Auto: conectado o no. */
+    internal fun drive(c: Context, now: Boolean) {
+        if (car == now) return
+        car = now
+        if (!carOnly) return
+        if (now) { wake(c); outside(c) }
+        EarService.live?.recheck()
+    }
+
     fun allowed(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** La app se pone delante o se va. Android solo deja empezar a escuchar con ella delante. */
-    fun seen(c: Context, now: Boolean) { screens = (screens + if (now) 1 else -1).coerceAtLeast(0); if (now) wake(c) }
+    fun seen(c: Context, now: Boolean) { screens = (screens + if (now) 1 else -1).coerceAtLeast(0); if (now) { if (on && carOnly) CarLink.look(c); wake(c) } }
 
     /** Que deje lo que está haciendo. */
     fun cancel() { EarService.live?.cancel() }
@@ -168,13 +194,13 @@ object Assistant {
     /** Mientras se le enseña el nombre, el micrófono es para eso. */
     fun lend(c: Context, value: Boolean) { away = value; if (value) c.stopService(Intent(c, EarService::class.java)) else wake(c) }
 
-    private fun wake(c: Context) { if (on && !away && visible && allowed(c)) start(c) }
+    private fun wake(c: Context) { if (waits && !away && visible && allowed(c)) start(c) }
 
     /**
      * La música se está manejando desde fuera de la app: el coche, los auriculares, el aviso… Quien toca ahí le presta
      * a la app el permiso de Android para empezar a oír, unos segundos, así que no hace falta abrirla en el móvil.
      */
-    fun outside(c: Context) { if (on && !away && !visible && EarService.live == null && Build.VERSION.SDK_INT >= 29 && allowed(c)) start(c) }
+    fun outside(c: Context) { if (waits && !away && !visible && EarService.live == null && Build.VERSION.SDK_INT >= 29 && allowed(c)) start(c) }
 
     /** Con lo que se diga, si no es una orden, se busca; lo recoge quien lo ha pedido. */
     internal var search: ((String) -> Unit)? = null
@@ -229,7 +255,10 @@ class EarService : Service() {
         return START_NOT_STICKY // si Android lo cierra, no puede volver a oír hasta que se abra la app
     }
 
-    override fun onTaskRemoved(rootIntent: Intent?) { if (PlaybackService.live?.isPlaying != true) stopSelf() }
+    override fun onTaskRemoved(rootIntent: Intent?) { if (!Assistant.driving && PlaybackService.live?.isPlaying != true) stopSelf() }
+
+    /** Ha cambiado cuándo tiene que oír: mirarlo ya. */
+    fun recheck() { if (up) { main.removeCallbacks(watch); watch.run() } }
 
     /** La música empieza o se para. */
     fun played() { if (up) { main.removeCallbacks(watch); main.postDelayed(watch, 700) } }
@@ -243,11 +272,11 @@ class EarService : Service() {
         override fun run() {
             val busy = Assistant.state == Assistant.State.LISTENING || Assistant.state == Assistant.State.WORKING
             val now = SystemClock.elapsedRealtime(); val shared = Build.VERSION.SDK_INT >= 29
-            if (Assistant.visible || busy || shared && PlaybackService.live?.isPlaying == true) used = now
+            if (Assistant.visible || busy || shared && (Assistant.driving || PlaybackService.live?.isPlaying == true)) used = now
             if (busy) talked = now
             when {
-                // Solo se le ha hablado con el botón: al acabar, se va
-                !Assistant.on -> if (!busy && Assistant.says.isEmpty()) { stopSelf(); return }
+                // Solo se le ha hablado con el botón, o ya no está en el coche: al acabar, se va
+                !Assistant.waits -> if (!busy && Assistant.says.isEmpty()) { stopSelf(); return }
                 ear?.silenced == true && !Assistant.visible -> { stopSelf(); return } // Android no le deja oír: ya lo intentará otra vez
                 now - used > LEAVE -> { stopSelf(); return }
                 busy -> {}
@@ -255,7 +284,7 @@ class EarService : Service() {
                 shared && now - talked <= LINGER -> open()
                 else -> close()
             }
-            main.postDelayed(this, if (ear != null || busy || !Assistant.on) 2000 else 30_000) // sin el micrófono no hay nada que mirar: si vuelve la música, avisan
+            main.postDelayed(this, if (ear != null || busy || !Assistant.waits) 2000 else 30_000) // sin el micrófono no hay nada que mirar: si vuelve la música, avisan
         }
     }
 
@@ -523,7 +552,7 @@ class EarService : Service() {
         Assistant.heard = ""; Assistant.says = text; Assistant.state = Assistant.State.WORKING; show(text)
         val t = talker
         fun after(said: Boolean) { talking = false; if (Assistant.state == Assistant.State.WORKING) { spoken = said; then() } }
-        if (Assistant.talks && t != null) { talking = true; if (Assistant.on) ear?.rearm(); t.say(text, ::after) } else after(false) // mientras habla, se la puede volver a llamar
+        if (Assistant.talks && t != null) { talking = true; ear?.takeIf { it.named }?.rearm(); t.say(text, ::after) } else after(false) // mientras habla, se la puede volver a llamar
     }
 
     /** [ok]: se ha hecho. [settled]: la música ya está como tiene que estar. */
@@ -539,7 +568,8 @@ class EarService : Service() {
         val text = Assistant.says; main.removeCallbacks(quietText); main.postDelayed(quietText, if (text.isEmpty()) 0 else if (spoken) 700 else 1400 + 45L * text.length); spoken = false
         main.postDelayed(quietTalker, 60_000)
         val e = ear
-        if (!Assistant.on) { e?.quit(); ear = null; Assistant.state = Assistant.State.OFF }
+        // Si no toca esperar el nombre, o se abrió cuando no tocaba y no lo sabe reconocer, se suelta: «watch» abre otro si hace falta
+        if (!Assistant.waits || e?.named == false) { e?.quit(); ear = null; Assistant.state = Assistant.State.OFF }
         else if (e != null && e.isAlive) { e.rearm(); Assistant.state = Assistant.State.WAITING } else Assistant.state = Assistant.State.OFF
         main.removeCallbacks(watch); main.postDelayed(watch, 700)
     }
@@ -587,10 +617,10 @@ class EarService : Service() {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif_logo).setSilent(true).setOngoing(true).setShowWhen(false)
-            .setContentTitle(if (Assistant.on) tr("Di «{0}» y pide música", Assistant.name) else tr("Te escucho…"))
+            .setContentTitle(if (Assistant.waits) tr("Di «{0}» y pide música", Assistant.name) else tr("Te escucho…"))
             .setContentIntent(openApp())
             .apply {
-                if (!Assistant.on) return@apply
+                if (!Assistant.waits) return@apply
                 addAction(0, tr("Hablar"), PendingIntent.getService(this@EarService, 2, Intent(this@EarService, EarService::class.java).setAction(EarService.TALK), flags))
                 addAction(0, tr("Apagar"), PendingIntent.getService(this@EarService, 1, Intent(this@EarService, EarService::class.java).setAction(OFF), flags))
             }

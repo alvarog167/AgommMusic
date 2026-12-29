@@ -39,12 +39,24 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 36
+    const val VERSION = 37
+    /** Cuántas de [items], desde la primera, son de esta versión. Las demás salen al pedirlas. */
+    const val FRESH = 10
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+        Ico.Mic to tr("El asistente puede escuchar solo con Android Auto conectado: el resto del tiempo ni usa el micrófono ni gasta batería. Ajustes → Asistente por voz"),
+        Ico.Link to tr("Importa playlists y discos de Deezer y Apple Music: copia su enlace y pégalo en el buscador, o en Tu biblioteca → +"),
+        Ico.Autorenew to tr("Importa otra vez una lista y se le añade lo nuevo, sin hacer otra copia. También en su menú: «Traer lo nuevo de su enlace»"),
+        Ico.PushPin to tr("Tus playlists, a tu gusto: fíjalas arriba, usa la portada de una de sus canciones y haz que lo que añadas se descargue solo"),
+        Ico.Lyrics to tr("Comparte un trozo de la letra como imagen. Y las canciones descargadas guardan también su letra, para verla sin conexión"),
+        Ico.QueueMusic to tr("Si tocas otra lista teniendo canciones puestas en la cola, la app te deja recuperarlas"),
+        Ico.Tune to tr("Elige otra calidad para cuando usas datos móviles, y busca cualquier ajuste por su nombre arriba en Ajustes"),
+        Ico.LibraryMusic to tr("Desvincula tu cuenta de YouTube Music cuando quieras, en Ajustes. Lo que ya importaste se queda"),
+        Ico.CheckCircle to tr("La app se ve mejor en tablets y con la letra del móvil muy grande"),
+        Ico.Lock to tr("Política de privacidad al día: explica qué datos salen de la app al importar listas de Deezer y Apple Music"),
         Ico.Mic to tr("El asistente entiende muchas más formas de pedir las cosas, te oye mejor con música puesta y te contesta. Pídele «música para entrenar», «algo parecido a Estopa» o «la música de Titanic»"),
         Ico.Widgets to tr("Al llamarlo sale una burbuja abajo y, si le das permiso, también encima de otras apps. Para hablarle sin decir su nombre tienes un botón en Inicio, en Buscar y en los ajustes rápidos del móvil"),
         Ico.Album to tr("Android Auto renovado: portadas, secciones, pódcasts, un buscador mejor y un botón para hablarle al asistente"),
@@ -207,7 +219,8 @@ fun WhatsNewDialog(onAssistant: () -> Unit, onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 AssistantNews(onAssistant)
-                WhatsNew.items.forEach { (icon, text) ->
+                var all by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                (if (all) WhatsNew.items else WhatsNew.items.take(WhatsNew.FRESH)).forEach { (icon, text) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(SpotifyGreen.copy(alpha = 0.15f)),
@@ -217,6 +230,7 @@ fun WhatsNewDialog(onAssistant: () -> Unit, onClose: () -> Unit) {
                         Text(text, color = SpotifyTextSecondary, fontSize = 14.sp)
                     }
                 }
+                if (!all) TextButton(onClick = { all = true }) { Text(tr("Ver las de versiones anteriores"), color = SpotifyGreen, fontWeight = FontWeight.Bold) }
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text(tr("¡A escuchar!"), color = SpotifyGreen, fontWeight = FontWeight.Bold) } }

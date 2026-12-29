@@ -78,7 +78,7 @@ fun SharePlaylistSheet(
     val collabText = links?.collabUrl?.let { tr("🤝 Te invito a mi playlist «{0}» en AgommMusic: añade las canciones que quieras.\n{1}", name, it) }
     var copied by remember { mutableStateOf(false) }
 
-    SpotifySheet(onDismiss) { dismiss ->
+    SpotifySheet(onDismiss, scrolls = true) { dismiss ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.padding(top = 4.dp, bottom = 22.dp).width(214.dp).height(380.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
                 Crossfade(image) { i ->
@@ -111,7 +111,7 @@ fun SharePlaylistSheet(
 }
 
 @Composable
-private fun ShareButton(icon: ImageVector, label: String, main: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun ShareButton(icon: ImageVector, label: String, main: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier.height(52.dp).clip(RoundedCornerShape(50)).background(if (main) SpotifyGreen else Color.White.copy(alpha = 0.1f)).bounceClick(0.96f, onClick),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically

@@ -15,7 +15,9 @@ import com.example.mussicbrave.Ask
 import com.example.mussicbrave.Categories
 import com.example.mussicbrave.Episode
 import com.example.mussicbrave.Lang
+import com.example.mussicbrave.Faces
 import com.example.mussicbrave.Folders
+import com.example.mussicbrave.Pins
 import com.example.mussicbrave.Playlist
 import com.example.mussicbrave.PlaylistDatabaseHelper
 import com.example.mussicbrave.Podcast
@@ -188,9 +190,9 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
 
     /** Tus playlists, y en qué carpeta está cada una. */
     private fun lists(): List<Pair<MediaItem, String?>> {
-        val covers = db.getPlaylistCovers(4); val all = db.getAllPlaylists()
-        val placed = Folders.placed(); val uids = if (placed.isEmpty()) emptyMap() else db.uids(all.map { it.id })
-        return all.map { p -> list("$PLAYLIST_PREFIX${p.id}", p.name, songsLabel(p.songsCount), tr("Tus playlists"), CarArt.mosaic(covers[p.id].orEmpty())) to placed[uids[p.id]] }
+        val all = db.getAllPlaylists(); val placed = Folders.placed(); val uids = db.uids(all.map { it.id })
+        val covers = Faces.over(db.getPlaylistCovers(4), uids)
+        return Pins.first(all) { uids[it.id] }.map { p -> list("$PLAYLIST_PREFIX${p.id}", p.name, songsLabel(p.songsCount), tr("Tus playlists"), CarArt.mosaic(covers[p.id].orEmpty())) to placed[uids[p.id]] }
     }
 
     /** Artistas que sigues + los que más escuchas (si sabemos su canal): canal, foto y nombre. */
@@ -304,7 +306,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
     }
 
     suspend fun searchItems(query: String): List<MediaItem> = (searchResults[query] ?: look(query))?.let { r ->
-        val covers = if (r.own.isEmpty()) emptyMap() else db.getPlaylistCovers(4)
+        val covers = if (r.own.isEmpty()) emptyMap() else Faces.over(db.getPlaylistCovers(4), db.uids(r.own.map { it.id }))
         r.own.map { p -> list("$PLAYLIST_PREFIX${p.id}", p.name, songsLabel(p.songsCount), tr("Tus playlists"), CarArt.mosaic(covers[p.id].orEmpty())) } +
             r.shows.map { p -> folder("$PODCAST_PREFIX${p.id}", p.name, CarArt.podcast(p.cover), MediaMetadata.MEDIA_TYPE_PODCAST, p.author, group = tr("Pódcasts")) } +
             listOfNotNull(r.style?.let { (name, songs) -> list("$STYLE_PREFIX${Voice.parse(query, Lang.en).what}", name, songsLabel(songs.size), tr("Playlists"), CarArt.mosaic(songs.map { it.thumbnailUrl }.distinct().take(4))) }) +

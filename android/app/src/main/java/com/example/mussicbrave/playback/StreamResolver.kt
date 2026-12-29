@@ -93,6 +93,9 @@ object StreamResolver {
     /** Lo que pesa entero el audio del que se está leyendo [videoId]: si cambia a mitad, es que ya es otro. */
     fun sizeOf(videoId: String): String = cache[videoId]?.first?.let { Regex("[?&]clen=(\\d+)").find(it)?.groupValues?.get(1) }.orEmpty()
 
+    /** Olvida su dirección, que ya no es la que toca; no es que haya fallado. */
+    fun drop(videoId: String) { cache.remove(videoId) }
+
     /** Una dirección de audio que ya se ha obtenido por otro lado (la del videoclip). */
     fun remember(videoId: String, url: String) { cache[videoId] = url to System.currentTimeMillis() }
 
@@ -108,6 +111,8 @@ object StreamResolver {
 
     /** Cuándo ha fallado el camino rápido. Si YouTube cambia algo y falla mucho, un rato sin él. */
     private val faults = java.util.concurrent.ConcurrentLinkedDeque<Long>()
+    /** Hay datos nuevos para entrar en YouTube: se vuelve a probar el camino rápido. */
+    fun renewed() = faults.clear()
     private fun quick(): Boolean {
         while (faults.peekFirst()?.let { System.currentTimeMillis() - it > 30 * 60_000L } == true) faults.pollFirst()
         return faults.size < 4
@@ -125,7 +130,7 @@ object StreamResolver {
 
     private fun extract(videoId: String): String {
         if (SoundCloud.isOne(videoId)) return cloud(SoundCloud.track(videoId))
-        moved(videoId)?.let { return if (SoundCloud.isOne(it)) cloud(SoundCloud.track(it)) else youTube(it) }
+        moved(videoId)?.let { return if (SoundCloud.isOne(it)) cloud(SoundCloud.track(it)) else youTube(it, videoId) }
         return try { youTube(videoId) } catch (e: Exception) { backup(videoId, e) }
     }
 
@@ -155,11 +160,13 @@ object StreamResolver {
         return android.net.Uri.fromFile(file).toString()
     }
 
-    private fun youTube(videoId: String): String {
+    /** [key]: la canción para la que es, si no es la misma: con ese nombre está lo guardado. */
+    private fun youTube(videoId: String, key: String = videoId): String {
+        val kept = AudioCache.keptSize(key)
         // Primero el camino rápido: una sola llamada (0,1 s en vez de 1,5) y siempre con el mismo visitante, uno al que YouTube no
         // le corta a mitad. Si la dirección no ha valido, se pide otra comprobándola y, si tampoco, con el extractor
         val bad = refusals(videoId)
-        if (bad % 3 < 2 && quick()) try { return VideoFinder.audioUrl(videoId, sure = bad > 0) } catch (e: Exception) {
+        if (bad % 3 < 2 && quick()) try { return VideoFinder.audioUrl(videoId, sure = bad > 0, kept = kept) } catch (e: Exception) {
             if (Spare.offline(e)) throw e
             if (e !is VideoFinder.NoVideo) faults += System.currentTimeMillis()
         } else if (bad > 1) faults += System.currentTimeMillis()
@@ -167,7 +174,7 @@ object StreamResolver {
         // Solo el extractor (sin vídeos relacionados, comentarios, etc.): es lo mínimo para tener el audio
         val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         extractor.fetchPage()
-        return pickBestAudio(extractor.audioStreams)?.content
+        return pickBestAudio(extractor.audioStreams, kept)?.content
             ?: throw IOException(tr("El vídeo {0} no tiene audio disponible", videoId))
     }
 
@@ -187,7 +194,7 @@ object StreamResolver {
         return pick.content
     }
 
-    /** Calidad de audio elegida en Ajustes: 0 = baja (ahorra datos), 1 = normal, 2 = alta. */
+    /** Calidad de audio que toca (la de Ajustes, o la de los datos móviles): 0 = baja (ahorra datos), 1 = normal, 2 = alta. */
     @Volatile var quality: Int = 2
         set(value) {
             if (field != value) cache.clear() // las próximas canciones ya con la nueva calidad
@@ -200,6 +207,6 @@ object StreamResolver {
     /** Cuánto se aparta [rate] de la calidad elegida. Los dos caminos eligen con esto: si no, se mezclarían dos audios en el mismo archivo. */
     internal fun farFrom(rate: Int): Int = when (quality) { 0 -> rate; 1 -> kotlin.math.abs(rate - 128); else -> -rate }
 
-    private fun pickBestAudio(streams: List<AudioStream>): AudioStream? =
-        streams.filter { !it.content.isNullOrBlank() && it.isUrl }.minByOrNull { farFrom(it.averageBitrate) }
+    private fun pickBestAudio(streams: List<AudioStream>, kept: Long): AudioStream? =
+        streams.filter { !it.content.isNullOrBlank() && it.isUrl }.minWithOrNull(compareBy({ kept <= 0 || "clen=$kept&" !in it.content + "&" }, { farFrom(it.averageBitrate) }))
 }

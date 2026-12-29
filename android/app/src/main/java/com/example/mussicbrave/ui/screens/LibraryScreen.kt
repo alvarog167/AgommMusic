@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.columns
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedContent
@@ -14,6 +15,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +70,8 @@ import com.example.mussicbrave.songsLabel
 import com.example.mussicbrave.listsLabel
 import com.example.mussicbrave.podcastsLabel
 import com.example.mussicbrave.Folders
+import com.example.mussicbrave.Pins
+import com.example.mussicbrave.ListOrder
 import com.example.mussicbrave.Playlist
 import com.example.mussicbrave.Podcasts
 import com.example.mussicbrave.ui.FolderCover
@@ -97,10 +103,21 @@ private data class LibraryEntry(
     val avatarUrl: String? = null
 )
 
-private fun entryOf(p: Playlist) = LibraryEntry("pl-${p.id}", p.name, tr("Playlist · {0}", songsLabel(p.songsCount)), false, MusicCollection.UserPlaylist(p.id, p.name), p)
+private fun entryOf(p: Playlist, pinned: Boolean = false) = LibraryEntry("pl-${p.id}", p.name, tr("Playlist · {0}", songsLabel(p.songsCount)), pinned, MusicCollection.UserPlaylist(p.id, p.name), p)
 
 /** En cuadrícula o en lista; en las carpetas, igual que fuera. */
 private var gridMode by mutableStateOf(false)
+/** En qué orden salen las playlists. */
+private var listOrder by mutableStateOf(ListOrder.RECENT)
+private var looked = false
+
+private fun looks(c: android.content.Context) = c.getSharedPreferences("library_ui", android.content.Context.MODE_PRIVATE)
+/** Cómo la dejaste la última vez. */
+private fun recall(c: android.content.Context) {
+    if (looked) return
+    looked = true
+    gridMode = looks(c).getBoolean("grid", false); listOrder = ListOrder.entries.getOrElse(looks(c).getInt("order", 0)) { ListOrder.RECENT }
+}
 
 @Composable
 fun LibraryScreen(
@@ -111,6 +128,8 @@ fun LibraryScreen(
     gridState: LazyGridState,
     bottomPadding: Dp
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember { recall(context) }
     var filter by rememberSaveable { mutableIntStateOf(-1) } // -1 ninguno, 0 playlists, 1 canciones, 2 artistas
     var addPressedCount by remember { mutableIntStateOf(0) }
     val addRotation by animateFloatAsState(addPressedCount * 90f, label = "addRotation")
@@ -119,8 +138,8 @@ fun LibraryScreen(
 
     val downloadedCount = LocalDownloadedSongs.current.size
     val podcasts = if (Podcasts.followed.isEmpty() && Podcasts.started.isEmpty() && Podcasts.kept.isEmpty()) null else podcastsLabel()
-    val folders = Folders.all; val placed = Folders.placed()
-    val entries = remember(library.version, filter, downloadedCount, followed.artists, podcasts, folders, placed) {
+    val folders = Folders.all; val placed = Folders.placed(); val pins = Pins.all()
+    val entries = remember(library.version, filter, downloadedCount, followed.artists, podcasts, folders, placed, pins, listOrder) {
         buildList {
             if (filter == 2) {
                 followed.artists.forEach { a ->
@@ -136,6 +155,9 @@ fun LibraryScreen(
             if (filter != 0) {
                 add(LibraryEntry("history", tr("Escuchado recientemente"), tr("Historial · {0}", songsLabel(library.history.size)), true, MusicCollection.History))
             }
+            // Las que has fijado, aunque estén en una carpeta
+            val top = if (filter == 1) emptyList() else Pins.first(library.playlists.filter { library.uids[it.id] in pins }) { library.uids[it.id] }
+            top.forEach { add(entryOf(it, true)) }
             if (filter == -1) {
                 followed.artists.forEach { a ->
                     add(LibraryEntry("artist-${a.channelId}", a.name, tr("Artista"), false, MusicCollection.Artist(a.name, a.channelId), avatarUrl = a.avatarUrl))
@@ -147,7 +169,7 @@ fun LibraryScreen(
                 folders.forEach { f ->
                     add(LibraryEntry("dir-${f.id}", f.name, tr("Carpeta · {0}", listsLabel(kept.count { placed[library.uids[it.id]] == f.id })), false, MusicCollection.Folder(f.id, f.name)))
                 }
-                loose.forEach { add(entryOf(it)) }
+                listOrder.sort(loose, { it.name }, { it.songsCount }).forEach { if (it !in top) add(entryOf(it)) }
             }
         }
     }
@@ -169,7 +191,8 @@ fun LibraryScreen(
                 Text(
                     tr("Tu biblioteca"),
                     color = Color.White,
-                    fontSize = 20.sp,
+                    autoSize = TextAutoSize.StepBased(13.sp, 20.sp, 0.5.sp),
+                    maxLines = 1,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.weight(1f)
                 )
@@ -189,7 +212,7 @@ fun LibraryScreen(
                 }
             }
             Row(
-                Modifier.padding(bottom = 12.dp),
+                Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -226,7 +249,7 @@ fun LibraryScreen(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(if (gridMode) 3 else 1),
+            columns = GridCells.Fixed(if (gridMode) columns(3, 160) else columns(1, 340)),
             state = gridState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -240,10 +263,23 @@ fun LibraryScreen(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Ico.SwapVert, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("Recientes"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { gridMode = !gridMode }) {
+                    Box {
+                        var choosing by remember { mutableStateOf(false) }
+                        Row(Modifier.clip(RoundedCornerShape(50)).bounceClick(0.95f) { choosing = true }.padding(vertical = 10.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Ico.SwapVert, tr("Cambiar el orden"), tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(listOrder.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        androidx.compose.material3.DropdownMenu(choosing, { choosing = false }, containerColor = Color(0xFF282828)) {
+                            ListOrder.entries.forEach { o ->
+                                androidx.compose.material3.DropdownMenuItem({ Text(o.label, color = if (o == listOrder) SpotifyGreen else Color.White) }, {
+                                    choosing = false; listOrder = o; looks(context).edit().putInt("order", o.ordinal).apply()
+                                })
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { gridMode = !gridMode; looks(context).edit().putBoolean("grid", gridMode).apply() }) {
                         AnimatedContent(
                             targetState = gridMode,
                             transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
@@ -364,7 +400,7 @@ fun FolderScreen(id: String, controller: PlayerController, library: LibraryState
     val folder = Folders.all.firstOrNull { it.id == id }
     if (folder == null) { LaunchedEffect(Unit) { actions.back() }; return } // la acabas de quitar, aquí o en otro aparato
     val placed = Folders.placed()
-    val inside = library.playlists.filter { placed[library.uids[it.id]] == id }
+    val inside = listOrder.sort(library.playlists.filter { placed[library.uids[it.id]] == id }, { it.name }, { it.songsCount })
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(actions.back) { Icon(Ico.ArrowBack, tr("Atrás"), tint = Color.White) }
@@ -379,7 +415,7 @@ fun FolderScreen(id: String, controller: PlayerController, library: LibraryState
                 Text(tr("Elegir playlists"), color = Color.Black, fontWeight = FontWeight.Bold)
             }
         } else LazyVerticalGrid(
-            GridCells.Fixed(if (gridMode) 3 else 1), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+            GridCells.Fixed(if (gridMode) columns(3, 160) else columns(1, 340)), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(if (gridMode) 16.dp else 2.dp)
         ) { entries(inside.map(::entryOf), controller, library, actions) }
     }

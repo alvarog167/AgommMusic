@@ -117,6 +117,8 @@ internal class Speech(deaf: Long = 0, @Volatile private var held: Boolean = fals
  */
 internal class Ear(private val c: Context, val phone: Boolean, private val before: Thread?, private val onName: () -> Unit) : Thread("asistente") {
     @Volatile private var going = true
+    /** Espera el nombre. Si no, solo se le habla con el botón. */
+    val named = Assistant.waits
     /** Cuándo falló, si ha fallado. */
     @Volatile var failed = -100_000L
         private set
@@ -144,7 +146,7 @@ internal class Ear(private val c: Context, val phone: Boolean, private val befor
     override fun run() {
         try {
             before?.join(1000)
-            val spotter = if (Assistant.on) Assistant.spotter(c) else null // apagada solo se le habla con el botón: no hay nombre que esperar
+            val spotter = if (named) Assistant.spotter(c) else null // apagada solo se le habla con el botón: no hay nombre que esperar
             if (spotter == null && speech == null) return
             SoundTap.wanted = true
             (if (spotter != null) SpeechPrint(c) else null).use { print ->

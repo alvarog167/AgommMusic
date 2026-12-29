@@ -66,6 +66,8 @@ private class Period(val now: TasteEngine.YearRecap, val before: Int)
 fun StatsSheet(
     db: PlaylistDatabaseHelper,
     onPlay: (songs: List<Song>, index: Int, source: String) -> Unit,
+    /** Guardar las más escuchadas del periodo como playlist. */
+    onSave: (name: String, songs: List<Song>) -> Unit,
     onDismiss: () -> Unit
 ) {
     var period by remember { mutableIntStateOf(0) } // 0 = 4 semanas, 1 = 6 meses, 2 = todo
@@ -137,6 +139,14 @@ fun StatsSheet(
                         Text("${st.song.artist} · ${nice(st.plays)} ${if (st.plays == 1) tr("vez") else tr("veces")}", color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+            if (d.now.playlist.size > 4) Row(
+                Modifier.padding(top = 10.dp).bounceClick(0.95f) { dismiss { onSave(tr("Mis más escuchadas · {0}", listOf(tr("4 semanas"), tr("6 meses"), tr("siempre"))[period]), d.now.playlist) } }
+                    .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 18.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Ico.PlaylistAdd, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(tr("Guardar las {0} primeras como playlist", d.now.playlist.size), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
             }
             Title(tr("Cuándo escuchas"))
             HourDial(d.now.hours.map { it.toLong() }, TasteEngine.dayParts[d.now.moment], SpotifyGreen, AppFont, Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).size(270.dp))

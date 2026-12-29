@@ -21,6 +21,12 @@ class ListasTest {
         assertTrue(SongList.matches("espana", "Viva España"))
     }
 
+    @Test fun reconoceLaMismaLista() {
+        assertTrue(SongList.sameList(listOf("a", "b", "c"), listOf("b", "c", "d", "e")))
+        assertTrue(!SongList.sameList(listOf("a", "b", "c"), listOf("c", "d", "e")))
+        assertTrue(!SongList.sameList(emptyList(), listOf("c")))
+    }
+
     @Test fun ordenaSinTildes() {
         assertEquals("45321", ids(SongList.sort(list, SongList.TITLE)))
         assertEquals("32154", ids(SongList.sort(list, SongList.ARTIST)))

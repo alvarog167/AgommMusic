@@ -42,9 +42,11 @@ import com.agomm.music.tr
 internal fun FolderCover(open: Boolean = false) =
     Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = if (open) 0.15f else 0.09f)), Alignment.Center) { Icon(Ico.Folder, null, tint = Green, modifier = Modifier.size(25.dp)) }
 
-/** Elegir en qué carpeta va una playlist. */
+/** Lo que se puede hacer con una playlist sin abrirla: fijarla, tenerla siempre descargada y elegir su carpeta. */
 @Composable
-internal fun FolderMenu(open: Boolean, playlistId: Long, onDismiss: () -> Unit) {
+internal fun FolderMenu(open: Boolean, playlistId: Long, /** Desde fuera de la playlist: también lo que dentro son botones. */ full: Boolean = false, onDismiss: () -> Unit) {
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     val uid = LibraryStore.cloudId(playlistId) ?: return
     val at = Folders.placed()[uid]
@@ -54,13 +56,49 @@ internal fun FolderMenu(open: Boolean, playlistId: Long, onDismiss: () -> Unit) 
         Nav.toast(if (f != null) tr("«{0}» está en {1}", name, f.name) else tr("«{0}» ya no está en ninguna carpeta", name))
     }
     DropdownMenu(open, onDismiss, containerColor = Elevated) {
+        val list = LibraryStore.playlist(playlistId)
+        if (full && list != null) {
+            if (list.songs.isNotEmpty()) {
+                MenuLine(Ico.PlayArrow, tr("Reproducir")) { onDismiss(); com.agomm.music.Player.play(list.songs, source = list.name) }
+                MenuLine(Ico.Shuffle, tr("Reproducir en aleatorio")) { onDismiss(); com.agomm.music.Player.play(list.songs, list.songs.indices.random(), source = list.name, shuffled = true) }
+                MenuLine(Ico.QueueMusic, tr("Añadir a la cola")) { onDismiss(); com.agomm.music.Player.addToQueue(list.songs); Nav.toast(tr("A la cola: {0}", com.agomm.music.songsLabel(list.songs.size))) }
+            }
+            MenuLine(Ico.Edit, tr("Cambiar nombre")) { onDismiss(); renaming = true }
+            MenuLine(Ico.Delete, tr("Borrar playlist"), Color(0xFFE35A5A)) { onDismiss(); deleting = true }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.08f))
+        }
+        val pinned = com.agomm.music.Pins.has(uid)
+        MenuLine(Ico.PushPin, if (pinned) tr("Dejar de fijarla arriba") else tr("Fijar arriba"), if (pinned) Green else TextMain) { onDismiss(); com.agomm.music.Pins.set(uid, !pinned) }
+        KeepLine(uid, LibraryStore.playlist(playlistId)?.songs.orEmpty(), onDismiss)
+        if (com.agomm.music.Faces.of(uid) != null) MenuLine(Ico.Image, tr("Volver a la portada de siempre")) { onDismiss(); com.agomm.music.Faces.set(uid, null) }
+        com.agomm.music.Origins.of(uid)?.takeIf { LibraryStore.shareInfo(playlistId) == null }?.let { from ->
+            MenuLine(Ico.Autorenew, tr("Traer lo nuevo de su enlace")) { onDismiss(); Nav.importLink = from; Nav.showImport = true }
+        }
+        MenuLine(Ico.SaveAlt, tr("Guardar en un archivo")) { onDismiss(); LibraryStore.playlist(playlistId)?.let { saveList(it.name, it.songs) } }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.08f))
         Text(tr("Mover a una carpeta"), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
         Folders.all.forEach { f -> MenuLine(Ico.Folder, f.name, if (f.id == at) Green else TextMain) { onDismiss(); move(f) } }
         MenuLine(Ico.CreateNewFolder, tr("Nueva carpeta")) { onDismiss(); creating = true }
         if (at != null) MenuLine(Ico.RemoveCircleOutline, tr("Sacar de la carpeta")) { onDismiss(); move(null) }
     }
     if (creating) NameDialog(tr("Nueva carpeta"), "", { creating = false }) { creating = false; move(Folders.create(it)) }
+    if (renaming) NameDialog(tr("Cambiar nombre"), LibraryStore.playlist(playlistId)?.name.orEmpty(), { renaming = false }) { renaming = false; LibraryStore.renamePlaylist(playlistId, it) }
+    if (deleting) DeleteListDialog(playlistId, LibraryStore.playlist(playlistId)?.name.orEmpty()) { deleting = false }
 }
+
+/** Que lo que se añada a esa lista se descargue solo. */
+@Composable
+private fun KeepLine(list: String, songs: List<com.agomm.music.Song>, onDismiss: () -> Unit) {
+    val kept = list in com.agomm.music.KeepNew.on
+    MenuLine(Ico.DownloadForOffline, if (kept) tr("Dejar de descargar lo que se añada") else tr("Tenerla siempre descargada"), if (kept) Green else TextMain) {
+        onDismiss(); com.agomm.music.Downloads.keep(list, songs, !kept)
+        Nav.toast(if (kept) tr("Lo que se añada ya no se descarga solo") else tr("Lo que se añada se descargará solo"))
+    }
+}
+
+/** Lo mismo para «Tus me gusta». */
+@Composable
+internal fun LikedMenu(open: Boolean, onDismiss: () -> Unit) = DropdownMenu(open, onDismiss, containerColor = Elevated) { KeepLine(com.agomm.music.KeepNew.LIKED, LibraryStore.liked, onDismiss) }
 
 @Composable
 private fun MenuLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = TextMain, onClick: () -> Unit) =
@@ -94,7 +132,7 @@ internal fun FolderListsDialog(folder: Folders.Folder, onClose: () -> Unit) {
                     val uid = LibraryStore.cloudId(p.id); val at = placed[uid]; val on = at == folder.id
                     HoverRow(Modifier.fillMaxWidth(), onClick = { uid?.let { Folders.put(it, if (on) null else folder.id) } }) {
                         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))) { PlaylistCover(p.songs, Modifier.fillMaxSize()) }
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))) { PlaylistCover(p.face, Modifier.fillMaxSize()) }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(p.name, color = TextMain, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -108,4 +146,14 @@ internal fun FolderListsDialog(folder: Folders.Folder, onClose: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onClose) { Text(tr("Hecho"), color = Green, fontWeight = FontWeight.Bold) } }
     )
+}
+
+/** Pregunta dónde y guarda la playlist en un CSV. */
+private fun saveList(name: String, songs: List<com.agomm.music.Song>) = javax.swing.SwingUtilities.invokeLater {
+    val docs = java.io.File(System.getProperty("user.home"), "Documents").takeIf { it.isDirectory } ?: java.io.File(System.getProperty("user.home"))
+    val chooser = javax.swing.JFileChooser(docs).apply { dialogTitle = tr("Guardar en un archivo"); selectedFile = java.io.File(docs, com.agomm.music.ListFile.name(name)) }
+    if (chooser.showSaveDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return@invokeLater
+    val file = chooser.selectedFile.let { if (it.name.endsWith(".csv", true)) it else java.io.File(it.path + ".csv") }
+    if (file.exists() && javax.swing.JOptionPane.showConfirmDialog(null, tr("Ya hay un archivo con ese nombre. ¿Lo cambio por este?"), file.name, javax.swing.JOptionPane.YES_NO_OPTION) != javax.swing.JOptionPane.YES_OPTION) return@invokeLater
+    Nav.toast(if (runCatching { file.writeText(com.agomm.music.ListFile.csv(songs)) }.isSuccess) tr("Guardada en {0}", file.name) else tr("No se ha podido guardar el archivo"))
 }

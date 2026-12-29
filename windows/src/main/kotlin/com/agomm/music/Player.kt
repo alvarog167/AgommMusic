@@ -91,6 +91,9 @@ object Player {
     private val resolving = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<File>>()
 
     fun init() {
+        KeepNew.init(File(AppDirs.data, "keep.json"))
+        Origins.init(File(AppDirs.data, "origins.json"))
+        LongMixes.init(File(AppDirs.data, "mixes.json"))
         Podcasts.init(File(AppDirs.data, "podcasts.json"))
         Extras.init(File(AppDirs.data, "extras.json"), { Account.email != null && !Account.mustChange }) { Account.post("/acc/x", it, auth = true) }
         Podcasts.share()
@@ -106,17 +109,20 @@ object Player {
                     if (d != null && !d.isUnknown && !d.isIndefinite) durationMs = d.toMillis().toLong()
                     if (isPlaying && !isLoading) { listenedMs += 200; listenedOf = durationMs }
                     maybeCrossfade()
+                    skipEdges(p)
+                    makeReady()
                 }
                 delay(200)
             }
         }
+        scope.launch { Equalizer.watch() }
         // Guardar por dónde vas cada pocos segundos
         scope.launch {
             while (true) {
                 delay(5000)
                 if (current != null) {
                     prefs.putLong("pos", positionMs)
-                    if (isPlaying && !isLoading) current?.let { Podcasts.tell(it.id, positionMs, durationMs) }
+                    if (isPlaying && !isLoading) current?.let { remember(it.id, positionMs, durationMs) }
                     if (durationMs > 0) prefs.putLong("dur", durationMs)
                     // La cola tal y como está, también si solo la has cambiado tú
                     if (queue !== savedQueue || index != savedIndex) saveSession()
@@ -129,8 +135,14 @@ object Player {
 
     // ------------------------------------------------------------------ Control
 
+    /** Lo que has metido tú en la cola: al poner otra lista se ofrece recuperar lo que no llegó a sonar. */
+    private val queuedByHand = HashSet<String>()
+
     fun play(songs: List<Song>, start: Int = 0, source: String = "", shuffled: Boolean = false, startMs: Long = 0) {
         if (songs.isEmpty()) return
+        val lost = if (queuedByHand.isEmpty() || Jam.active) emptyList()
+        else songs.mapTo(HashSet()) { it.id }.let { new -> queue.drop(index + 1).filter { it.id in queuedByHand && it.id !in new }.distinctBy { it.id } }
+        queuedByHand.clear()
         resumeAt = startMs.coerceAtLeast(0)
         originalOrder = songs
         queueSource = source
@@ -149,6 +161,7 @@ object Player {
         }
         load(autoPlay = true)
         if (smartShuffle) addSmartSongs()
+        if (lost.isNotEmpty()) Nav.offer(tr("Tenías {0} en la cola", if (lost.size == 1) tr("1 canción") else tr("{0} canciones", lost.size)), tr("Recuperar")) { playNext(lost) }
     }
 
     /** Pone un episodio y, detrás, los que salieron después. Sigue por donde lo dejaste. */
@@ -169,13 +182,14 @@ object Player {
             if (current != null) load(autoPlay = true)
             return
         }
-        if (isPlaying) { fx { p.pause() }; current?.let { Podcasts.tell(it.id, positionMs, durationMs); if (Podcasts.isEpisode(it.id)) Extras.soon() } } else fx { p.play() }
+        if (isPlaying) { fx { p.pause() }; current?.let { remember(it.id, positionMs, durationMs); if (Podcasts.isEpisode(it.id)) Extras.soon() } } else fx { p.play() }
         isPlaying = !isPlaying
     }
 
     fun next() {
         val to = nextIndex()
         if (to >= 0) {
+            if (startReady(to)) return
             index = to
             load(autoPlay = true)
         } else {
@@ -302,6 +316,7 @@ object Player {
         if (songs.isEmpty()) return
         if (current == null) return play(songs)
         autoAdded -= songs.map { it.id }.toSet() // ahora las has elegido tú
+        queuedByHand += songs.map { it.id }
         queue = QueueRules.next(queue, index, songs)
         prefetch()
     }
@@ -312,6 +327,7 @@ object Player {
         if (songs.isEmpty()) return
         if (current == null) return play(songs)
         autoAdded -= songs.map { it.id }.toSet()
+        queuedByHand += songs.map { it.id }
         queue = queue + songs
     }
 
@@ -393,7 +409,17 @@ object Player {
     // ------------------------------------------------------------------ Carga
 
     /** Volumen real para [id]: curva perceptual del deslizador × igualar volumen. */
-    private fun level(id: String?): Double = if (muted || Casting.active) 0.0 else (volume * volume).toDouble() * Loudness.gain(id)
+    private fun level(id: String?): Double = if (muted || Casting.active) 0.0 else (volume * volume).toDouble() * Loudness.gain(id) * if (ducked) 0.12 else 1.0
+
+    /** La velocidad de los pódcasts: la música va siempre a la suya. */
+    fun changeSpeed(v: Float) {
+        Podcasts.changeSpeed(v.coerceIn(0.5f, 3f))
+        if (Podcasts.isEpisode(current?.id)) player?.let { p -> fx { p.rate = Podcasts.speed.toDouble() } }
+    }
+
+    private var ducked = false
+    /** La música muy bajita mientras se le habla al asistente. */
+    fun duck(on: Boolean) { if (ducked != on) { ducked = on; refreshVolume() } }
 
     private fun applyVolume() {
         val v = level(heard)
@@ -446,11 +472,18 @@ object Player {
     private var listenedOf = 0L
     private var listenedSong: Song? = null
 
+    /** Por dónde vas: un episodio o un mix largo siguen por donde iban. En un Jam manda la sala. */
+    private fun remember(id: String, at: Long, length: Long, ended: Boolean = false) {
+        if (Podcasts.isEpisode(id)) Podcasts.tell(id, at, length, ended) else if (!Jam.active) LongMixes.tell(id, at, length, ended)
+    }
+    private fun resumePoint(id: String) = if (Podcasts.isEpisode(id)) Podcasts.resumeAt(id) else if (Jam.active) 0 else LongMixes.resumeAt(id)
+
     /** Guarda cuánto rato sonó la canción anterior (para "Tu resumen"). */
     private fun flushListened() {
         val s = listenedSong
         // Un pódcast no dice qué música te gusta, ni es música para tu resumen
-        if (s != null && listenedMs > 0 && Podcasts.isEpisode(s.id)) Podcasts.tell(s.id, positionMs, listenedOf)
+        if (s != null && listenedMs > 0) remember(s.id, positionMs, listenedOf)
+        if (s != null && Podcasts.isEpisode(s.id)) Unit
         else if (s != null && listenedMs > 0) PlayLog.record(s, listenedMs, listenedOf)
         listenedMs = 0
         listenedOf = 0
@@ -464,9 +497,10 @@ object Player {
         waiting = false
         clip = null
         cancelCrossfade()
+        dropReady()
         disposePlayer()
         flushListened()
-        if (resumeAt == 0L) resumeAt = Podcasts.resumeAt(song.id) // un episodio sigue por donde iba
+        if (resumeAt == 0L) resumeAt = resumePoint(song.id)
         isLoading = true
         isPlaying = autoPlay
         positionMs = 0
@@ -488,8 +522,10 @@ object Player {
                 attach(p, file)
                 val seekTo = resumeAt
                 resumeAt = 0
+                val from = edges(sounds)?.start ?: 0
                 p.setOnReady {
-                    val target = if (resumeAt > 0) resumeAt.also { resumeAt = 0 } else seekTo
+                    if (Podcasts.isEpisode(song.id)) p.rate = Podcasts.tune(song).toDouble()
+                    val target = if (resumeAt > 0) resumeAt.also { resumeAt = 0 } else maxOf(seekTo, from)
                     if (target > 0) p.seek(Duration.millis(target.toDouble()))
                     scope.launch { isLoading = false }
                 }
@@ -500,11 +536,13 @@ object Player {
                 heardIds += song.id
                 saveSession()
                 prefetch()
+                if (Settings.skipSilence && !Podcasts.isEpisode(song.id)) EdgeSilence.learn(sounds, file) // por si no dio tiempo antes
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 if (!withContext(Dispatchers.IO) { Online.check() }) return@launch waitForNet(song, autoPlay)
+                CrashReport.noSound(song.id, e)
                 isLoading = false
                 Nav.toast("«" + song.title + tr("» no está disponible"))
                 delay(1200)
@@ -535,15 +573,7 @@ object Player {
 
     private fun attach(p: MediaPlayer, file: File) {
         fx { configureEq(p) }
-        p.setOnEndOfMedia {
-            scope.launch {
-                current?.let { Podcasts.tell(it.id, 0, durationMs, ended = true); if (Podcasts.isEpisode(it.id)) listenedMs = 0 }
-                if (SleepTimer.consumeEndOfSong()) {
-                    isPlaying = false
-                    fx { p.pause(); p.seek(Duration.ZERO) }
-                } else if (repeat == Repeat.ONE) load(autoPlay = true) else next()
-            }
-        }
+        p.setOnEndOfMedia { finished(p) }
         p.setOnError {
             scope.launch {
                 if (player !== p) return@launch
@@ -551,6 +581,35 @@ object Player {
                 if (clip != null) useSong() else { Nav.toast(tr("No se ha podido reproducir")); next() }
             }
         }
+    }
+
+    private fun finished(p: MediaPlayer) {
+            scope.launch {
+                if (player !== p) return@launch
+                current?.let { remember(it.id, 0, durationMs, ended = true); if (Podcasts.isEpisode(it.id)) listenedMs = 0 }
+                if (SleepTimer.consumeEndOfSong()) {
+                    isPlaying = false
+                    fx { p.pause(); p.seek(Duration.ZERO) }
+                } else if (repeat == Repeat.ONE) load(autoPlay = true) else next()
+            }
+    }
+
+    // ------------------------------------------------------------------ Silencios del principio y del final
+
+    /** Lo que se oye de [id], si hay que saltarse los silencios y ya se sabe. Con el videoclip a la vista, no: se vería el salto. */
+    private fun edges(id: String?): EdgeSilence.Edges? =
+        if (!Settings.skipSilence || videoShown || Casting.active || Podcasts.isEpisode(id)) null else EdgeSilence.known(id)
+
+    /** Dónde acaba de verdad la que suena. */
+    private fun endMs(): Long = edges(heard)?.end?.takeIf { it in 1 until durationMs } ?: durationMs
+
+    private var skippedEnd: MediaPlayer? = null
+
+    private fun skipEdges(p: MediaPlayer) {
+        if (!isPlaying || isLoading || fadeJob != null || durationMs <= 0) return
+        val e = edges(heard) ?: return
+        if (positionMs < e.start - 400) { fx { p.seek(Duration.millis(e.start.toDouble())) }; positionMs = e.start }
+        else if (e.end in 1 until durationMs && positionMs >= e.end && skippedEnd !== p) { skippedEnd = p; finished(p) }
     }
 
     // ------------------------------------------------------------------ Audio del videoclip
@@ -662,45 +721,102 @@ object Player {
     private fun maybeCrossfade() {
         val secs = Settings.crossfadeSec
         if (secs <= 0 || Casting.active || fadeJob != null || !isPlaying || isLoading || durationMs <= 0) return
-        if (durationMs - positionMs > secs * 1000L || durationMs < secs * 3000L) return
+        if (endMs() - positionMs > secs * 1000L || durationMs < secs * 3000L) return
         if (SleepTimer.endOfSong || repeat == Repeat.ONE) return
         val to = nextIndex()
         val nextSong = queue.getOrNull(to) ?: return
         if (videoShown && VideoStreams.known(nextSong.id)?.ownAudio == true) return // entrará con el audio de su videoclip
         val nextFile = onDisk(nextSong.id) ?: return
         val old = player ?: return
-        val oldTarget = level(heard)
-        val target = level(nextSong.id)
         val incoming = MediaPlayer(Media(nextFile.toURI().toString()))
         incoming.volume = 0.0
+        edges(nextSong.id)?.start?.takeIf { it > 0 }?.let { incoming.setOnReady { incoming.seek(Duration.millis(it.toDouble())) } }
         fx { incoming.play() }
         fading = old
+        val from = heard
         // La nueva pasa a ser "la actual" ya
         old.onEndOfMedia = null
-        flushListened()
-        swapJob?.cancel()
-        index = to
-        heardIds += nextSong.id
-        clip = null
-        player = incoming
-        attach(incoming, nextFile)
-        positionMs = 0
-        durationMs = 0
-        if (!Settings.privateSession) LibraryStore.recordPlay(nextSong)
-        notifySong(nextSong)
-        saveSession()
-        prefetch()
+        take(incoming, nextFile, to)
         fadeJob = scope.launch {
             val steps = (secs * 10).coerceAtLeast(10)
             for (i in 1..steps) {
                 val k = i.toDouble() / steps
-                fx { incoming.volume = target * k; old.volume = oldTarget * (1 - k) }
+                // Con seno y coseno entre las dos suenan siempre igual de fuerte: en línea recta, a mitad de la mezcla
+                // la música se hundía. El volumen se mira en cada paso, por si lo cambias mientras tanto.
+                val inn = level(nextSong.id) * kotlin.math.sin(k * Math.PI / 2); val out = level(from) * kotlin.math.cos(k * Math.PI / 2)
+                fx { incoming.volume = inn; old.volume = out }
                 delay(secs * 1000L / steps)
             }
             fx { runCatching { old.stop(); old.dispose() } }
             fading = null
             fadeJob = null
         }
+    }
+
+    /** [incoming], que ya está sonando, pasa a ser la actual: la número [to] de la cola. */
+    private fun take(incoming: MediaPlayer, file: File, to: Int) {
+        val song = queue[to]
+        flushListened()
+        swapJob?.cancel()
+        index = to
+        heardIds += song.id
+        clip = null
+        player = incoming
+        attach(incoming, file)
+        positionMs = 0
+        durationMs = 0
+        if (!Settings.privateSession) LibraryStore.recordPlay(song)
+        notifySong(song)
+        saveSession()
+        prefetch()
+    }
+
+    // ------------------------------------------------------------------ Sin hueco entre canciones
+
+    private class Ready(val id: String, val player: MediaPlayer, val file: File)
+    private var ready: Ready? = null
+
+    private fun dropReady() {
+        val r = ready ?: return
+        ready = null
+        fx { runCatching { r.player.dispose() } }
+    }
+
+    /** Cuando la que suena va acabando, la siguiente se deja abierta y en su sitio: así entra al momento. */
+    private fun makeReady() {
+        if (!isPlaying || isLoading || fadeJob != null || durationMs <= 0 || endMs() - positionMs > 10_000) return
+        if (videoShown || Casting.active || repeat == Repeat.ONE) return dropReady()
+        val s = queue.getOrNull(nextIndex()) ?: return dropReady()
+        if (ready?.id == s.id) return
+        dropReady()
+        if (Podcasts.isEpisode(s.id) || resumePoint(s.id) > 0 || !Loudness.isKnown(s.id)) return // el episodio sigue por donde iba; y sin su volumen, daría un salto
+        val file = onDisk(s.id) ?: return
+        val p = runCatching { MediaPlayer(Media(file.toURI().toString())) }.getOrNull() ?: return
+        val from = edges(s.id)?.start ?: 0
+        p.volume = 0.0
+        if (from > 0) p.setOnReady { p.seek(Duration.millis(from.toDouble())) }
+        p.setOnError { scope.launch { if (ready?.player === p) dropReady() } }
+        ready = Ready(s.id, p, file)
+    }
+
+    /** Pone la que estaba preparada, si es la número [to] de la cola. Devuelve false si no la hay o no está lista. */
+    private fun startReady(to: Int): Boolean {
+        val r = ready ?: return false
+        val song = queue.getOrNull(to) ?: return false
+        if (r.id != song.id || videoShown || Casting.active || r.player.error != null || r.player.status != MediaPlayer.Status.READY) return false
+        ready = null
+        val v = level(song.id)
+        fx { r.player.volume = v; r.player.play() }
+        loadJob?.cancel()
+        cancelCrossfade()
+        waiting = false
+        resumeAt = 0
+        val old = player
+        take(r.player, r.file, to)
+        isLoading = false
+        isPlaying = true
+        old?.let { o -> o.onEndOfMedia = null; o.onError = null; fx { runCatching { o.stop(); o.dispose() } } }
+        return true
     }
 
     private fun disposePlayer() {
@@ -712,7 +828,7 @@ object Player {
     private fun prefetch() {
         extendAhead()
         if (current?.let { Podcasts.isEpisode(it.id) } == true) return // el siguiente episodio, cuando toque: son cientos de megas
-        queue.getOrNull(nextIndex())?.let { s -> scope.launch { runCatching { Loudness.fetch(s.id) }; runCatching { audioFile(s) } } }
+        queue.getOrNull(nextIndex())?.let { s -> scope.launch { runCatching { Loudness.fetch(s.id) }; runCatching { audioFile(s) }.getOrNull()?.let { if (Settings.skipSilence && !Podcasts.isEpisode(s.id)) EdgeSilence.learn(s.id, it) } } }
         if (videoShown) queue.getOrNull(nextIndex())?.let { s -> scope.launch { VideoStreams.find(s.id).await()?.takeIf { it.ownAudio }?.let { clipFile(it); AudioSync.offsetsFor(s, it) } } }
     }
 
@@ -789,7 +905,7 @@ object Player {
     suspend fun fetchAudio(song: Song, file: File) {
         if (SoundCloud.isOne(song.id)) return SoundCloud.save(SoundCloud.track(song.id), file)
         try {
-            if (Podcasts.isEpisode(song.id)) AudioFetcher.downloadParallel(streamUrl(song.id), file, 12) // horas de audio
+            if (Podcasts.isEpisode(song.id)) episode(song.id, file)
             else fromYouTube(song.id, file)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -801,6 +917,11 @@ object Player {
             if (runCatching { SoundCloud.save(t, file) }.isFailure) throw e
             println("Respaldo de ${song.id}: ${t.song.id} «${t.song.title}» de ${t.song.artist}")
         }
+    }
+
+    /** Horas de audio, a muchos trozos a la vez. Si YouTube lo corta, por el mismo camino de respaldo que las canciones. */
+    private fun episode(id: String, file: File) = try { AudioFetcher.downloadParallel(streamUrl(id), file, 12) } catch (e: Exception) {
+        AudioFetcher.downloadParallel(runCatching { VideoStreams.audioUrl(id) }.getOrNull() ?: throw e, file, 12)
     }
 
     private fun fromYouTube(id: String, file: File) = try { AudioFetcher.download(streamUrl(id), file) {} } catch (e: Exception) {

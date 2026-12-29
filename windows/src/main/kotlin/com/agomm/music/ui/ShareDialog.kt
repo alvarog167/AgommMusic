@@ -66,6 +66,7 @@ class ToShare(val title: String, val songs: List<Song>, val playlistId: Long? = 
 object ShareImages {
     suspend fun song(s: Song) = make { art(s.thumbnailUrl).poster(s.title, s.artist, null, covers(listOf(s.thumbnailUrl))) }
     suspend fun playlist(name: String, songs: List<Song>) = make { val u = urls(songs); art(u.firstOrNull()).poster(name, songsLabel(songs.size), whoIsIn(songs), covers(u)) }
+    suspend fun lyrics(s: Song, lines: List<String>) = make { art(s.thumbnailUrl).lyrics(s.title, s.artist, lines, covers(listOf(s.thumbnailUrl))) }
     /** La vista previa que sale al mandar el enlace de la playlist (JPEG apaisado). */
     suspend fun preview(name: String, songs: List<Song>) = make { val u = urls(songs); jpeg(art(u.firstOrNull()).wide(name, songsLabel(songs.size), covers(u))) }
     suspend fun year(r: YearRecap) = make {
@@ -135,7 +136,7 @@ internal fun ShareView(title: String, subtitle: String, image: ImageBitmap?, loa
     }
 
 @Composable
-private fun ShareButton(icon: ImageVector, text: String, main: Boolean, onClick: () -> Unit) =
+internal fun ShareButton(icon: ImageVector, text: String, main: Boolean, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(if (main) Green else Color.White.copy(alpha = 0.1f)).clickable(onClick = onClick).padding(vertical = 14.dp), Arrangement.Center, Alignment.CenterVertically) {
         Icon(icon, null, tint = if (main) Color.Black else Color.White, modifier = Modifier.size(19.dp))
         Text(text, color = if (main) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp))

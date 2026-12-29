@@ -41,7 +41,6 @@ data class ArtistReleases(
  */
 object YouTubeMusic {
 
-    private const val CLIENT_VERSION = "1.20241023.01.00"
     private const val MAX_PARALLEL = 6
     private const val HOUR = 60 * 60 * 1000L
 
@@ -409,6 +408,7 @@ object YouTubeMusic {
     /** [visitor]: el que dio YouTube Music en una página, para pedirle lo que cuelga de ella. */
     internal suspend fun post(endpoint: String, body: JSONObject, hl: String = "es", visitor: String? = null): JSONObject? = limiter.withPermit {
         withContext(Dispatchers.IO) {
+            if (com.example.mussicbrave.YtRest.resting()) return@withContext null
             try {
                 val connection = URL("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
                     .openConnection() as HttpURLConnection
@@ -421,14 +421,20 @@ object YouTubeMusic {
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
                 body.put("context", JSONObject().put("client", JSONObject()
                     .put("clientName", "WEB_REMIX")
-                    .put("clientVersion", CLIENT_VERSION)
+                    .put("clientVersion", com.example.mussicbrave.YtSetup.music)
                     .put("hl", hl)
                     .put("gl", "ES")
                     .put("visitorData", visitor)))
                 if (visitor != null) connection.setRequestProperty("X-Goog-Visitor-Id", visitor)
                 val started = System.currentTimeMillis()
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }
-                if (connection.responseCode !in 200..299) return@withContext null
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    com.example.mussicbrave.YtSetup.broken()
+                    if (code == 403 || code == 429) com.example.mussicbrave.YtRest.refused()
+                    return@withContext null
+                }
+                com.example.mussicbrave.YtRest.fine()
                 val text = connection.inputStream.bufferedReader().use { it.readText() }
                 val parsed = JSONObject(text)
                 android.util.Log.d("YTMusic", "$endpoint ${text.length / 1024} KB en ${System.currentTimeMillis() - started} ms")

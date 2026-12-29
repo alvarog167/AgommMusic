@@ -43,8 +43,35 @@ object CrashReport {
         return build(title, "Hilo: $thread\n" + e.stackTraceToString())
     }
 
-    private fun build(title: String, text: String) = JSONObject().put("kind", "android").put("ver", BuildConfig.VERSION_NAME)
+    private fun build(title: String, text: String) = JSONObject().put("kind", "android").put("ver", Updater.plainVersion)
         .put("os", "Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}").put("title", title).put("sig", title).put("text", text.take(MAX))
+
+    /** Las que no han sonado en la última hora. Solo en memoria, y al servidor no va cuáles son. */
+    private val mute = HashMap<String, Long>()
+
+    /**
+     * Una canción no ha sonado, habiendo conexión y después de probar todos los caminos. Una suelta puede estar bloqueada;
+     * tres distintas en una hora es que algo va mal (casi siempre, un cambio de YouTube): se avisa, una vez al día.
+     */
+    fun noSound(c: Context, id: String, e: Throwable) {
+        val app = c.applicationContext; val now = System.currentTimeMillis()
+        val many = synchronized(mute) { mute[id] = now; mute.values.removeAll { now - it > 3600_000L }; mute.size }
+        val p = app.getSharedPreferences("fallos", Context.MODE_PRIVATE); val day = now / 86400_000L
+        if (many < 3 || p.getLong("sin_sonido", 0) == day) return
+        p.edit().putLong("sin_sonido", day).apply()
+        val (title, text) = silence(e)
+        if (BuildConfig.DEBUG) { android.util.Log.w("Fallos", "$title\n$text"); return }
+        Thread({ runCatching { post(build(title, text)) } }, "fallos").apply { isDaemon = true }.start()
+    }
+
+    /** Título y texto de «no suenan». De los mensajes solo quedan los códigos: pueden llevar qué canción es. */
+    internal fun silence(e: Throwable): Pair<String, String> {
+        val chain = generateSequence(e) { it.cause }.take(6).toList()
+        val codes = chain.flatMap { Regex("HTTP \\d{3}|\\b(?:LOGIN_REQUIRED|UNPLAYABLE|ERROR|CONTENT_CHECK_REQUIRED|AGE_CHECK_REQUIRED|LIVE_STREAM_OFFLINE)\\b").findAll(it.message.orEmpty()).map { m -> m.value } }.distinct()
+        val title = "No suenan las canciones: " + (codes.lastOrNull() ?: chain.last().javaClass.simpleName)
+        return title to "Tres canciones distintas en una hora\nCódigos: ${codes.joinToString().ifEmpty { "ninguno" }}\n" +
+            chain.joinToString("\n") { x -> x.javaClass.name + x.stackTrace.take(8).joinToString("") { "\n\tat $it" } }
+    }
 
     private fun sendPending(c: Context) {
         val f = file(c)

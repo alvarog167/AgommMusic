@@ -244,7 +244,10 @@ private fun Tall(
     val all = maxHeight
     var bottom by remember { mutableStateOf(all * 0.36f) }
     val low = all < 520.dp; val tiny = all < 300.dp // media pantalla (la app con el mapa) o menos
-    val topBar = if (tiny) 50.dp else 60.dp; val side = 26.dp; val titleHigh = if (tiny) 54.dp else 62.dp; val small = 58.dp
+    val topBar = if (tiny) 50.dp else 60.dp; val side = 26.dp; val small = 58.dp
+    // Lo que ocupan el título y el artista: más si en el móvil se ha elegido letra grande
+    fun lines(title: Float, artist: Float, least: Dp) = with(density) { (title * 1.2f).sp.toDp() + (artist * 1.35f).sp.toDp() }.coerceAtLeast(least)
+    val titleHigh = if (tiny) lines(19f, 14.5f, 54.dp) else lines(25f, 17f, 62.dp); val titleLow = lines(17f, 14.5f, 52.dp)
     val w = maxWidth - side * 2; val h = (all - topBar - bottom).coerceAtLeast(58.dp)
     val t by animateFloatAsState(if (lyricsOpen) 1f else 0f, spring(dampingRatio = 0.88f, stiffness = 260f), label = "lyrics")
 
@@ -260,7 +263,7 @@ private fun Tall(
     val scale = if (video) 1f else 1f + (small / big - 1f) * t
 
     // La letra, de debajo de la portada recogida hasta el final de la pantalla
-    val from = topBar + 4.dp + if (video) high + (if (half) 14.dp else titleHigh + 22.dp) else small + 10.dp
+    val from = topBar + 4.dp + if (video) high + (if (half) 14.dp else titleHigh + 22.dp) else maxOf(small, titleLow + 3.dp) + 10.dp
     AnimatedVisibility(
         lyricsOpen, Modifier.fillMaxSize().padding(top = from),
         enter = fadeIn(tween(320, 90)) + slideInVertically(spring(dampingRatio = 0.9f, stiffness = 260f)) { it / 5 }, exit = fadeOut(tween(160)) + slideOutVertically(tween(260)) { it / 6 }
@@ -285,7 +288,7 @@ private fun Tall(
     val titleX = lerp(if (half && !over) across + 14.dp else 0.dp, small + 14.dp, beside)
     val titleY = lerp(if (over) all - bottom - titleHigh else if (half) coverY + (high - titleHigh) / 2 else coverY + high + 20.dp, topBar + 4.dp + 3.dp, beside)
     Row(
-        Modifier.offset { IntOffset((side + titleX).roundToPx(), titleY.roundToPx()) }.width(w - titleX + 10.dp).height(if (beside > 0.5f) 52.dp else titleHigh),
+        Modifier.offset { IntOffset((side + titleX).roundToPx(), titleY.roundToPx()) }.width(w - titleX + 10.dp).height(if (beside > 0.5f) titleLow else titleHigh),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Title(p, if (tiny) 19f else 25f - 8f * beside, if (tiny) 14.5f else 17f - 2.5f * beside, Modifier.weight(1f))
@@ -315,7 +318,8 @@ private fun Wide(p: Pieces, lyrics: LyricsState, video: Boolean, controls: Float
         Row(Modifier.fillMaxSize().padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
             val media = if (video) minOf(wide * 0.52f, (high - 150.dp) * 16 / 9).coerceAtLeast(wide * 0.42f) else wide * 0.38f
             Column(Modifier.width(media).padding(top = 34.dp)) {
-                val side = minOf(media, high - 240.dp).coerceAtLeast(84.dp)
+                val roomy = high > 600.dp // una tablet: caben también los botones de abajo
+                val side = minOf(media, high - if (roomy) 330.dp else 240.dp).coerceAtLeast(84.dp)
                 if (video) VideoSurface(p.song, p.controller, Modifier.size(media, media * 9 / 16).shadow(26.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)))
                 else Box(Modifier.size(side)) { BigCover(p, 20.dp, false) }
                 Spacer(Modifier.height(10.dp))
@@ -326,6 +330,7 @@ private fun Wide(p: Pieces, lyrics: LyricsState, video: Boolean, controls: Float
                 if (!video) {
                     PlaybackSeekBar(p.controller, p.accent)
                     Transport(p, 54.dp, Modifier.fillMaxWidth())
+                    if (roomy) { Spacer(Modifier.height(14.dp)); Actions(p, false, null) }
                 }
             }
             LyricsPane(p.controller, p.song, lyrics, (high.value * 0.075f).coerceIn(24f, 40f), 28.dp, { 0.78f }, { 1f })
@@ -480,14 +485,14 @@ private fun Skip(icon: ImageVector, description: String, size: Dp, onClick: () -
 
 /** Letra, PC, temporizador, compartir y la cola, con la que viene después. */
 @Composable
-private fun Actions(p: Pieces, lyricsOpen: Boolean, toggleLyrics: () -> Unit) {
+private fun Actions(p: Pieces, lyricsOpen: Boolean, toggleLyrics: (() -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val timer by SleepTimer.state.collectAsState()
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.08f)).padding(5.dp), Arrangement.SpaceBetween, Alignment.CenterVertically
     ) {
-        GlassIcon(Ico.Lyrics, tr("Letra"), active = lyricsOpen, onClick = toggleLyrics)
+        toggleLyrics?.let { GlassIcon(Ico.Lyrics, tr("Letra"), active = lyricsOpen, onClick = it) } // al lado ya se ve
         var sending by remember { mutableStateOf(false) }
         var choosing by remember { mutableStateOf(false) }
         val casting by com.example.mussicbrave.playback.Casting.current.collectAsState()
@@ -562,9 +567,9 @@ internal fun LyricsPane(controller: PlayerController, song: Song, state: LyricsS
 
 @Composable
 private fun Lyric(l: Lyrics?, state: LyricsState, look: LyricsLook, size: Float, side: Dp, bottom: () -> Float, end: () -> Float, controller: PlayerController, song: Song, share: Boolean) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    var picked by remember(song.id) { mutableStateOf(emptyList<String>()) }
+    if (picked.isNotEmpty()) com.example.mussicbrave.ui.LyricShareSheet(song, picked) { picked = emptyList() }
     Box(Modifier.fillMaxSize()) {
         when {
             l == null -> Text(
@@ -579,10 +584,8 @@ private fun Lyric(l: Lyrics?, state: LyricsState, look: LyricsLook, size: Float,
             else -> LyricsView(
                 l, remember(controller) { LyricsClock(controller) }, look, Modifier.fillMaxSize(), bottom, end,
                 onHold = if (!share) null else { i ->
-                    // Esa frase y la siguiente
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    val picked = l.synced.drop(i).map { it.text }.filter { it.isNotBlank() }.take(2)
-                    if (picked.isNotEmpty()) scope.launch { ShareCard.shareLyrics(context, song, picked) }
+                    picked = l.synced.drop(i).map { it.text }.filter { it.isNotBlank() }.take(com.example.mussicbrave.ui.MOST_LINES)
                 }
             ) { controller.seek(it / 1000f) }
         }
