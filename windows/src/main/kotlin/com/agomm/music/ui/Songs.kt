@@ -143,7 +143,7 @@ fun likeDropped(songs: List<Song>) {
 
 @Composable
 fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onPick: (() -> Unit)? = null, onDismiss: () -> Unit) {
-    DropdownMenu(expanded, onDismiss, containerColor = Elevated, shape = RoundedCornerShape(6.dp)) {
+    DropdownMenu(expanded, onDismiss, containerColor = MenuColor, border = MenuEdge, shape = RoundedCornerShape(6.dp)) {
         MenuItem(Ico.SkipNext, tr("Reproducir a continuación")) { Player.playNext(song); Nav.toast(tr("Sonará a continuación")); onDismiss() }
         MenuItem(Ico.QueueMusic, tr("Añadir a la cola")) { Player.addToQueue(song); Nav.toast(tr("Añadida a la cola")); onDismiss() }
         if (com.agomm.music.Jam.room != null) MenuItem(Ico.Group, tr("Añadir al Jam")) { com.agomm.music.Jam.add(song); Nav.toast(tr("Añadida al Jam")); onDismiss() }
@@ -235,7 +235,7 @@ fun AddToPlaylistDialog() {
     var find by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { if (marked) close() else Nav.addToPlaylist = null },
-        containerColor = Elevated,
+        containerColor = MenuColor,
         title = { Text(tr("Añadir a playlist"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 420.dp)) {

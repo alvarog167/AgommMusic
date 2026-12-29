@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -231,7 +233,7 @@ fun HomeScreen(
             androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
                 state = pullState,
                 isRefreshing = userRefreshing,
-                containerColor = Color(0xFF282828),
+                containerColor = com.example.mussicbrave.ui.theme.DialogColor,
                 color = SpotifyGreen,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -426,59 +428,29 @@ fun HomeScreen(
                 }
             }
 
-            // ---------------- Jam (la cola entre todos)
-            item(key = "jam-card") {
-                val jam = com.example.mussicbrave.Jam.room
-                Box(
-                    Modifier
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                        .fillMaxWidth()
-                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                        .clip(RoundedCornerShape(16.dp))
-                        .bounceClick(0.97f, actions.openJam)
-                        .enterAnimation("jam-card")
-                ) {
-                    // Los colores de la portada de lo último que has puesto, como en el reproductor
-                    com.example.mussicbrave.ui.components.SoftBackground((jam?.now ?: history.firstOrNull())?.thumbnailUrl, Modifier.fillMaxSize())
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Jam", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                        Text(
-                            if (jam == null) tr("Tus amigos añaden canciones y votan la siguiente")
-                            else (if (com.example.mussicbrave.Jam.hosting) tr("Tu Jam") else tr("Jam de {0}", jam.host)) + " · " + (if (jam.members.size == 1) tr("1 persona") else tr("{0} personas", jam.members.size)),
-                            color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp
-                        )
-                    }
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.Icon(Ico.Group, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                }
-                }
+            // ---------------- Tus amigos
+            if (com.example.mussicbrave.CloudAccount.email != null) item(key = "friends") {
+                Box(Modifier.padding(top = 26.dp, bottom = 4.dp).enterAnimation("friends")) { com.example.mussicbrave.ui.FriendsStrip(actions.openFriends) }
             }
 
-            // ---------------- Blend (mezcla con un amigo)
-            item(key = "blend-card") {
-                Box(
-                    Modifier
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                        .fillMaxWidth()
-                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                        .clip(RoundedCornerShape(16.dp))
-                        .bounceClick(0.97f, actions.openBlend)
-                        .enterAnimation("blend-card")
+            // ---------------- Con tus amigos: Jam (la cola entre todos) y Blend (la mezcla de dos)
+            item(key = "together") {
+                val jam = com.example.mussicbrave.Jam.room
+                // Cada una con dos de los colores de lo último que has puesto
+                val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+                val covers = history.take(8).map { it.thumbnailUrl }
+                val colors by produceState(emptyList<Color>(), covers) { value = com.example.mussicbrave.ui.components.livelyColors(app, covers) }
+                Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).enterAnimation("together"),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Como la de Jam, con otra portada de lo último que has puesto
-                    val cover = history.firstOrNull { it.artist != history.first().artist } ?: history.firstOrNull()
-                    com.example.mussicbrave.ui.components.SoftBackground(cover?.thumbnailUrl, Modifier.fillMaxSize())
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                            Text("Blend", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                            Text(tr("Mezcla tus gustos con los de un amigo"), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
-                        }
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                            androidx.compose.material3.Icon(Ico.Shuffle, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                    }
+                    TogetherCard(
+                        "Jam",
+                        if (jam == null) tr("La cola entre todos")
+                        else (if (com.example.mussicbrave.Jam.hosting) tr("Tu Jam") else tr("Jam de {0}", jam.host)) + " · " + (if (jam.members.size == 1) tr("1 persona") else tr("{0} personas", jam.members.size)),
+                        Ico.Group, colors.take(2), Modifier.weight(1f).fillMaxHeight(), actions.openJam
+                    )
+                    TogetherCard("Blend", tr("Tus gustos y los de un amigo"), Ico.Shuffle, colors.drop(2), Modifier.weight(1f).fillMaxHeight(), actions.openBlend)
                 }
             }
 
@@ -710,6 +682,21 @@ private fun CardSkeleton() {
     }
 }
 
+/** Una de las dos tarjetas para escuchar con otros. */
+@Composable
+private fun TogetherCard(title: String, text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
+    val from by androidx.compose.animation.animateColorAsState(colors.getOrElse(0) { Color(0xFF1C1C1C) }, label = "from"); val to by androidx.compose.animation.animateColorAsState(colors.getOrElse(1) { Color(0xFF1C1C1C) }, label = "to")
+    Box(modifier.bounceClick(0.96f, onClick).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(from, to)))) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 14.dp))
+            Text(text, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 /**
  * Portada "Hecho para ti" estilo Spotify: imagen de fondo tintada con el color de la lista,
  * el nombre en grande y la marca de la app en la esquina.
@@ -756,11 +743,13 @@ fun MadeForYouCover(style: CoverStyle, modifier: Modifier = Modifier, animated: 
                 .align(Alignment.BottomStart)
                 .padding(horizontal = 10.dp, vertical = 10.dp)
         ) {
+            // Una palabra larga («Descubrimiento») no se parte: se escribe más pequeña
+            val size = 19f * (11f / (style.label.split(' ').maxOf { it.length })).coerceIn(0.7f, 1f)
             Text(
                 style.label,
                 color = Color.White,
-                fontSize = 19.sp,
-                lineHeight = 20.sp,
+                fontSize = size.sp,
+                lineHeight = (size + 1).sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -769,8 +758,8 @@ fun MadeForYouCover(style: CoverStyle, modifier: Modifier = Modifier, animated: 
                 Text(
                     style.sublabel,
                     color = Color.White,
-                    fontSize = 19.sp,
-                    lineHeight = 20.sp,
+                    fontSize = size.sp,
+                    lineHeight = (size + 1).sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

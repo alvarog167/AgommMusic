@@ -19,7 +19,7 @@ object Blend {
     data class Taste(val top: List<Pair<Song, Int>>, val likes: List<Song>) {
         val isEmpty get() = top.isEmpty() && likes.isEmpty()
     }
-    data class Info(val id: String, val me: String, val friend: String, val mine: Taste, val theirs: Taste)
+    data class Info(val id: String, val me: String, val friend: String, val mine: Taste, val theirs: Taste, val user: String = "")
 
     /** Quién aporta cada canción a la mezcla. */
     enum class From { ME, FRIEND, BOTH }
@@ -28,7 +28,8 @@ object Blend {
     class BlendError(message: String) : Exception(message)
 
     private fun prefs(c: Context) = c.getSharedPreferences("blend", Context.MODE_PRIVATE)
-    fun myName(c: Context): String = prefs(c).getString("name", "").orEmpty()
+    /** El de tu cuenta; si no has elegido ninguno, el que escribiste en este móvil. */
+    fun myName(c: Context): String = Names.shown.ifBlank { prefs(c).getString("name", "").orEmpty() }
     fun setMyName(c: Context, name: String) = prefs(c).edit().putString("name", name.trim().take(40)).apply()
 
     private fun call(path: String, body: JSONObject = JSONObject()): JSONObject {
@@ -53,7 +54,7 @@ object Blend {
         runCatching { AccountSync.sync(c, full = false) }
         val a = call("/acc/blend/list").optJSONArray("blends") ?: JSONArray()
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { o ->
-            Info(o.optString("id"), o.optString("me"), o.optString("friend").ifBlank { tr("Tu amigo") }, taste(o.optJSONObject("mine")), taste(o.optJSONObject("theirs")))
+            Info(o.optString("id"), o.optString("me"), o.optString("friend").ifBlank { tr("Tu amigo") }, taste(o.optJSONObject("mine")), taste(o.optJSONObject("theirs")), o.optString("user"))
         }
     }
 

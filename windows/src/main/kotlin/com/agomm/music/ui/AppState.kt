@@ -25,6 +25,7 @@ sealed class Screen {
     data object Stats : Screen()
     data object Year : Screen()
     data object Jam : Screen()
+    data object Friends : Screen()
     data object Podcasts : Screen()
     data class Show(val podcast: com.agomm.music.Podcast) : Screen()
     data class ArtistView(val channelId: String, val name: String) : Screen()
@@ -44,6 +45,9 @@ object Nav {
     var podcastQuery = ""
     /** Código de un Jam abierto desde un enlace. */
     var jamCode by mutableStateOf<String?>(null)
+    /** El @usuario de un enlace de amigo, y el amigo que hay que enseñar. */
+    var friendLink by mutableStateOf<String?>(null)
+    var friendOpen: Long? = null
     /** El año que se ha elegido en «Tu resumen» (null = el que toca). */
     var year: Int? = null
     internal var yearPage = 0 // solo en las pruebas
@@ -67,9 +71,13 @@ object Nav {
     /** Enlace pegado en el buscador: se deja puesto, pero lo empiezas tú. */
     var pastedLink: String? = null
     var showSwitcher by mutableStateOf(false)
+    /** La ventana es estrecha y hay un panel abierto: la biblioteca se encoge sola para que la lista se lea. */
+    var tight by mutableStateOf(false)
+    val slim: Boolean get() = sidebarCollapsed || tight
     /** Barra lateral plegada (solo iconos y portadas). */
     var sidebarCollapsed by mutableStateOf(java.util.prefs.Preferences.userRoot().node("agommmusic").getBoolean("sidebar_collapsed", false))
     fun toggleSidebar() {
+        if (tight) { side = SidePanel.None; if (!sidebarCollapsed) return } // para abrirla hace falta el sitio del panel
         sidebarCollapsed = !sidebarCollapsed
         java.util.prefs.Preferences.userRoot().node("agommmusic").putBoolean("sidebar_collapsed", sidebarCollapsed)
     }

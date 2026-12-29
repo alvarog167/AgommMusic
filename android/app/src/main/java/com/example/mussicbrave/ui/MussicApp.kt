@@ -215,6 +215,12 @@ fun MussicApp(
     var showStats by remember { mutableStateOf(false) }
     var showBlend by remember { mutableStateOf(false) }
     var showJam by remember { mutableStateOf(false) }
+    var showFriends by remember { mutableStateOf(false) }
+    var friendLink by remember { mutableStateOf<String?>(null) }
+    var friendOpen by remember { mutableStateOf<Long?>(null) }
+    var inviting by remember { mutableStateOf<com.example.mussicbrave.Friends.Person?>(null) }
+    var sendingSong by remember { mutableStateOf<Song?>(null) }
+    FriendsNews { text -> if (!showFriends) toast.offer(text, tr("Ver")) { friendOpen = null; showFriends = true } }
     var jamCode by remember { mutableStateOf<String?>(null) }
     var blendCode by remember { mutableStateOf<String?>(null) }
     var showEqualizer by remember { mutableStateOf(false) }
@@ -261,13 +267,13 @@ fun MussicApp(
             parsed.shareId?.let { id ->
                 val got = com.example.mussicbrave.AccountSync.fetchShared(id)
                 if (got == null) { toast.show(tr("Esta playlist ya no está compartida o no hay conexión")); return@launch }
-                val (name, list) = got
+                val name = got.name; val list = got.songs
                 isPlayerOpen = false
                 tab = Tab.Home
                 backStack.clear()
                 backStack.add(MusicCollection.Curated(
                     key = "share-$id", title = name,
-                    subtitle = (if (parsed.key != null) tr("Te invitan a colaborar") else tr("Playlist compartida contigo")) + " · ${songsLabel(list.size)}." + (if (parsed.key == null) tr(" Pulsa + para guardarla.") else ""),
+                    subtitle = (if (got.by.isNotBlank()) tr("De @{0}", got.by) + " · " else "") + (if (parsed.key != null) tr("Te invitan a colaborar") else tr("Playlist compartida contigo")) + " · ${songsLabel(list.size)}." + (if (parsed.key == null) tr(" Pulsa + para guardarla.") else ""),
                     songs = list
                 ))
                 if (parsed.key != null) joinAsk = Triple(id, parsed.key, name)
@@ -379,7 +385,7 @@ fun MussicApp(
         val p = up.progress
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { if (!up.installing) up.dismissed = true },
-            containerColor = Color(0xFF282828),
+            containerColor = com.example.mussicbrave.ui.theme.DialogColor,
             title = { Text(tr("AgommMusic {0} ya está aquí", newVersion), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -409,7 +415,7 @@ fun MussicApp(
     joinAsk?.let { (id, key, name) ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { joinAsk = null },
-            containerColor = Color(0xFF282828),
+            containerColor = com.example.mussicbrave.ui.theme.DialogColor,
             title = { Text(tr("¿Colaborar en «{0}»?", name), color = Color.White, fontWeight = FontWeight.Bold) },
             text = { Text(tr("Se añadirá a tu biblioteca y podrás añadir y quitar canciones. Los cambios los verán todos los que la tengan."), color = Color.White.copy(alpha = 0.8f)) },
             confirmButton = {
@@ -489,6 +495,7 @@ fun MussicApp(
                 "queue" -> showQueue = true
                 "share" -> controller.currentSong?.let(::shareSong)
                 "blend" -> showBlend = true
+                "friends" -> showFriends = true
                 "settings" -> showSettings = true
                 "stats" -> showStats = true
                 "equalizer" -> showEqualizer = true
@@ -505,6 +512,9 @@ fun MussicApp(
         } else if (com.example.mussicbrave.Jam.codeFrom(link) != null) {
             jamCode = com.example.mussicbrave.Jam.codeFrom(link)
             showJam = true
+        } else if (com.example.mussicbrave.Friends.codeFrom(link) != null) {
+            friendLink = com.example.mussicbrave.Friends.codeFrom(link)
+            showFriends = true
         } else if (com.example.mussicbrave.SongLink.parse(link) != null) {
             val song = com.example.mussicbrave.SongLink.fetch(context, com.example.mussicbrave.SongLink.parse(link)!!)
             if (song != null) controller.playFrom(listOf(song), 0, tr("Compartida contigo")) else toast.show(tr("No se ha podido abrir la canción"))
@@ -694,10 +704,21 @@ fun MussicApp(
     }
     if (showCarGuide) CarGuideDialog { showCarGuide = false }
 
+    // El @usuario: cómo está en tu cuenta, y si no tienes se ofrece una vez, cuando no hay nada más en pantalla
+    val names = com.example.mussicbrave.Names
+    LaunchedEffect(com.example.mussicbrave.CloudAccount.email) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { names.refresh() } }
+    LaunchedEffect(names.offer, showNews, WhatsNew.reopen, showSpotifyAccount, showCarGuide, startingAssistant, isPlayerOpen) {
+        if (names.offer && !showNews && !WhatsNew.reopen && !showSpotifyAccount && !showCarGuide && !startingAssistant && !isPlayerOpen && !CarGuide.shouldAsk(context) && (newVersion == null || com.example.mussicbrave.Updater.dismissed)) {
+            kotlinx.coroutines.delay(1200)
+            names.open = true
+        }
+    }
+    if (names.open) NameSheet { names.answered(); names.open = false }
+
     if (askWriteSettings) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { askWriteSettings = false },
-            containerColor = Color(0xFF282828),
+            containerColor = com.example.mussicbrave.ui.theme.DialogColor,
             title = { Text(tr("Que se elija sola"), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -736,11 +757,11 @@ fun MussicApp(
                 !firstRunPrefs.getBoolean("restore_offered", false)
         )
     }
-    if (offerRestore) {
+    if (offerRestore && !showNews && !WhatsNew.reopen) {
         val close = { offerRestore = false; firstRunPrefs.edit().putBoolean("restore_offered", true).apply() }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = close,
-            containerColor = Color(0xFF282828),
+            containerColor = com.example.mussicbrave.ui.theme.DialogColor,
             title = { Text(tr("¿Vienes de otro móvil?"), color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -855,6 +876,7 @@ fun MussicApp(
             openAlarms = { alarmSheet = AlarmSheetRequest() },
             openPcRemote = { showPcRemote = true },
             openBlend = { showBlend = true },
+            openFriends = { friendOpen = it?.id; showFriends = true },
             openJam = { showJam = true },
             obey = { orders.obey(it) },
             showFolderOptions = { folders.options = it },
@@ -1144,6 +1166,7 @@ fun MussicApp(
                 actions.openCollection(MusicCollection.Radio(song))
             },
             onShare = { shareSong(song) },
+            onSend = if (com.example.mussicbrave.Friends.list.isEmpty()) null else ({ sendingSong = song }),
             isDownloaded = song.id in downloadedMap,
             onToggleDownload = {
                 if (song.id in downloadedMap) actions.removeDownload(listOf(song)) else actions.download(listOf(song))
@@ -1254,7 +1277,7 @@ fun MussicApp(
     deletingPlaylist?.let { playlist ->
         AlertDialog(
             onDismissRequest = { deletingPlaylist = null },
-            containerColor = Color(0xFF282828),
+            containerColor = com.example.mussicbrave.ui.theme.DialogColor,
             title = { Text(tr("¿Eliminar «{0}»?", playlist.name), color = Color.White, fontWeight = FontWeight.Bold) },
             text = { Text(tr("Se elimina en todos tus dispositivos."), color = SpotifyTextSecondary) },
             confirmButton = {
@@ -1354,14 +1377,35 @@ fun MussicApp(
         AlarmSheet(library = library, request = request, onDismiss = { alarmSheet = null; library.refresh() }, onUseInClock = useInClock)
     }
 
-    if (showJam) JamScreen(jamCode, controller.currentSong) { showJam = false; jamCode = null }
+    if (showFriends) FriendsScreen(
+        friendLink, friendOpen, controller.currentSong,
+        onPlay = { song, source -> controller.playFrom(listOf(song), 0, source) },
+        onGift = { g ->
+            when (g.kind) {
+                com.example.mussicbrave.Friends.Kind.SONG, com.example.mussicbrave.Friends.Kind.LIKE -> g.song?.let { controller.playFrom(listOf(it), 0, tr("De {0}", g.shown)) }
+                com.example.mussicbrave.Friends.Kind.LIST -> { showFriends = false; openSharedPlaylist(com.example.mussicbrave.SharedPlaylist.Parsed(g.title, emptyList(), g.code, g.key.ifEmpty { null })) }
+                com.example.mussicbrave.Friends.Kind.JAM -> { jamCode = g.code; showFriends = false; showJam = true }
+                com.example.mussicbrave.Friends.Kind.BLEND -> { blendCode = g.code; showFriends = false; showBlend = true }
+            }
+            // Las invitaciones sirven una vez; lo demás se queda hasta que lo quites
+            if (g.kind == com.example.mussicbrave.Friends.Kind.JAM || g.kind == com.example.mussicbrave.Friends.Kind.BLEND) appScope.launch(Dispatchers.IO) { com.example.mussicbrave.Friends.done(g) }
+        },
+        onJam = { inviting = it; showFriends = false; showJam = true },
+        onBlend = { inviting = it; showFriends = false; showBlend = true },
+        onDismiss = { showFriends = false; friendLink = null; friendOpen = null }
+    )
+    sendingSong?.let { s -> SendSongSheet(s) { sendingSong = null } }
+
+    if (showJam) JamScreen(jamCode, controller.currentSong, inviting) { showJam = false; jamCode = null; inviting = null }
 
     if (showBlend) {
         BlendSheet(
             initialCode = blendCode,
+            now = controller.currentSong,
+            invite = inviting,
             onPlay = { songs, index, source -> controller.playFrom(songs, index, source) },
             onSave = { title, songs -> savingSongs = title to songs },
-            onDismiss = { showBlend = false; blendCode = null }
+            onDismiss = { showBlend = false; blendCode = null; inviting = null }
         )
     }
 
@@ -1374,6 +1418,7 @@ fun MussicApp(
                 toast.show(tr("Playlist \"{0}\" creada", name))
                 isPlayerOpen = false; backStack.add(MusicCollection.UserPlaylist(id, name))
             },
+            onArtist = { name, song -> isPlayerOpen = false; actions.openCollection(artistOf(name, song.id)) },
             onDismiss = { showStats = false }
         )
     }

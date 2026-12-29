@@ -618,10 +618,11 @@ object AccountSync {
     }
 
     /** La playlist de un enlace (para verla antes de guardarla o unirte). */
-    suspend fun fetchShared(id: String): Pair<String, List<Song>>? = withContext(Dispatchers.IO) {
+    class SharedList(val name: String, val songs: List<Song>, val by: String)
+    suspend fun fetchShared(id: String): SharedList? = withContext(Dispatchers.IO) {
         runCatching {
             val (code, o) = CloudAccount.publicGet("/p/$id.json")
-            if (code != 200 || o == null) null else o.optString("name").ifBlank { tr("Playlist compartida") } to songs(o.optJSONArray("songs"))
+            if (code != 200 || o == null) null else SharedList(o.optString("name").ifBlank { tr("Playlist compartida") }, songs(o.optJSONArray("songs")), o.optString("by"))
         }.getOrNull()
     }
 

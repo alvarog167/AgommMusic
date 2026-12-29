@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -112,16 +113,20 @@ fun WindowTitleBar(focused: Boolean) {
     val open = Nav.nowPlaying && com.agomm.music.Player.current != null
     val shown by animateFloatAsState(if (open) 0f else 1f, androidx.compose.animation.core.tween(300))
     if (open && shown == 0f) { androidx.compose.foundation.layout.Spacer(Modifier.height(WinChrome.HEIGHT.dp)); return }
-    Row(
-        Modifier.fillMaxWidth().alpha(shown).height(WinChrome.HEIGHT.dp).padding(start = (bar?.leftInset ?: 0f).dp + 16.dp, end = (bar?.rightInset ?: 0f).dp + 8.dp),
+    // En ventanas estrechas primero se quita el nombre y después encoge el buscador: las flechas y la casa no se pisan
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().alpha(shown).height(WinChrome.HEIGHT.dp).padding(start = (bar?.leftInset ?: 0f).dp + 16.dp, end = (bar?.rightInset ?: 0f).dp + 8.dp)) {
+      val named = maxWidth >= 950.dp
+      val pill = (maxWidth - 90.dp - (if (named) 500.dp else 280.dp)).coerceIn(150.dp, 360.dp)
+      Row(
+        Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(Modifier.weight(1f).alpha(fade), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black).border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
                 Image(painterResource("logo.png"), null, Modifier.size(23.dp))
             }
-            Spacer(Modifier.width(10.dp))
-            Text("AgommMusic", color = TextMain, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1, softWrap = false)
+            if (named) Spacer(Modifier.width(10.dp))
+            if (named) Text("AgommMusic", color = TextMain, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1, softWrap = false)
             Spacer(Modifier.width(18.dp))
             TitleIcon(Ico.ArrowBack, tr("Atrás"), size = 18, enabled = Nav.canBack) { Nav.back() }
             Spacer(Modifier.width(6.dp))
@@ -133,7 +138,7 @@ fun WindowTitleBar(focused: Boolean) {
             TitleIcon(if (home) Ico.HomeFilled else Ico.Home, tr("Inicio"), active = home) { Nav.go(Screen.Home) }
             Spacer(Modifier.width(8.dp))
             // En la pantalla de buscar ya está el buscador grande
-            if (Nav.screen == Screen.Search) Spacer(Modifier.width(360.dp)) else SearchPill()
+            if (Nav.screen == Screen.Search) Spacer(Modifier.width(pill)) else SearchPill(pill)
             if (Settings.voice && Assistant.available) {
                 Spacer(Modifier.width(8.dp))
                 TitleIcon(Ico.Mic, tr("Hablar con el asistente (Ctrl + J)"), size = 19, active = Assistant.state != Assistant.State.OFF) { Assistant.press() }
@@ -143,6 +148,7 @@ fun WindowTitleBar(focused: Boolean) {
             TitleIcon(Ico.Insights, tr("Tu resumen"), size = 19, active = Nav.screen == Screen.Stats) { Nav.go(Screen.Stats) }
             TitleIcon(Ico.Settings, tr("Ajustes"), size = 19, active = Nav.screen == Screen.Settings) { Nav.go(Screen.Settings) }
         }
+      }
     }
 }
 
@@ -161,13 +167,13 @@ private fun TitleIcon(icon: ImageVector, desc: String, active: Boolean = false, 
 }
 
 @Composable
-private fun SearchPill() {
+private fun SearchPill(width: androidx.compose.ui.unit.Dp) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val searching = Nav.screen == Screen.Search
     val bg by androidx.compose.animation.animateColorAsState(Color.White.copy(alpha = if (hovered || searching) 0.16f else 0.09f))
     Row(
-        Modifier.titleControl().width(360.dp).height(34.dp).clip(RoundedCornerShape(50)).background(bg)
+        Modifier.titleControl().width(width).height(34.dp).clip(RoundedCornerShape(50)).background(bg)
             .then(if (searching) Modifier.border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(50)) else Modifier)
             .hoverable(src).clickable(src, null) { Nav.go(Screen.Search) }
             .padding(horizontal = 12.dp),
@@ -175,8 +181,8 @@ private fun SearchPill() {
     ) {
         Icon(Ico.Search, null, tint = if (hovered) TextMain else TextSub, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text(tr("¿Qué quieres escuchar?"), color = TextSub, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text("Ctrl+L", color = TextSub.copy(alpha = 0.6f), fontSize = 11.sp)
+        Text(tr("¿Qué quieres escuchar?"), color = TextSub, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (width > 260.dp) Text("Ctrl+L", color = TextSub.copy(alpha = 0.6f), fontSize = 11.sp)
     }
 }
 

@@ -43,7 +43,7 @@ import com.example.mussicbrave.ui.theme.SpotifyGreen
 import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** Un botón grande: lo que pone, el nombre entero para el lector de pantalla y lo que hace. */
-private class Big(val icon: ImageVector, val text: String, val name: String, val tint: Color = Color.White, val onClick: () -> Unit)
+internal class Big(val icon: ImageVector, val text: String, val name: String, val tint: Color = Color.White, val onClick: () -> Unit)
 
 /** Las opciones de una canción: lo de siempre en cuatro botones, lo demás en filas y lo que casi no se usa en «Más opciones». */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -69,7 +69,9 @@ fun SongOptionsSheet(
     onHideArtist: (artistName: String) -> Unit,
     onUseAsAlarm: () -> Unit,
     onPlayOnPc: (() -> Unit)? = null,
-    onPickSeveral: (() -> Unit)? = null
+    onPickSeveral: (() -> Unit)? = null,
+    /** Mandarla a un amigo (null si aún no tienes). */
+    onSend: (() -> Unit)? = null
 ) {
     SpotifySheet(onDismiss) { dismiss ->
         var more by remember { mutableStateOf(false) }
@@ -112,6 +114,7 @@ fun SongOptionsSheet(
                 }
                 Line(Ico.Radio, tr("Radio de la canción")) { dismiss(onStartRadio) }
                 onPlayOnPc?.let { Line(Ico.SendToPc, tr("Escuchar en el PC"), SpotifyGreen) { dismiss(it) } }
+                onSend?.let { Line(Ico.GroupAdd, tr("Mandar a un amigo")) { dismiss(it) } }
                 Line(Ico.Share, tr("Compartir")) { dismiss(onShare) }
             }
             Spacer(Modifier.height(10.dp))
@@ -137,7 +140,7 @@ fun SongOptionsSheet(
 }
 
 @Composable
-private fun BigButtons(all: List<Big>) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+internal fun BigButtons(all: List<Big>) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     // Con la letra grande del sistema, la palabra más larga tiene que caber entera: si no, se encoge un poco
     val measurer = rememberTextMeasurer()
     val room = with(LocalDensity.current) { ((maxWidth - 24.dp) / all.size - 10.dp).toPx() }
@@ -148,7 +151,7 @@ private fun BigButtons(all: List<Big>) = BoxWithConstraints(Modifier.fillMaxWidt
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         all.forEach { b ->
             Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Color(0xFF353535)).clickable(onClick = b.onClick)
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(com.example.mussicbrave.ui.theme.SheetCard).clickable(onClick = b.onClick)
                     .clearAndSetSemantics { contentDescription = b.name; role = Role.Button; onClick { b.onClick(); true } }
                     .padding(horizontal = 5.dp, vertical = 13.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
@@ -162,12 +165,12 @@ private fun BigButtons(all: List<Big>) = BoxWithConstraints(Modifier.fillMaxWidt
 }
 
 @Composable
-private fun Card(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF303030)), content = content)
+internal fun Card(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(com.example.mussicbrave.ui.theme.SheetCard), content = content)
 
 /** [open]: si despliega algo debajo, si está abierto. */
 @Composable
-private fun Line(icon: ImageVector, text: String, tint: Color = SpotifyTextSecondary, open: Boolean? = null, onClick: () -> Unit) =
+internal fun Line(icon: ImageVector, text: String, tint: Color = SpotifyTextSecondary, open: Boolean? = null, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
@@ -179,5 +182,5 @@ private fun Line(icon: ImageVector, text: String, tint: Color = SpotifyTextSecon
     }
 
 @Composable
-private fun Sub(text: String, onClick: () -> Unit) =
+internal fun Sub(text: String, onClick: () -> Unit) =
     Text(text, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(start = 54.dp, end = 16.dp, top = 12.dp, bottom = 12.dp))

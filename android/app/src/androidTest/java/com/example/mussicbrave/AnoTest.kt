@@ -51,7 +51,7 @@ class AnoTest {
         val recap = TasteEngine.yearRecap(y, plays)
         ActivityScenario.launch(ComponentActivity::class.java).use { sc ->
             (InstrumentationRegistry.getArguments().getString("que") ?: "s,0,1,2,3,4,5,6,7,8").split(",").forEach { p ->
-                sc.onActivity { a -> a.setContent { SpotifyTheme { key(p) { if (p.startsWith("s")) StatsSheet(db, { _, _, _ -> }, { _, _ -> }, {}) else YearStory(recap, plays, p.toInt(), { _, _, _ -> }, {}) } } } }
+                sc.onActivity { a -> a.setContent { SpotifyTheme { key(p) { if (p.startsWith("s")) StatsSheet(db, { _, _, _ -> }, { _, _ -> }, { _, _ -> }, {}) else YearStory(recap, plays, p.toInt(), { _, _, _ -> }, {}) } } } }
                 Thread.sleep(if (p.startsWith("s")) 7000 else 3800)
                 if (p == "sb") { repeat(3) { sh("input swipe 500 1500 500 500 250"); Thread.sleep(500) }; Thread.sleep(700) }
                 sh("screencap -p /data/local/tmp/f/ano-${InstrumentationRegistry.getArguments().getString("n") ?: ""}$p.png")

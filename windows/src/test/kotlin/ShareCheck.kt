@@ -24,7 +24,7 @@ fun main(args: Array<String>) {
     ok(links != null && links.url.contains("/p/") && links.collab?.contains("?c=") == true, "enlaces: ${links?.url} / ${links?.collab}")
     ok(LibraryStore.shareInfo(mine)?.optBoolean("own") == true, "la playlist sale como compartida y tuya")
     val l = PlaylistShare.parse(links?.url)
-    ok(l != null && PlaylistShare.fetch(l.id)?.second?.size == 2, "el enlace se lee (2 canciones)")
+    ok(l != null && PlaylistShare.fetch(l.id)?.songs?.size == 2, "el enlace se lee (2 canciones)")
     ok(PlaylistShare.parse("agomm://p/AbCdEfGhIj?c=0123456789abcdef")?.key == "0123456789abcdef", "lee agomm://p/…?c=")
     ok(PlaylistShare.parse("https://otra-web.com/p/AbCdEfGhIj") == null, "no abre enlaces de otras webs")
 
@@ -40,6 +40,7 @@ fun main(args: Array<String>) {
 
     // 3. Meter una playlist en otra
     val n = LibraryStore.addManyToPlaylist(mine, LibraryStore.playlist(pid)!!.songs)
-    ok(n > 0 && LibraryStore.playlist(mine)!!.songs.size == 2 + n, "añadir una playlist a otra: +$n")
+    Thread.sleep(500) // la lista se refresca en el hilo de la pantalla
+    ok(n > 0 && LibraryStore.playlist(mine)!!.songs.size == 2 + n, "añadir una playlist a otra: +$n, quedan ${LibraryStore.playlist(mine)?.songs?.map { it.title }}")
     System.exit(0)
 }

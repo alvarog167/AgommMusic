@@ -76,7 +76,7 @@ internal fun needsLocalNetwork(c: Context) = runCatching { c.packageManager.getP
 
 /** Jam a pantalla completa: crear uno, entrar con un código (o desde el QR / enlace) y la cola entre todos. */
 @Composable
-fun JamScreen(initialCode: String?, now: Song?, onDismiss: () -> Unit) = Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+fun JamScreen(initialCode: String?, now: Song?, invite: com.example.mussicbrave.Friends.Person? = null, onDismiss: () -> Unit) = Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -100,6 +100,13 @@ fun JamScreen(initialCode: String?, now: Song?, onDismiss: () -> Unit) = Dialog(
         if (initialCode == null || Jam.code == initialCode) return@LaunchedEffect
         Jam.notice = null
         if (CloudAccount.email == null) Jam.notice = tr("Inicia sesión para entrar en un Jam") else join(initialCode)
+    }
+    // Desde la pantalla de un amigo: se crea el Jam (o se usa el que ya hay) y se le manda la invitación
+    LaunchedEffect(invite) {
+        if (invite == null) return@LaunchedEffect
+        val send: () -> Unit = { scope.launch { said = withContext(Dispatchers.IO) { com.example.mussicbrave.Friends.sendJam(listOf(invite), Jam.code) } ?: tr("Invitación mandada a {0}", invite.shown) } }
+        if (Jam.room != null) send()
+        else ready { busy = true; scope.launch { Jam.create(Blend.myName(context), true); Jam.playing(now, true); busy = false; if (Jam.room != null) send() } }
     }
     BackHandler(showInvite || picking) { if (picking) picking = false else showInvite = false }
 
@@ -125,10 +132,12 @@ fun JamScreen(initialCode: String?, now: Song?, onDismiss: () -> Unit) = Dialog(
                 ) {
                     val logo = remember { BitmapPainter(context.packageManager.getApplicationIcon(context.packageName).toBitmap(192, 192).asImageBitmap()) }
                     Text(tr("Que se unan"), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 24.dp))
+                    SendRow(tr("Invitar a tus amigos"), Modifier.padding(bottom = 16.dp), 0.dp) { f -> withContext(Dispatchers.IO) { com.example.mussicbrave.Friends.sendJam(listOf(f), Jam.code) } }
                     Invite(logo, 270.dp, tr("Compartir el enlace")) {
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tr("🎶 Únete a mi Jam en AgommMusic: añade canciones y vota la siguiente.\n{0}", Jam.link()))
                         context.startActivity(Intent.createChooser(send, tr("Invitar al Jam")))
                     }
+                    if (said.isNotEmpty()) Text(said, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
                     if (!showInvite) Box(Modifier.padding(top = 12.dp)) { BigButton(tr("Cargar una playlist"), filled = false) { picking = true } }
                     if (!showInvite) Text(tr("Terminar el Jam"), color = JamDim, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).clickable { Jam.leave() }.padding(14.dp))
                 }

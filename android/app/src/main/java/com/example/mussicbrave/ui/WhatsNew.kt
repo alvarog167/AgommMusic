@@ -39,14 +39,20 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 37
+    const val VERSION = 38
     /** Cuántas de [items], desde la primera, son de esta versión. Las demás salen al pedirlas. */
-    const val FRESH = 10
+    const val FRESH = 6
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+        Ico.Person to tr("Elige tu @usuario y tu nombre visible: así te ven en las Jam, las mezclas y las playlists que compartes. Está en Ajustes → Tu cuenta"),
+        Ico.Lock to tr("Entra en tu cuenta con el correo o con tu @usuario. El correo no lo ve nadie"),
+        Ico.Group to tr("Llega Amigos: encuéntralos por su @usuario, mándales canciones y playlists, e invítalos a una Jam. Y si queréis, veis lo que escucha cada uno"),
+        Ico.Insights to tr("«Tu resumen» se llena de color con tus portadas. Toca a un artista para ir a su página"),
+        Ico.CheckCircle to tr("Menús y Ajustes en negro, el menú de las playlists como el de las canciones y los temas de pódcasts a todo color"),
+        Ico.Lock to tr("Política de privacidad al día: explica qué ven los demás de tu cuenta, qué se guarda de tus amigos y cuánto dura un @usuario que dejas"),
         Ico.Mic to tr("El asistente puede escuchar solo con Android Auto conectado: el resto del tiempo ni usa el micrófono ni gasta batería. Ajustes → Asistente por voz"),
         Ico.Link to tr("Importa playlists y discos de Deezer y Apple Music: copia su enlace y pégalo en el buscador, o en Tu biblioteca → +"),
         Ico.Autorenew to tr("Importa otra vez una lista y se le añade lo nuevo, sin hacer otra copia. También en su menú: «Traer lo nuevo de su enlace»"),
@@ -211,7 +217,7 @@ private fun AssistantNews(onStart: () -> Unit) {
 fun WhatsNewDialog(onAssistant: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = Color(0xFF282828),
+        containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("Novedades de AgommMusic"), color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) },
         text = {
             Column(

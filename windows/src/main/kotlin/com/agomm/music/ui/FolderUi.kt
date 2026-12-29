@@ -55,7 +55,7 @@ internal fun FolderMenu(open: Boolean, playlistId: Long, /** Desde fuera de la p
         val name = LibraryStore.playlist(playlistId)?.name.orEmpty()
         Nav.toast(if (f != null) tr("«{0}» está en {1}", name, f.name) else tr("«{0}» ya no está en ninguna carpeta", name))
     }
-    DropdownMenu(open, onDismiss, containerColor = Elevated) {
+    DropdownMenu(open, onDismiss, containerColor = MenuColor, border = MenuEdge) {
         val list = LibraryStore.playlist(playlistId)
         if (full && list != null) {
             if (list.songs.isNotEmpty()) {
@@ -98,7 +98,7 @@ private fun KeepLine(list: String, songs: List<com.agomm.music.Song>, onDismiss:
 
 /** Lo mismo para «Tus me gusta». */
 @Composable
-internal fun LikedMenu(open: Boolean, onDismiss: () -> Unit) = DropdownMenu(open, onDismiss, containerColor = Elevated) { KeepLine(com.agomm.music.KeepNew.LIKED, LibraryStore.liked, onDismiss) }
+internal fun LikedMenu(open: Boolean, onDismiss: () -> Unit) = DropdownMenu(open, onDismiss, containerColor = MenuColor, border = MenuEdge) { KeepLine(com.agomm.music.KeepNew.LIKED, LibraryStore.liked, onDismiss) }
 
 @Composable
 private fun MenuLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = TextMain, onClick: () -> Unit) =
@@ -109,7 +109,7 @@ private fun MenuLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text
 internal fun FolderOptions(folder: Folders.Folder, open: Boolean, onDismiss: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var filling by remember { mutableStateOf(false) }
-    DropdownMenu(open, onDismiss, containerColor = Elevated) {
+    DropdownMenu(open, onDismiss, containerColor = MenuColor, border = MenuEdge) {
         MenuLine(Ico.PlaylistAdd, tr("Elegir sus playlists")) { onDismiss(); filling = true }
         MenuLine(Ico.Edit, tr("Cambiar nombre")) { onDismiss(); renaming = true }
         MenuLine(Ico.Delete, tr("Quitar la carpeta")) { onDismiss(); Nav.toast(tr("Carpeta quitada. Sus playlists siguen en tu biblioteca"), Folders.remove(folder.id)) }
@@ -123,7 +123,7 @@ internal fun FolderOptions(folder: Folders.Folder, open: Boolean, onDismiss: () 
 internal fun FolderListsDialog(folder: Folders.Folder, onClose: () -> Unit) {
     val placed = Folders.placed(); val names = Folders.all.associate { it.id to it.name }
     AlertDialog(
-        onDismissRequest = onClose, containerColor = Elevated,
+        onDismissRequest = onClose, containerColor = MenuColor,
         title = { Text(tr("Playlists de «{0}»", folder.name), color = TextMain, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {

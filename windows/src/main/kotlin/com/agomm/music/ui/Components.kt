@@ -60,6 +60,9 @@ val Bg = Color(0xFF000000)
 val Panel = Color(0xFF121212)
 val PanelHover = Color(0xFF1F1F1F)
 val Elevated = Color(0xFF282828)
+/** Menús y ventanas: casi negros, como el resto. El borde los separa de lo que tienen debajo. */
+val MenuColor = Color(0xFF0D0D0D)
+val MenuEdge = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
 /** Color principal de la app (se puede cambiar en Ajustes; por defecto el verde de siempre). */
 object Accent {
     val options = listOf(

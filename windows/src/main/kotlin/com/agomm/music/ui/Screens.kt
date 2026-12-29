@@ -746,7 +746,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                     Box {
                         var toOther by remember { mutableStateOf(false) }
                         HoverIcon(Ico.LibraryAdd, tr("Añadir a otra playlist"), size = 24.dp) { toOther = true }
-                        androidx.compose.material3.DropdownMenu(toOther, { toOther = false }, containerColor = Elevated) {
+                        androidx.compose.material3.DropdownMenu(toOther, { toOther = false }, containerColor = MenuColor, border = MenuEdge) {
                             LibraryStore.playlists.filter { it.id != playlistId }.forEach { p ->
                                 androidx.compose.material3.DropdownMenuItem({ Text(p.name, color = TextMain) }, onClick = {
                                     toOther = false
@@ -762,7 +762,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                     Box {
                         var fromOther by remember { mutableStateOf(false) }
                         HoverIcon(Ico.PlaylistAdd, tr("Añadir canciones de otra playlist"), size = 26.dp) { fromOther = true }
-                        androidx.compose.material3.DropdownMenu(fromOther, { fromOther = false }, containerColor = Elevated) {
+                        androidx.compose.material3.DropdownMenu(fromOther, { fromOther = false }, containerColor = MenuColor, border = MenuEdge) {
                             val others = LibraryStore.playlists.filter { it.id != playlistId }
                             if (others.isEmpty()) androidx.compose.material3.DropdownMenuItem({ Text(tr("No tienes otras playlists"), color = TextSub) }, onClick = { fromOther = false })
                             others.forEach { p ->
@@ -798,17 +798,17 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                     HoverIcon(Ico.MoreHoriz, tr("Más opciones"), size = 24.dp) { more = true }
                     LikedMenu(more) { more = false }
                 }
-                Spacer(Modifier.weight(1f))
-                if (songs.size > 5) {
+                if (songs.size > 5) Row(Modifier.weight(1f), Arrangement.End, Alignment.CenterVertically) {
+                    Spacer(Modifier.width(12.dp))
                     // Buscar dentro de la lista
                     Row(
-                        Modifier.width(220.dp).height(36.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 12.dp),
+                        Modifier.weight(1f, fill = false).widthIn(max = 220.dp).height(36.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Ico.Search, null, tint = TextSub, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
-                            if (filter.isEmpty()) Text(tr("Buscar en la lista"), color = TextSub, fontSize = 13.sp)
+                            if (filter.isEmpty()) Text(tr("Buscar en la lista"), color = TextSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             BasicTextField(
                                 filter, { filter = it }, singleLine = true,
                                 textStyle = TextStyle(color = TextMain, fontSize = 13.sp), cursorBrush = SolidColor(Green),
@@ -826,10 +826,10 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                             if (playlistId != null) tr("Añadidas recientemente") else if (liked) tr("Las más antiguas primero") else null
                         )
                         Text(
-                            labels[sort], color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            labels[sort], color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                             modifier = Modifier.clip(RoundedCornerShape(50)).pointerHoverIcon(PointerIcon.Hand).clickable { sortMenu = true }.padding(horizontal = 10.dp, vertical = 8.dp)
                         )
-                        androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }, containerColor = Elevated) {
+                        androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }, containerColor = MenuColor, border = MenuEdge) {
                             labels.forEachIndexed { i, l ->
                                 androidx.compose.material3.DropdownMenuItem(
                                     { Text(l, color = if (i == sort) Green else TextMain) },
@@ -901,7 +901,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
 internal fun DeleteListDialog(id: Long, title: String, onClose: () -> Unit) =
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = Elevated,
+        containerColor = MenuColor,
         title = { Text(tr("¿Borrar «{0}»?", title), color = TextMain, fontWeight = FontWeight.Bold) },
         text = { Text(tr("Se borrará también en el móvil."), color = TextSub) },
         confirmButton = {
@@ -920,7 +920,7 @@ fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onDone: (S
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Elevated,
+        containerColor = MenuColor,
         title = { Text(title, color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(

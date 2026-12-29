@@ -740,6 +740,7 @@ class PlaybackService : MediaLibraryService() {
             listenedMs = 0L
             playingSince = 0L
             if (player.isPlaying) startClock()
+            com.example.mussicbrave.Friends.playing(mediaItem?.toSong()?.takeIf { player.playWhenReady && !privateSession && !Podcasts.isEpisode(it.id) })
             // Un episodio sigue por donde lo dejaste, y a la velocidad de los pódcasts
             val episode = Podcasts.isEpisode(mediaItem?.mediaId)
             (if (episode) mediaItem?.toSong()?.let(Podcasts::tune) ?: Podcasts.speed else 1f).let { if (player.playbackParameters.speed != it) player.setPlaybackSpeed(it) }
@@ -760,6 +761,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) com.example.mussicbrave.Friends.playing(player.currentMediaItem?.toSong()?.takeIf { !privateSession && !Podcasts.isEpisode(it.id) })
             // Con música sonando también llegan al momento los cambios hechos en el PC
             com.example.mussicbrave.PcLink.live(this@PlaybackService, "music", isPlaying)
             EarService.live?.played()

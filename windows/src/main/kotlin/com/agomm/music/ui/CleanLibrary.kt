@@ -31,7 +31,7 @@ fun CleanLibraryDialog(onDismiss: () -> Unit) = Dialog(onDismiss, DialogProperti
         value = LibraryCleaner.look(shelves, { it in Downloads.ids }, LibraryStore::isLiked, { q -> YouTubeMusic.searchSongs(q, 6).map { it.song } }) { a, b -> seen = a to b }
     }
     val r = report
-    Column(Modifier.width(560.dp).then(if (r == null || r.gone.isEmpty() && r.repeated.isEmpty()) Modifier else Modifier.height(600.dp)).clip(RoundedCornerShape(20.dp)).background(Elevated).padding(vertical = 22.dp)) {
+    Column(Modifier.width(560.dp).then(if (r == null || r.gone.isEmpty() && r.repeated.isEmpty()) Modifier else Modifier.height(600.dp)).clip(RoundedCornerShape(20.dp)).background(MenuColor).padding(vertical = 22.dp)) {
         Text(tr("Limpiar la biblioteca"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp))
         if (r == null) {
             Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(14.dp)) {

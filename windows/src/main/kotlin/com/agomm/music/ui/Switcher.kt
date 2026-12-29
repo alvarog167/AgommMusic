@@ -3,6 +3,7 @@ package com.agomm.music.ui
 import com.agomm.music.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -94,7 +95,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
     }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.width(620.dp).clip(RoundedCornerShape(14.dp)).background(Elevated).padding(14.dp)
+            Modifier.width(620.dp).clip(RoundedCornerShape(14.dp)).background(MenuColor).border(MenuEdge, RoundedCornerShape(14.dp)).padding(14.dp)
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {

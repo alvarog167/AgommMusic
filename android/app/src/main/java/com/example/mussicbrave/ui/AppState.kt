@@ -408,6 +408,8 @@ data class AppActions(
     val openPcRemote: () -> Unit = {},
     /** Blend: playlists que mezclan tus gustos con los de un amigo. */
     val openBlend: () -> Unit = {},
+    /** Tus amigos, o uno de ellos. */
+    val openFriends: (com.example.mussicbrave.Friends.Friend?) -> Unit = {},
     /** Jam: una cola entre todos, con votos. */
     val openJam: () -> Unit = {},
     /** Hacer lo que se ha pedido hablando. */

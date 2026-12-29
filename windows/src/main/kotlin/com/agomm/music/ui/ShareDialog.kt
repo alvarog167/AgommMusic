@@ -119,11 +119,12 @@ fun ShareDialog(what: ToShare, onDismiss: () -> Unit) = Dialog(onDismiss, androi
             Nav.toast(tr("Enlace copiado: pégalo en WhatsApp o donde quieras")); onDismiss()
         },
         onImage = { image?.let { ShareImages.copy(it); Nav.toast(tr("Imagen copiada: pégala en el chat")); onDismiss() } },
-        onCollab = { links?.collab?.let { SharedPlaylist.copyToClipboard(PlaylistShare.collabText(what.title, it)); Nav.toast(tr("Invitación copiada: quien la abra podrá añadir y quitar canciones")); onDismiss() } })
+        onCollab = { links?.collab?.let { SharedPlaylist.copyToClipboard(PlaylistShare.collabText(what.title, it)); Nav.toast(tr("Invitación copiada: quien la abra podrá añadir y quitar canciones")); onDismiss() } },
+        onSend = if (loading || links == null) null else ({ f -> if (what.song != null) com.agomm.music.Friends.sendSong(listOf(f), what.song) else com.agomm.music.Friends.sendList(listOf(f), what.title, what.songs.size, links!!.url) }))
 }
 
 @Composable
-internal fun ShareView(title: String, subtitle: String, image: ImageBitmap?, loading: Boolean, collab: Boolean, onLink: () -> Unit, onImage: () -> Unit, onCollab: () -> Unit) =
+internal fun ShareView(title: String, subtitle: String, image: ImageBitmap?, loading: Boolean, collab: Boolean, onLink: () -> Unit, onImage: () -> Unit, onCollab: () -> Unit, onSend: ((com.agomm.music.Friends.Friend) -> String?)? = null) =
     Row(Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFF181818)).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(234.dp, 416.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.06f))) { Crossfade(image) { i -> if (i != null) Image(i, null, Modifier.fillMaxSize()) } }
         Column(Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -132,6 +133,7 @@ internal fun ShareView(title: String, subtitle: String, image: ImageBitmap?, loa
             ShareButton(Ico.Link, if (loading) tr("Preparando…") else tr("Copiar enlace"), true) { if (!loading) onLink() }
             ShareButton(Ico.Image, tr("Copiar imagen"), false, onImage)
             if (collab) ShareButton(Ico.GroupAdd, tr("Invitar a colaborar"), false, onCollab)
+            onSend?.let { SendRow(tr("Mandar a un amigo"), Modifier.padding(top = 10.dp), it) }
         }
     }
 

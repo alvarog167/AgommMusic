@@ -121,7 +121,7 @@ private fun AuthForms(b: Busy) {
         }
     }
     Text(listOf(tr("Inicia sesión"), tr("Crea tu cuenta"), tr("Recupera tu contraseña"), tr("Pon una contraseña nueva"))[mode], color = TextMain, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-    Field(mail, { mail = it }, tr("Correo"), keyboard = KeyboardType.Email, onDone = ::go)
+    Field(mail, { mail = it }, if (mode == 0) tr("Correo o @usuario") else tr("Correo"), keyboard = KeyboardType.Email, onDone = ::go)
     if (mode == 3) Field(code, { code = it.filter(Char::isDigit).take(6) }, tr("Código de 6 cifras del correo"), keyboard = KeyboardType.Number, onDone = ::go)
     if (mode != 2) Field(pw, { pw = it }, if (mode == 0) tr("Contraseña") else tr("Contraseña (mínimo 8)"), password = true, onDone = ::go, last = mode == 0)
     if (mode == 1 || mode == 3) Field(pw2, { pw2 = it }, tr("Repite la contraseña"), password = true, onDone = ::go, last = true)
@@ -199,7 +199,13 @@ fun AccountCard() {
     var askDelete by remember { mutableStateOf(false) }
     var delPw by remember { mutableStateOf("") }
     val last = AccountSync.lastSync
+    val names = com.agomm.music.Names
     SettingsCard {
+        SettingRow(
+            Ico.Person, if (names.user.isEmpty()) tr("Elige tu @usuario") else if (names.name.isNotBlank()) names.name + "  @" + names.user else "@" + names.user,
+            if (names.user.isNotEmpty() && !names.direct) tr("Para entrar también con tu @usuario, inicia sesión una vez más con tu correo.") else tr("Así te ven en las Jam, las mezclas y las playlists que compartes")
+        ) { SmallButton(if (names.user.isEmpty()) tr("Elegir") else tr("Cambiar"), filled = names.user.isEmpty()) { names.open = true } }
+        RowLine()
         SettingRow(
             Ico.AccountCircle, Account.email ?: tr("Tu cuenta"),
             when {
@@ -220,14 +226,14 @@ fun AccountCard() {
         b.error?.let { Text(it, color = DangerColor, fontSize = 13.sp, modifier = Modifier.padding(start = 56.dp, end = 18.dp, bottom = 14.dp)) }
     }
     if (askLogout) AlertDialog(
-        onDismissRequest = { askLogout = false }, containerColor = Elevated,
+        onDismissRequest = { askLogout = false }, containerColor = MenuColor,
         title = { Text(tr("¿Cerrar sesión?"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = { Text(tr("Tu biblioteca queda guardada en tu cuenta y se quita de este PC. Para volver a usar la app tendrás que iniciar sesión."), color = TextSub) },
         confirmButton = { TextButton(onClick = { askLogout = false; b.run({ Account.logout() }) }) { Text(tr("Cerrar sesión"), color = Green, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = { askLogout = false }) { Text(tr("Cancelar"), color = TextMain) } }
     )
     if (askDelete) AlertDialog(
-        onDismissRequest = { askDelete = false }, containerColor = Elevated,
+        onDismissRequest = { askDelete = false }, containerColor = MenuColor,
         title = { Text(tr("¿Borrar tu cuenta?"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

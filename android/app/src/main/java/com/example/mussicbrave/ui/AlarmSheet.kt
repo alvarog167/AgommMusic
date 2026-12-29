@@ -94,7 +94,7 @@ import java.util.Calendar
 /** Abrir las alarmas: [preset] = crear una nueva ya con esa playlist/canción elegida. */
 class AlarmSheetRequest(val preset: Alarm? = null)
 
-private val CardColor = Color(0xFF242424)
+private val CardColor = com.example.mussicbrave.ui.theme.SheetCard
 
 /** Pantalla de alarmas: lista agrupada (con interruptores por alarma y por grupo) y editor. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -256,7 +256,7 @@ private fun AlarmList(
                 Icon(Ico.Alarm, contentDescription = null, tint = SpotifyTextSecondary, modifier = Modifier.size(48.dp))
                 Spacer(Modifier.height(12.dp))
                 Text(tr("Aún no tienes alarmas"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text(tr("Despierta con tu playlist favorita, con el volumen subiendo poco a poco."), color = SpotifyTextSecondary, fontSize = 13.sp)
+                Text(tr("Despierta con tu playlist favorita, con el volumen subiendo poco a poco."), color = SpotifyTextSecondary, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
 
@@ -870,7 +870,7 @@ private fun ClockDialog(library: LibraryState, onDismiss: () -> Unit, onPick: (c
     var active by remember { mutableStateOf(com.example.mussicbrave.playback.NativeAlarmMix.sources(context)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF282828),
+        containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("Tu música en el Reloj"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {

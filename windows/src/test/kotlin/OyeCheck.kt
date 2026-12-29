@@ -1,5 +1,7 @@
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.agomm.music.*
@@ -49,9 +51,27 @@ fun main(args: Array<String>) {
     // Hablando de otra cosa no despierta
     for (n in listOf(1, 2, 4, 5)) { Assistant.callWav = "$dir/n$n.wav"; invokeAndWait { Assistant.quit(); Assistant.standby() }; until(6_000) { Assistant.waiting }; ok("otra conversación ($n) no la despierta", until(9_000) { Assistant.state != Assistant.State.OFF } == null) }
     @OptIn(ExperimentalComposeUiApi::class)
-    ImageComposeScene(900, 620, Density(1f)) { AgommTheme(Green) { Column(Modifier.padding(20.dp)) { VoiceSettings() } } }.use { s ->
+    ImageComposeScene(900, 620, Density(1f)) { AgommTheme(Green) { Column(Modifier.fillMaxSize().background(Color(0xFF121212)).padding(20.dp)) { VoiceSettings() } } }.use { s ->
         var img = s.render(0); for (i in 1..20) img = s.render(i * 50_000_000L)
         File(out, "pc_oye.png").writeBytes(img.encodeToData()!!.bytes)
+    }
+    // Enseñarle tu voz: leccion.wav lleva el nombre varias veces y otra cosa por medio
+    File(dir, "leccion.wav").takeIf { it.exists() }?.let { f ->
+        fun shot(name: String) = @OptIn(ExperimentalComposeUiApi::class) ImageComposeScene(900, 620, Density(1f)) { AgommTheme(Green) { LessonHost() } }.use { s ->
+            var img = s.render(0); for (i in 1..20) img = s.render(i * 50_000_000L); File(out, name).writeBytes(img.encodeToData()!!.bytes)
+        }
+        ok("no conoce ninguna voz", !Assistant.knows)
+        val on = Player.isPlaying
+        Assistant.lessonWav = File(dir, "nada.wav").takeIf { it.exists() }?.path ?: f.path; invokeAndWait { Assistant.learn() }; shot("pc_leccion_1.png")
+        ok("mientras aprende no espera ni suena nada", !Assistant.waiting && !Player.isPlaying && Assistant.lesson != null)
+        invokeAndWait { Assistant.press() }; ok("ni se le puede hablar", Assistant.state == Assistant.State.OFF)
+        invokeAndWait { Assistant.lessonOver() }; ok("al dejarlo vuelve a esperar y sigue la música", until(9_000) { Assistant.waiting } != null && Player.isPlaying == on)
+        Assistant.lessonWav = f.path; invokeAndWait { Assistant.learn() }
+        ok("aprende tu voz", until(20_000) { Assistant.lesson?.done == true } != null, "${Assistant.lesson}"); shot("pc_leccion_2.png")
+        val file = File(AppDirs.data, "asistente-es.bin"); ok("guarda solo números, no la grabación", file.exists() && file.length() < 40_000, "${file.length()} bytes")
+        Assistant.callWav = "$dir/n1.wav"; invokeAndWait { Assistant.lessonOver() }; ok("y se pone a esperar otra vez", until(9_000) { Assistant.waiting } != null && Assistant.knows)
+        ok("con tu voz aprendida tampoco salta con otra cosa", until(6_000) { Assistant.state != Assistant.State.OFF } == null)
+        invokeAndWait { Assistant.forget() }; ok("la olvida", !file.exists() && !Assistant.knows && until(9_000) { Assistant.waiting } != null)
     }
     invokeAndWait { Settings.changeVoiceCall(false) }
     ok("al apagarlo deja de esperar", until(2_000) { !Assistant.waiting } != null)

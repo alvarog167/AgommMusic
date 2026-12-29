@@ -96,6 +96,8 @@ object Player {
         LongMixes.init(File(AppDirs.data, "mixes.json"))
         Podcasts.init(File(AppDirs.data, "podcasts.json"))
         Extras.init(File(AppDirs.data, "extras.json"), { Account.email != null && !Account.mustChange }) { Account.post("/acc/x", it, auth = true) }
+        Names.init(File(AppDirs.data, "names.json"), { Account.email != null && !Account.mustChange }) { path, body -> Account.post(path, body, auth = true) }
+        Friends.init(File(AppDirs.data, "friends.json"), { Account.email != null && !Account.mustChange }) { path, body -> Account.post(path, body, auth = true) }
         Podcasts.share()
         NewPipe.init(NewPipeDownloader.instance, Localization("es", "ES"), ContentCountry("ES"))
         runCatching { Platform.startup {} }

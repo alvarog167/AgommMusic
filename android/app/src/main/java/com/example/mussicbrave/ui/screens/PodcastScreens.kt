@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -138,12 +140,13 @@ fun PodcastsScreen(controller: PlayerController, actions: AppActions, bottomPadd
                     items(followed, { it.id }) { ShowRow(it) { open(it) } }
                 }
                 item { Head(tr("Por temas")) }
-                items(podcastTopics().chunked(across)) { pair ->
+                items(podcastTopics().withIndex().chunked(across)) { pair ->
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { topic ->
+                        pair.forEach { (i, topic) ->
+                            val c = topicColor(i)
                             Text(
-                                topic, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                                modifier = Modifier.weight(1f).bounceClick(0.96f) { query = topic }.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 16.dp, vertical = 15.dp)
+                                topic, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                modifier = Modifier.weight(1f).bounceClick(0.96f) { query = topic }.clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(c, lerp(c, Color.Black, 0.35f)))).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 34.dp)
                             )
                         }
                         repeat(across - pair.size) { Spacer(Modifier.weight(1f)) }
@@ -324,3 +327,5 @@ private fun Message(text: String, onRetry: (() -> Unit)?) = Column(Modifier.fill
     Text(text, color = SpotifyTextSecondary, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     if (onRetry != null) Text(tr("Reintentar"), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.bounceClick(0.93f, onRetry).clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 22.dp, vertical = 10.dp))
 }
+
+private fun topicColor(i: Int) = listOf(0xFFE8115B, 0xFFBA5D07, 0xFF7D1F2F, 0xFF477D95, 0xFF148A08, 0xFF503750, 0xFF1E3264, 0xFFD84000, 0xFF8D67AB, 0xFF27856A).let { Color(it[i % it.size]) }

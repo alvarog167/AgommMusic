@@ -21,6 +21,8 @@ class AgommApp : Application(), ImageLoaderFactory {
         runCatching { YtSetup.init(java.io.File(filesDir, "youtube.json"), Updater::youtube, Updater::verify, com.example.mussicbrave.playback.StreamResolver::renewed) }
         runCatching { CloudAccount.init(this) }
         runCatching { Lang.init(filesDir) }
+        runCatching { Names.init(java.io.File(filesDir, "names.json"), { CloudAccount.email != null && !CloudAccount.mustChange }, CloudAccount::authed) }
+        runCatching { Friends.init(java.io.File(filesDir, "friends.json"), { CloudAccount.email != null && !CloudAccount.mustChange }, CloudAccount::authed) }
         runCatching { LyricsRepository.init(this) }
         runCatching { LyricsTranslator.init(filesDir) }
         com.example.mussicbrave.playback.SongSound.init(this)

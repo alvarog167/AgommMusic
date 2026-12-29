@@ -20,7 +20,7 @@ fun main(args: Array<String>) = runBlocking {
         override val relay = "ws://127.0.0.1:8799"
         override fun headers(path: String): Map<String, String> {
             val ts = System.currentTimeMillis().toString()
-            val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec("localtest".toByteArray(), "HmacSHA256")) }
+            val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec((System.getenv("AGOMM_RELEASE_KEY") ?: "localtest").toByteArray(), "HmacSHA256")) }
             return mapOf("x-agomm" to ts + "." + mac.doFinal("$ts\n$path".toByteArray()).joinToString("") { "%02x".format(it) }, "Authorization" to "Bearer $session")
         }
         override fun seal(token: String, json: JSONObject) = Relay.seal(token, json)

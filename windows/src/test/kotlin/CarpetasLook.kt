@@ -101,12 +101,12 @@ fun main(args: Array<String>) {
         run(700)
     }
     // Con el botón derecho: las opciones de la carpeta y, en una playlist, a qué carpeta va
-    click(150, 501, right = true); shot("menu-carpeta"); click(700, 780)
-    click(150, 633, right = true); shot("menu-playlist"); click(700, 780)
+    click(150, 567, right = true); shot("menu-carpeta"); click(700, 780)
+    click(150, 699, right = true); shot("menu-playlist"); click(700, 780)
     // Pulsar la carpeta la abre y la cierra
-    val open = Nav.openFolders.size; click(120, 501); ok("al pulsarla se abre", Nav.openFolders.size == open + 1); click(120, 501); ok("y se cierra", Nav.openFolders.size == open)
+    val open = Nav.openFolders.size; click(120, 567); ok("al pulsarla se abre", Nav.openFolders.size == open + 1); click(120, 567); ok("y se cierra", Nav.openFolders.size == open)
     // Elegir sus playlists: se pulsa una y ya está dentro
-    click(150, 501, right = true); click(150, 566); shot("elegir")
+    click(150, 567, right = true); click(150, 632); shot("elegir")
     click(560, 356); ok("elegida desde la carpeta: ${Folders.placed().size}", Folders.placed().size != 3); shot("elegir2")
     invokeAndWait { val l = LibraryStore.playlists.associate { it.name to LibraryStore.cloudId(it.id)!! }; val car = Folders.all.first { it.name == "Coche" }
         l.forEach { (n, uid) -> Folders.put(uid, when (n) { "Pierna", "Pecho" -> gym.id; "Viaje a Cádiz" -> car.id; else -> null }) } }

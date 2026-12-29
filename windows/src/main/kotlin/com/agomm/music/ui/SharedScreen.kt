@@ -26,14 +26,13 @@ import androidx.compose.ui.unit.sp
 import com.agomm.music.Account
 import com.agomm.music.Curated
 import com.agomm.music.PlaylistShare
-import com.agomm.music.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Playlist abierta desde un enlace: verla, guardarla y (con la invitación) unirse para colaborar. */
 @Composable
 fun SharedPlaylistScreen(id: String, key: String?) {
-    var data by remember(id) { mutableStateOf<Pair<String, List<Song>>?>(null) }
+    var data by remember(id) { mutableStateOf<PlaylistShare.Shared?>(null) }
     var failed by remember(id) { mutableStateOf(false) }
     var joining by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
@@ -45,7 +44,7 @@ fun SharedPlaylistScreen(id: String, key: String?) {
         failed -> Text(tr("Esta playlist ya no está compartida o no hay conexión"), color = TextSub, modifier = Modifier.padding(32.dp))
         d == null -> Text(tr("Abriendo la playlist…"), color = TextSub, modifier = Modifier.padding(32.dp))
         else -> Column(Modifier.fillMaxSize()) {
-            val (name, songs) = d
+            val name = d.name; val songs = d.songs
             if (key != null) Row(
                 Modifier.fillMaxWidth().background(Color(0xFF2E77D0)).padding(horizontal = 24.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -72,7 +71,7 @@ fun SharedPlaylistScreen(id: String, key: String?) {
             Box(Modifier.weight(1f)) {
                 CollectionScreen(
                     name, songs, liked = false, playlistId = null,
-                    curated = Curated("share-$id", name, tr("Compartida contigo"), songs, tr("Compartida"), 0xFF2E77D0, songs.firstOrNull()?.thumbnailUrl)
+                    curated = Curated("share-$id", name, if (d.by.isBlank()) tr("Compartida contigo") else tr("De @{0}", d.by) + " · " + tr("Compartida contigo"), songs, tr("Compartida"), 0xFF2E77D0, songs.firstOrNull()?.thumbnailUrl)
                 )
             }
         }

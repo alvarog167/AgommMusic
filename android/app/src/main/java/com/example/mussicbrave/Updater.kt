@@ -82,6 +82,7 @@ object Updater {
             notes = p.getString("notes", "").orEmpty()
         } else if (apk(app).exists()) apk(app).delete()
         UpdateJob.schedule(app)
+        NoticeJob.schedule(app)
     }
 
     /** Botón «Buscar» de Ajustes: busca y, si hay, la baja ya (aunque sea con datos). */
@@ -305,6 +306,29 @@ class UpdateReceiver : BroadcastReceiver() {
     }
 }
 
+/** Cada cuatro horas, con la app cerrada: ¿hay un aviso para tu cuenta? */
+class NoticeJob : JobService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        if (CloudAccount.email == null) return false
+        scope.launch { runCatching { Notices.mine(applicationContext) }; jobFinished(params, false) }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean = false
+
+    companion object {
+        private const val ID = 7311
+
+        fun schedule(c: Context) {
+            val js = c.getSystemService(JobScheduler::class.java) ?: return
+            if (js.getPendingJob(ID) != null) return
+            js.schedule(JobInfo.Builder(ID, ComponentName(c, NoticeJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(4 * 3600_000L).build())
+        }
+    }
+}
+
 /** Dos veces al día con Wi-Fi: busca, descarga y, si no estás usando la app, instala. */
 class UpdateJob : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -380,12 +404,22 @@ object Presence {
             val r = runCatching { JSONObject(u.inputStream.use { it.readBytes().decodeToString() }) }.getOrNull()
             r?.optJSONArray("msgs")?.let { Notices.show(c, it) }
         }
+        Notices.mine(c)
     }
 }
 
 /** Avisos que manda el autor desde su panel (p. ej. «Actualiza la app»): una notificación por aviso, una sola vez. */
 object Notices {
     private const val CHANNEL = "avisos"
+
+    /** Los que son solo para tu cuenta o para este móvil: se piden con tu sesión, no con el código anónimo. */
+    fun mine(c: Context) {
+        if (CloudAccount.email == null || CloudAccount.mustChange) return
+        // Sin permiso no se podría enseñar: se deja en el servidor, sin darlo por entregado
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val (code, r) = runCatching { CloudAccount.authed("/acc/notices", JSONObject().put("dev", AccountSync.deviceId(c))) }.getOrNull() ?: return
+        if (code == 200) r?.optJSONArray("msgs")?.let { show(c, it) }
+    }
 
     fun show(c: Context, msgs: org.json.JSONArray) {
         val p = c.getSharedPreferences("notices", Context.MODE_PRIVATE)

@@ -107,7 +107,7 @@ fun SettingsSheet(
       confirm?.let { (title, text, action) ->
           androidx.compose.material3.AlertDialog(
               onDismissRequest = { confirm = null },
-              containerColor = Color(0xFF282828),
+              containerColor = com.example.mussicbrave.ui.theme.DialogColor,
               title = { Text(title, color = Color.White, fontWeight = FontWeight.Bold) },
               text = { Text(text, color = SpotifyTextSecondary) },
               confirmButton = {
@@ -133,7 +133,7 @@ fun SettingsSheet(
           }
           androidx.compose.material3.AlertDialog(
               onDismissRequest = { showWidgets = false },
-              containerColor = Color(0xFF282828),
+              containerColor = com.example.mussicbrave.ui.theme.DialogColor,
               title = { Text(tr("Añadir widget"), color = Color.White, fontWeight = FontWeight.Bold) },
               text = {
                   Column {
@@ -296,7 +296,7 @@ private enum class SettingsPage(val title: String, val icon: ImageVector) {
         SOUND -> tr("Calidad {0}", tr(listOf(es("baja"), es("normal"), es("alta"))[p.audioQuality.coerceIn(0, 2)])) + " · " + if (p.crossfadeSeconds == 0) tr("sin fundido") else tr("fundido de {0} s", p.crossfadeSeconds)
         VOICE -> if (Assistant.on && Assistant.carOnly) tr("Activado · solo con Android Auto") else if (Assistant.on) tr("Activado · di «{0}»", Assistant.name) else tr("Desactivado")
         STORAGE -> tr("{0} ocupados", formatBytes(bytes)) + if (com.example.mussicbrave.playback.OfflineDownloads.wifiOnly) tr(" · solo con Wi-Fi") else ""
-        IMPORT -> tr("Desde YouTube Music, Spotify, Deezer o Apple Music")
+        IMPORT -> tr("YouTube, Spotify, Deezer y Apple Music")
         PC -> com.example.mussicbrave.PcLink.linkedName?.let { tr("Vinculado con ") + it } ?: tr("Sin vincular")
         LIBRARY -> com.example.mussicbrave.Backup.lastAutoBackup(c).let { if (it == 0L) tr("Aún no hay copia") else tr("Última copia: {0}", day(it)) }
         ABOUT -> tr("Versión ") + com.example.mussicbrave.BuildConfig.VERSION_NAME
@@ -482,7 +482,7 @@ private fun HiddenRow() {
     SettingAction(Ico.Block, tr("No me interesa"), hiddenLabel(all.size)) { open = true }
     if (open) androidx.compose.material3.AlertDialog(
         onDismissRequest = { open = false },
-        containerColor = Color(0xFF282828),
+        containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("No me interesa"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column {
@@ -574,7 +574,7 @@ private fun CleanDownloadsBlock() {
     ask?.let { (n, found) ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { ask = null },
-            containerColor = Color(0xFF282828),
+            containerColor = com.example.mussicbrave.ui.theme.DialogColor,
             title = { Text(foundLabel(found), color = Color.White, fontWeight = FontWeight.Bold) },
             text = { Text(tr("Sin sonar desde hace más de {0}. Al aceptar se borra el archivo y, desde hoy, pasará solo con todo lo que llegue a ese tiempo. Tus playlists y tus me gusta no se tocan.", monthsLabel(n)), color = SpotifyTextSecondary) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { ask = null; choose(n); clean.clean(context, found); last = clean.last(context) }) { Text(tr("Quitar"), color = Color(0xFFE35A5A), fontWeight = FontWeight.Bold) } },
@@ -669,8 +669,8 @@ private fun AccountRow(onClick: () -> Unit) {
         com.example.mussicbrave.ui.components.UserAvatar(size = 44.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(email ?: tr("Tu cuenta"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (last == 0L) tr("Aún sin sincronizar") else tr("Sincronizada el {0}", day(last)), color = SpotifyTextSecondary, fontSize = 13.sp)
+            Text(com.example.mussicbrave.Names.run { name.ifBlank { if (user.isEmpty()) "" else "@$user" } }.ifBlank { email ?: tr("Tu cuenta") }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text((if (com.example.mussicbrave.Names.name.isNotBlank() && com.example.mussicbrave.Names.user.isNotBlank()) "@" + com.example.mussicbrave.Names.user + " · " else "") + (if (last == 0L) tr("Aún sin sincronizar") else tr("Sincronizada el {0}", day(last))), color = SpotifyTextSecondary, fontSize = 13.sp)
         }
         Icon(Ico.KeyboardArrowRight, null, tint = SpotifyTextSecondary)
     }
@@ -707,7 +707,7 @@ private fun QuickTile(icon: ImageVector, label: String, modifier: Modifier, onCl
     }
 }
 
-private val CardColor = Color.White.copy(alpha = 0.06f)
+private val CardColor = com.example.mussicbrave.ui.theme.SheetCard
 private val DangerColor = Color(0xFFF0706E)
 // ---------------------------------------------------------------------- Buscar
 
@@ -830,7 +830,7 @@ private fun TrialDialog(onClose: () -> Unit) {
     val ready = text.trim().length >= 3 && !sending
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
-        containerColor = Color(0xFF282828),
+        containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("¿Qué tal la prueba?"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -866,7 +866,7 @@ private fun ClearLibraryDialog(size: Pair<Int, Int>, onBackup: () -> Unit, onClo
     val ready = typed.trim().equals(word, ignoreCase = true)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
-        containerColor = Color(0xFF282828),
+        containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("¿Borrar toda la biblioteca?"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

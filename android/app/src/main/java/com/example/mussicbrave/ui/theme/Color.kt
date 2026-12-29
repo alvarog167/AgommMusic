@@ -33,7 +33,11 @@ val SpotifyBackground = Color(0xFF121212)
 val SpotifySurface = Color(0xFF1A1A1A)
 val SpotifyElevated = Color(0xFF242424)
 val SpotifyHighlight = Color(0xFF2A2A2A)
-val SpotifySheet = Color(0xFF282828)
+/** El fondo de los menús y Ajustes: casi negro, como el resto. Encima, las tarjetas van en [SheetCard]. */
+val SpotifySheet = Color(0xFF0D0D0D)
+val SheetCard = Color(0xFF1C1C1C)
+/** Las ventanitas de preguntar, que salen encima de un menú. */
+val DialogColor = Color(0xFF1F1F1F)
 val SpotifyTextSecondary = Color(0xFFB3B3B3)
 val SpotifyTextSubdued = Color(0xFF7A7A7A)
 val LikedGradientStart = Color(0xFF450AF5)

@@ -134,6 +134,21 @@ suspend fun dominantColor(url: String?): Color? {
     }
 }
 
+/** Cuatro colores vivos y distintos sacados de esas portadas, por orden. Las grises no cuentan y, si faltan, los pone la app. */
+suspend fun livelyColors(urls: List<String>): List<Color> {
+    val hsb = FloatArray(3); val hues = ArrayList<Float>()
+    fun far(h: Float) = hues.all { o -> kotlin.math.abs(h - o).let { minOf(it, 360 - it) } > 28 }
+    for (url in urls.distinct().take(12)) {
+        if (hues.size == 4) break
+        val c = dominantColor(url) ?: continue
+        java.awt.Color.RGBtoHSB((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsb)
+        if (hsb[1] > 0.3f && far(hsb[0] * 360)) hues += hsb[0] * 360
+    }
+    for (h in listOf(145f, 222f, 268f, 330f, 18f)) if (hues.size < 4 && far(h)) hues += h
+    // Los amarillos y verdes, algo más oscuros: con el mismo brillo, el texto blanco no se leería
+    return hues.map { Color.hsv(it, 0.72f, if (it in 40f..190f) 0.55f else 0.68f) }
+}
+
 @Composable
 fun animatedCoverColor(url: String?, fallback: Color = Elevated): Color {
     val c by produceState<Color?>(null, url) { value = dominantColor(url) }
@@ -154,7 +169,7 @@ fun SpeedButton(tint: Color = TextSub) {
             com.agomm.music.speedLabel(now), color = if (now == 1f) tint else Green, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = tr("Velocidad")) { open = true }.padding(horizontal = 9.dp, vertical = 7.dp)
         )
-        DropdownMenu(open, { open = false }, containerColor = Elevated) {
+        DropdownMenu(open, { open = false }, containerColor = MenuColor, border = MenuEdge) {
             Text(tr("Velocidad"), color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             com.agomm.music.Podcasts.speeds.sorted().forEach { v -> DropdownMenuItem({ Text(com.agomm.music.speedLabel(v), color = if (v == now) Green else TextMain) }, onClick = { Player.changeSpeed(v); open = false }) }
         }
@@ -170,7 +185,7 @@ fun SleepTimerButton(tint: Color = TextSub) {
             HoverIcon(Ico.Bedtime, tr("Temporizador"), tint = tint, size = 20.dp, active = SleepTimer.active) { open = true }
             if (SleepTimer.endsAt > 0) Text(formatTime(SleepTimer.endsAt - now), color = Green, fontSize = 11.sp)
         }
-        DropdownMenu(open, { open = false }, containerColor = Elevated) {
+        DropdownMenu(open, { open = false }, containerColor = MenuColor, border = MenuEdge) {
             Text(tr("Temporizador"), color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             listOf(5, 15, 30, 45, 60, 90).forEach { m ->
                 DropdownMenuItem({ Text(tr("{0} minutos", m), color = TextMain) }, onClick = { SleepTimer.start(m); open = false; Nav.toast(tr("La música se parará en {0} min", m)) })
@@ -193,7 +208,7 @@ fun CastButton(tint: Color = TextSub) {
     LaunchedEffect(open) { waited = false; var n = 0; while (open) { cast.find(); if (++n == 2) waited = true; kotlinx.coroutines.delay(1500) } }
     Box {
         HoverIcon(Ico.Cast, cast.current?.let { tr("Sonando en ") + it.name } ?: tr("Escuchar en otro aparato"), tint = tint, size = 19.dp, active = cast.active) { open = true }
-        DropdownMenu(open, { open = false }, containerColor = Elevated) {
+        DropdownMenu(open, { open = false }, containerColor = MenuColor, border = MenuEdge) {
             Text(tr("Escuchar en"), color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             CastRow(Ico.Computer, tr("Este PC"), !cast.active, "") { cast.disconnect(); open = false }
             cast.devices.forEach { d -> CastRow(Ico.Cast, d.name, cast.current?.id == d.id, if (cast.connecting == d.id) tr("Conectando…") else d.model) { cast.connect(d) } }
@@ -220,7 +235,7 @@ private fun CastRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name:
 fun EqualizerDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Elevated,
+        containerColor = MenuColor,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Ecualizador"), color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -335,7 +350,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { if (Nav.importLink != null && link.isNotBlank()) { Nav.importLink = null; start() } }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = Elevated,
+        containerColor = MenuColor,
         title = { Text(tr("Importar playlist"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.width(520.dp)) {
@@ -436,7 +451,7 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Elevated,
+        containerColor = MenuColor,
         title = { Text(tr("Atajos de teclado"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.width(420.dp)) {

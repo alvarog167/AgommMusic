@@ -60,7 +60,7 @@ fun LicensesDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = Color(0xFF282828),
+        containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("Licencias"), color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {

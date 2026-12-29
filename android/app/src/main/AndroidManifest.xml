@@ -165,6 +165,10 @@
 
         <!-- Actualizaciones de la app -->
         <service
+            android:name=".NoticeJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
             android:name=".UpdateJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
@@ -319,6 +323,7 @@
                 <data android:pathPrefix="/b/" />
                 <!-- Canciones: https://music.gomezcloud.es/s/<id> -->
                 <data android:pathPrefix="/s/" />
+                <data android:pathPrefix="/u/" />
                 <!-- Unirse a un Jam: https://music.gomezcloud.es/j#<código> (enlace o QR con la cámara) -->
                 <data android:path="/j" />
             </intent-filter>
@@ -336,6 +341,7 @@
                 <data android:scheme="agomm" android:host="b" />
                 <data android:scheme="agomm" android:host="j" />
                 <data android:scheme="agomm" android:host="s" />
+                <data android:scheme="agomm" android:host="u" />
             </intent-filter>
             <!-- QR de AgommMusic para Windows (también desde la cámara del móvil) -->
             <intent-filter>

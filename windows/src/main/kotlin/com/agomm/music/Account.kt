@@ -43,9 +43,23 @@ object Account {
     // ------------------------------------------------------------------ Red
 
     /** PBKDF2-HMAC-SHA256, 100.000 vueltas, sal = "agommmusic|" + correo (idéntico en Android e iPhone). */
-    fun pwHash(mail: String, password: String): String {
+    fun pwHash(mail: String, password: String): String = slow("agommmusic|" + mail.trim().lowercase(), password)
+
+    /** La segunda huella, para entrar con el @usuario: con [uk], una sal al azar, en vez del correo. */
+    fun userHash(uk: String, password: String): String = slow("agommmusic-u|$uk", password)
+
+    /**
+     * Lo que se manda con la contraseña: las dos huellas. Así se puede entrar con el @usuario sin que el servidor tenga que
+     * decir de quién es cada correo.
+     */
+    private fun secrets(o: JSONObject, mail: String, password: String): JSONObject {
+        val uk = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        return o.put("pw", pwHash(mail, password)).put("uk", uk).put("upw", userHash(uk, password))
+    }
+
+    private fun slow(salt: String, password: String): String {
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(password.toByteArray(Charsets.UTF_8), "HmacSHA256")) }
-        mac.update(("agommmusic|" + mail.trim().lowercase()).toByteArray(Charsets.UTF_8)); mac.update(byteArrayOf(0, 0, 0, 1))
+        mac.update(salt.toByteArray(Charsets.UTF_8)); mac.update(byteArrayOf(0, 0, 0, 1))
         var u = mac.doFinal()
         val out = u.copyOf()
         repeat(99_999) {
@@ -103,7 +117,8 @@ object Account {
         }
     )
 
-    private fun checkEmail(e: String) { if (!Regex("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$").matches(e.trim())) throw Problem(tr("Ese correo no parece válido")) }
+    private fun isEmail(e: String) = Regex("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$").matches(e.trim())
+    private fun checkEmail(e: String) { if (!isEmail(e)) throw Problem(tr("Ese correo no parece válido")) }
     private fun checkPassword(p: String) { if (p.length < 8) throw Problem(tr("La contraseña tiene que tener al menos 8 caracteres")) }
 
     private fun save() {
@@ -114,6 +129,7 @@ object Account {
 
     private fun session(code: Int, o: JSONObject?) {
         if (code != 200 || o == null || o.optString("token").isBlank()) fail(code, o)
+        Names.forget(); Friends.forget()
         token = o.optString("token")
         email = o.optString("email")
         mustChange = o.optBoolean("mustChange")
@@ -124,13 +140,21 @@ object Account {
 
     fun register(mail: String, password: String) {
         checkEmail(mail); checkPassword(password)
-        val (c, o) = post("/acc/register", JSONObject().put("email", mail.trim()).put("pw", pwHash(mail, password)).put("device", Presence.deviceName))
+        val (c, o) = post("/acc/register", secrets(JSONObject().put("email", mail.trim()).put("device", Presence.deviceName), mail, password))
         session(c, o)
     }
 
-    fun login(mail: String, password: String) {
-        checkEmail(mail)
-        val (c, o) = post("/acc/login", JSONObject().put("email", mail.trim()).put("pw", pwHash(mail, password)).put("device", Presence.deviceName))
+    /** Con el correo o con el @usuario. */
+    fun login(who: String, password: String) {
+        val (c, o) = if (isEmail(who)) post("/acc/login", secrets(JSONObject().put("email", who.trim()).put("device", Presence.deviceName), who, password))
+        else {
+            val user = Names.login(who) ?: throw Problem(tr("Escribe tu correo o tu @usuario"))
+            val (k, r) = post("/acc/who", JSONObject().put("user", user))
+            val uk = r?.optString("uk").orEmpty()
+            if (k != 200 || uk.isEmpty()) fail(k, r)
+            post("/acc/login", JSONObject().put("user", user).put("pw", userHash(uk, password)).put("device", Presence.deviceName))
+                .also { if (it.first == 401) throw Problem(tr("@usuario o contraseña incorrectos. Prueba con tu correo")) }
+        }
         session(c, o)
     }
 
@@ -142,7 +166,7 @@ object Account {
 
     fun reset(mail: String, code: String, password: String) {
         checkEmail(mail); checkPassword(password)
-        val (c, o) = post("/acc/reset", JSONObject().put("email", mail.trim()).put("code", code.trim()).put("pw", pwHash(mail, password)).put("device", Presence.deviceName))
+        val (c, o) = post("/acc/reset", secrets(JSONObject().put("email", mail.trim()).put("code", code.trim()).put("device", Presence.deviceName), mail, password))
         session(c, o)
     }
 
@@ -150,7 +174,7 @@ object Account {
     fun changePassword(password: String) {
         val mail = email ?: throw Problem(tr("Inicia sesión primero"))
         checkPassword(password)
-        val (c, o) = post("/acc/password", JSONObject().put("pw", pwHash(mail, password)), auth = true)
+        val (c, o) = post("/acc/password", secrets(JSONObject(), mail, password), auth = true)
         if (c == 401) { expired(); fail(c, o) }
         if (c != 200) fail(c, o)
         mustChange = false
@@ -185,7 +209,7 @@ object Account {
 
     private fun clearLocal() {
         token = null
-        val show = { email = null; mustChange = false }
+        val show = { email = null; mustChange = false; Names.forget(); Friends.forget() }
         if (javax.swing.SwingUtilities.isEventDispatchThread()) show() else javax.swing.SwingUtilities.invokeAndWait(show)
         save()
     }

@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -93,9 +95,19 @@ fun PodcastsScreen() {
                     kept.forEach { h -> EpisodeRow(h.episode, h.show, withShow = true) { Player.playEpisode(all, h.episode, h.show) } }
                 }
                 Head(tr("Por temas"))
-                Row(Modifier.padding(horizontal = 24.dp).smoothHorizontalScroll(), Arrangement.spacedBy(8.dp)) {
-                    podcastTopics().forEach { t ->
-                        Text(t, color = TextMain, fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(50)).background(PanelHover).pointerHoverIcon(PointerIcon.Hand).clickable { query = t }.padding(horizontal = 16.dp, vertical = 9.dp))
+                BoxWithConstraints(Modifier.padding(horizontal = 24.dp)) {
+                    val cols = (maxWidth / 200.dp).toInt().coerceIn(2, 5)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        podcastTopics().withIndex().chunked(cols).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                row.forEach { (i, t) ->
+                                    val c = topicColor(i)
+                                    Text(t, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).height(84.dp).bounceClick(0.98f, 1.02f) { query = t }.clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(c, lerp(c, Color.Black, 0.35f)))).padding(14.dp))
+                                }
+                                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
                 }
                 if (started.isEmpty() && Podcasts.followed.isEmpty()) Text(tr("Sigue los que te gusten: aquí los tendrás, con los episodios que dejes a medias."), color = TextSub, fontSize = 14.sp, modifier = Modifier.padding(24.dp))
@@ -103,6 +115,8 @@ fun PodcastsScreen() {
         }
     }
 }
+
+private fun topicColor(i: Int) = listOf(0xFFE8115B, 0xFFBA5D07, 0xFF7D1F2F, 0xFF477D95, 0xFF148A08, 0xFF503750, 0xFF1E3264, 0xFFD84000, 0xFF8D67AB, 0xFF27856A).let { Color(it[i % it.size]) }
 
 /** Pódcasts en columnas, con [top] encima. */
 @Composable

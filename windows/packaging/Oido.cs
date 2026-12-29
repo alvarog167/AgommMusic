@@ -17,10 +17,11 @@ using System.Text;
 
 // El oído y la voz del asistente: los de Windows, sin internet. La app le manda órdenes por la entrada, una por línea, y
 // lee lo que ha oído por la salida. El micrófono solo se abre con LISTEN y se suelta en cuanto se acaba la frase.
-// Con GUARD espera a que le llamen («Oye Melodía»): ahí el micrófono sí está abierto, pero solo se compara con ese nombre.
+// Con GUARD espera a que le llamen («Oye Melodía»): ahí el micrófono sí está abierto, pero solo se compara con ese nombre (Nombre.cs).
 // Entrada: «+P playlist», «+A artista», «+S canción», «+O orden», GRAMMAR, LISTEN, WAV <archivo>, STOP, SAY <texto>, HUSH,
-// GUARD [archivo], UNGUARD, TAIL (lo que se ha dicho detrás del nombre).
-// Salida: READY, NOLANG, PART <texto>, HEARD <texto>\t<otra manera>…, NOTHING, NOMIC, SAID, WOKE, «WOKE +» (ya ha dicho algo más), DEAF (la espera se ha cortado).
+// GUARD [archivo], UNGUARD, ME <archivo> (lo que sabe de tu voz), TEACH <archivo> (aprenderla y guardarla ahí), TEACHWAV <sonido>.
+// Salida: READY, NOLANG, PART <texto>, HEARD <texto>\t<otra manera>…, NOTHING, NOMIC, SAID, WOKE (le han llamado, y ya está oyendo lo que siga), CALM (se han quedado callados: esperan
+// el aviso), DEAF (la espera se ha cortado); al enseñarle la voz, «TALK 1», «TALK 0», «TAKE <cuántas valen> <1: esta no>» y TAUGHT.
 static class Oido {
     static readonly object turn = new object();
     static StreamWriter output;
@@ -50,8 +51,10 @@ static class Oido {
         ear.SpeechRecognitionRejected += (s, e) => Heard(e.Result);
         ear.RecognizeCompleted += (s, e) => {
             enough.Change(-1, -1);
+            var t = tape; if (t != null) t.End();
             try { ear.SetInputToNull(); } catch (InvalidOperationException) { }
-            if (!guarding) Hang();
+            lock (gate) if (mode == Talk) Hang();
+            idle.Set();
             if (!answered) { answered = true; Tell("NOTHING"); }
         };
         var names = new Dictionary<char, List<string>> { { 'P', new List<string>() }, { 'A', new List<string>() }, { 'S', new List<string>() }, { 'O', new List<string>() } };
@@ -62,85 +65,127 @@ static class Oido {
                 if (line.Length > 3 && line[0] == '+' && names.ContainsKey(line[1])) names[line[1]].Add(line.Substring(3));
                 else if (line == "GRAMMAR") { Learn(names); foreach (var l in names.Values) l.Clear(); }
                 else if (line == "LISTEN") Listen(null);
-                else if (line == "TAIL") { if (rest == null) Listen(null); else { rest.Position = 0; Unguard(); answered = false; ear.SetInputToWaveStream(rest); Hear(); } }
                 else if (line == "GUARD") Guard(null);
                 else if (line.StartsWith("GUARD ")) Guard(line.Substring(6));
-                else if (line == "UNGUARD") { Unguard(); Hang(); }
+                else if (line == "UNGUARD") lock (gate) { if (mode != Talk) Hang(); }
+                else if (line.StartsWith("ME ")) { mine = line.Substring(3); name = null; }
+                else if (line.StartsWith("TEACHWAV ")) lesson = line.Substring(9);
+                else if (line.StartsWith("TEACH ")) { mine = line.Substring(6); Learn(); }
                 else if (line.StartsWith("WAV ")) Listen(line.Substring(4));
-                else if (line == "STOP") { answered = true; ear.RecognizeAsyncCancel(); if (!guarding) Hang(); }
+                else if (line == "STOP") { answered = true; ear.RecognizeAsyncCancel(); lock (gate) if (mode != Wait) Hang(); }
                 else if (line.StartsWith("SAY ")) Say(line.Substring(4));
                 else if (line == "HUSH") { if (voice != null) voice.SpeakAsyncCancelAll(); }
-            } catch (Exception) { if (line.StartsWith("GUARD")) { guarding = false; Tell("DEAF"); } else if (line == "LISTEN" || line == "TAIL" || line.StartsWith("WAV ")) { answered = true; Tell("NOMIC"); } }
+            } catch (Exception) { if (line.StartsWith("GUARD") || line.StartsWith("TEACH ")) { lock (gate) Hang(); Tell("DEAF"); } else if (line == "LISTEN" || line.StartsWith("WAV ")) { answered = true; Tell("NOMIC"); } }
         }
-        Hang();
+        lock (gate) Hang();
         try { ear.RecognizeAsyncCancel(); } catch (InvalidOperationException) { }
     }
 
     // ---- «Oye Melodía»
-    static SpeechRecognitionEngine guard;
-    static MemoryStream rest;
-    static volatile bool guarding;
-    static readonly string[] Calls = { "oye melodía", "hey melodía" }, CallsEn = { "hey melody" };
-
-    static void Guard(string wav) {
-        if (guarding) return;
-        if (guard == null) {
-            guard = new SpeechRecognitionEngine(ear.RecognizerInfo);
-            guard.EndSilenceTimeout = TimeSpan.FromSeconds(0.4);
-            guard.EndSilenceTimeoutAmbiguous = TimeSpan.FromSeconds(0.7);
-            var name = New(); name.Append(new Choices(en ? CallsEn : Calls));
-            guard.LoadGrammar(new Grammar(name) { Name = "name", Weight = 1 });
-            var more = New(); more.Append(new Choices(en ? CallsEn : Calls)); more.AppendDictation();
-            guard.LoadGrammar(new Grammar(more) { Name = "more", Weight = 1 });
-            // Para que lo demás que se hable se parezca a otra cosa
-            guard.LoadGrammar(new DictationGrammar { Name = "other", Weight = 1 });
-            guard.SpeechRecognized += (s, e) => Called(e.Result);
-            guard.RecognizeCompleted += (s, e) => {
-                bool cut = guarding; guarding = false;
-                try { guard.SetInputToNull(); } catch (InvalidOperationException) { }
-                if (cut) { Hang(); Tell("DEAF"); }
-            };
-        }
-        if (wav != null) guard.SetInputToWaveFile(wav);
-        else if ((mic = mic ?? Eco.Open()) != null) guard.SetInputToAudioStream(mic, Clear); else guard.SetInputToDefaultAudioDevice();
-        guarding = true;
-        guard.RecognizeAsync(RecognizeMode.Multiple);
-    }
-
-    static void Unguard() {
-        if (!guarding) return;
-        guarding = false;
-        guard.RecognizeAsyncCancel();
-    }
-
-    // El micrófono sin la música de los altavoces. Al llamarle no se cierra: lo que se dice detrás sigue entrando por él
-    static Eco mic;
+    const int Off = 0, Wait = 1, Talk = 2, Lesson = 3;
+    static readonly object gate = new object();
+    static readonly System.Threading.ManualResetEvent idle = new System.Threading.ManualResetEvent(true);
+    static volatile int mode;
+    static Stream mic; static Cinta tape;
+    static Huellas print; static Nombre name; static Espera watch; static string mine, lesson;
     static readonly SpeechAudioFormatInfo Clear = new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
-    static void Hang() { var m = mic; mic = null; if (m != null) m.Dispose(); }
-
-    static void Called(RecognitionResult r) {
-        if (!guarding || r == null || r.Words.Count < 2) return;
-        float sure = Math.Min(r.Words[1].Confidence, r.Confidence);
-        if (Trace) Tell("TRACE " + r.Grammar.Name + " " + r.Confidence.ToString("0.00", CultureInfo.InvariantCulture) + " " + r.Words[0].Confidence.ToString("0.00", CultureInfo.InvariantCulture) + " " + r.Words[1].Confidence.ToString("0.00", CultureInfo.InvariantCulture) + " " + r.Text);
-        if (r.Grammar.Name == "other" || sure < Sure) return;
-        rest = null;
-        if (r.Words.Count > 2 && r.Audio != null) try { rest = new MemoryStream(); r.GetAudioForWordRange(r.Words[2], r.Words[r.Words.Count - 1]).WriteToWaveStream(rest); } catch (Exception) { rest = null; }
-        if (!Trace) Unguard();
-        Tell(rest == null ? "WOKE" : "WOKE +");
-    }
-    const float Sure = 0.6f;
     static readonly bool Trace = Environment.GetEnvironmentVariable("AGOMM_VOZ_TRACE") != null;
 
+    static BinaryReader Piece(string n) { return new BinaryReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(n)); }
+    static void Know() {
+        if (print == null) print = new Huellas(Piece("huellas.bin"));
+        if (name == null) { name = new Nombre(Piece(en ? "red-en.bin" : "red-es.bin"), Piece("mundo.bin")); try { if (mine != null && File.Exists(mine)) name.Load(mine); } catch (Exception) { } }
+    }
+
+    static void Hang() { mode = Off; var m = mic; mic = null; if (m != null) m.Dispose(); }
+
+    // El micrófono sin la música de los altavoces o, si no se puede, tal cual. Al llamarle no se cierra: lo que se dice detrás sigue entrando
+    static Stream Source(string wav) {
+        if (wav != null) { var b = File.ReadAllBytes(wav); return new MemoryStream(b, 44, b.Length - 44); }
+        var s = (Stream)Eco.Open() ?? Micro.Open(); if (s == null) throw new IOException(); return s;
+    }
+
+    static void Guard(string wav) {
+        if (mode == Wait || mode == Lesson) return;
+        Know(); Open(wav, Wait);
+    }
+    static void Open(string wav, int now) {
+        var s = Source(wav);
+        lock (gate) { Hang(); mic = s; watch = new Espera(print, name); mode = now; }
+        new System.Threading.Thread(() => Pump(s)) { IsBackground = true }.Start();
+    }
+
+    static List<short[]> held; static float most; static int tail, since, hush, spoken;
+    static readonly Fondo floor = new Fondo();
+
+    static void Pump(Stream s) {
+        var raw = new byte[Huellas.Block * 2];
+        try {
+            while (true) {
+                int n = 0, k; while (n < raw.Length && (k = s.Read(raw, n, raw.Length - n)) > 0) n += k;
+                if (n < raw.Length) break;
+                var block = new short[Huellas.Block]; Buffer.BlockCopy(raw, 0, block, 0, n);
+                lock (gate) { if (mic != s) return; if (mode == Wait) Waiting(block); else if (mode == Talk) Talking(block); else if (mode == Lesson) Taught(block); }
+            }
+        } catch (ObjectDisposedException) { }
+        lock (gate) {
+            if (mic != s) return;
+            if (mode == Talk) { if (tail > 0) { tail = 0; Start(); } tape.End(); mic = null; mode = Off; return; } // se acaba con lo que haya
+            Hang(); Tell("DEAF");
+        }
+    }
+
+    static void Waiting(short[] block) {
+        floor.Feed(Fondo.Loud(block));
+        if (since > 0) { since--; watch.Hear(block); return; }
+        if (!watch.Hear(block)) return;
+        if (Trace) { Tell("WOKE"); Tell("TRACE " + watch.Level.ToString("0.0", CultureInfo.InvariantCulture)); since = 19; return; }
+        most = watch.Level; tail = 4; hush = spoken = 0; held = new List<short[]>(); tape = new Cinta(); mode = Talk; since = 0; Tell("WOKE");
+    }
+
+    static void Talking(short[] block) {
+        float db = Fondo.Loud(block); bool loud = db > Math.Max(floor.Feed(db) + 9, -55);
+        if (loud) hush = 0; else hush++;
+        // Salta un poco antes de que el nombre acabe: lo que se pide empieza donde más se ha parecido
+        if (tail > 0) { float now = watch.Follow(block); if (now > most) { most = now; held.Clear(); } else held.Add(block); if (--tail == 0) Start(); }
+        else tape.Put(block);
+        if (spoken >= 0 && ++spoken == 9) { spoken = -1; if (hush >= 3) Tell("CALM"); }
+    }
+    static void Start() {
+        foreach (var b in held) tape.Put(b);
+        try { Busy(); answered = false; ear.SetInputToAudioStream(tape, Clear); Hear(); } catch (Exception) { answered = true; Hang(); Tell("NOMIC"); }
+    }
+    // Que acabe lo que estuviera oyendo antes de empezar otra cosa
+    static void Busy() { if (idle.WaitOne(0)) return; answered = true; ear.RecognizeAsyncCancel(); idle.WaitOne(1500); }
+
     static void Listen(string wav) {
-        Unguard();
-        answered = false;
-        if (wav != null) ear.SetInputToWaveFile(wav); else if (mic != null) ear.SetInputToAudioStream(mic, Clear); else ear.SetInputToDefaultAudioDevice();
+        if (wav == null) lock (gate) if (mode == Wait) { tape = new Cinta(); held = new List<short[]>(); tail = 0; spoken = -1; mode = Talk; Start(); return; }
+        lock (gate) Hang();
+        Busy(); answered = false;
+        if (wav != null) ear.SetInputToWaveFile(wav); else ear.SetInputToDefaultAudioDevice();
         Hear();
+    }
+
+    // ---- Enseñarle una voz: se dice el nombre unas cuantas veces y se queda con las que se parecen entre sí
+    static Frases phrases; static List<float[][]> takes, best;
+    const int Needed = 4;
+    static void Learn() {
+        lock (gate) Hang();
+        Know(); phrases = new Frases(); takes = new List<float[][]>(); best = new List<float[][]>(); Open(lesson, Lesson); lesson = null;
+    }
+    static void Taught(short[] block) {
+        bool was = phrases.Talking; var said = phrases.Feed(block); if (phrases.Talking != was) Tell(phrases.Talking ? "TALK 1" : "TALK 0");
+        var take = said == null ? null : Nombre.Learn(said, print); if (take == null) return;
+        takes.Add(take);
+        var group = takes.Select(t => takes.Where(o => o == t || name.Alike(t, o)).ToList()).OrderByDescending(g => g.Count).First(); if (group.Count > Needed) group = group.Skip(group.Count - Needed).ToList();
+        bool more = group.Count > best.Count; best = group; Tell("TAKE " + best.Count + (more ? " 0" : " 1"));
+        if (best.Count < Needed) return;
+        Hang(); name.Teach(best); name.Save(mine); Tell("TAUGHT");
     }
 
     // Con música de fondo puede no notar que se ha acabado la frase: a los doce segundos se queda con lo que lleve
     static System.Threading.Timer enough;
-    static void Hear() { ear.RecognizeAsync(RecognizeMode.Single); enough.Change(12000, -1); }
+    static void Hear() { idle.Reset(); ear.RecognizeAsync(RecognizeMode.Single); enough.Change(12000, -1); }
 
     static void Heard(RecognitionResult r) {
         if (answered || r == null) return;

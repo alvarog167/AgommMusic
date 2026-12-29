@@ -79,6 +79,7 @@ fun SharePlaylistSheet(
     var copied by remember { mutableStateOf(false) }
 
     SpotifySheet(onDismiss, scrolls = true) { dismiss ->
+        links?.let { l -> SendRow(tr("Mandar a un amigo"), Modifier.padding(bottom = 14.dp)) { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.mussicbrave.Friends.sendList(listOf(f), name, songs.size, l.url) } } }
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.padding(top = 4.dp, bottom = 22.dp).width(214.dp).height(380.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
                 Crossfade(image) { i ->

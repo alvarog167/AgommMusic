@@ -34,15 +34,16 @@ object PlaylistShare {
         return true
     }
 
-    /** Nombre y canciones de una playlist compartida (null si ya no existe o no hay conexión). */
-    fun fetch(id: String): Pair<String, List<Song>>? = runCatching {
+    class Shared(val name: String, val songs: List<Song>, val by: String)
+    /** Una playlist compartida: nombre, canciones y de quién es (null si ya no existe o no hay conexión). */
+    fun fetch(id: String): Shared? = runCatching {
         val c = URL(AppRelease.url.trimEnd('/') + "/p/$id.json").openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
         c.setRequestProperty("User-Agent", "AgommMusic-PC")
         if (c.responseCode != 200) return null
         val o = JSONObject(c.inputStream.use { it.readBytes().decodeToString() })
-        o.optString("name").ifBlank { tr("Playlist compartida") } to o.optJSONArray("songs").songs()
+        Shared(o.optString("name").ifBlank { tr("Playlist compartida") }, o.optJSONArray("songs").songs(), o.optString("by"))
     }.getOrNull()
 
     /** Enlaces de una playlist tuya (la primera vez pasa a ser compartida). Tarda: llamar fuera de la pantalla. */

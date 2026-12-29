@@ -299,6 +299,11 @@ object Presence {
             val r = runCatching { JSONObject(c.inputStream.use { it.readBytes().decodeToString() }) }.getOrNull()
             r?.optJSONArray("msgs")?.let { showNotices(it) }
         }
+        // Los que son solo para tu cuenta o para este PC: se piden con tu sesión, no con el código anónimo
+        if (Account.email != null && !Account.mustChange) {
+            val (code, r) = Account.post("/acc/notices", JSONObject().put("dev", LibraryStore.device), auth = true)
+            if (code == 200) r?.optJSONArray("msgs")?.let { showNotices(it) }
+        }
     }
 
     /** Avisos del autor (desde su panel): globo junto al reloj y aviso en la app, una vez cada uno. */

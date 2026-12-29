@@ -36,23 +36,32 @@ fun rememberDominantColor(url: String?, fallback: Color = DefaultArtColor): Colo
             target = fallback
             return@LaunchedEffect
         }
-        DominantColorCache.colors[url]?.let {
-            target = it
-            return@LaunchedEffect
-        }
-        val request = ImageRequest.Builder(context)
-            .data(url)
-            .allowHardware(false)
-            .size(96)
-            .build()
-        val result = context.imageLoader.execute(request)
-        val bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
-        val color = withContext(Dispatchers.Default) { extractDominantColor(bitmap) }
-        DominantColorCache.colors[url] = color
-        target = color
+        target = dominantColor(context, url) ?: return@LaunchedEffect
     }
 
     return animateColorAsState(target, tween(700), label = "dominantColor").value
+}
+
+private suspend fun dominantColor(context: android.content.Context, url: String): Color? {
+    DominantColorCache.colors[url]?.let { return it }
+    val request = ImageRequest.Builder(context).data(url).allowHardware(false).size(96).build()
+    val bitmap = ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return null
+    return withContext(Dispatchers.Default) { extractDominantColor(bitmap) }.also { DominantColorCache.colors[url] = it }
+}
+
+/** Cuatro colores vivos y distintos sacados de esas portadas, por orden. Las grises no cuentan y, si faltan, los pone la app. */
+suspend fun livelyColors(context: android.content.Context, urls: List<String>): List<Color> {
+    val hsv = FloatArray(3); val hues = ArrayList<Float>()
+    fun far(h: Float) = hues.all { o -> kotlin.math.abs(h - o).let { minOf(it, 360 - it) } > 28 }
+    for (url in urls.distinct().take(12)) {
+        if (hues.size == 4) break
+        val c = runCatching { dominantColor(context, url) }.getOrNull() ?: continue
+        android.graphics.Color.RGBToHSV((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsv)
+        if (hsv[1] > 0.3f && far(hsv[0])) hues += hsv[0]
+    }
+    for (h in listOf(145f, 222f, 268f, 330f, 18f)) if (hues.size < 4 && far(h)) hues += h
+    // Los amarillos y verdes, algo más oscuros: con el mismo brillo, el texto blanco no se leería
+    return hues.map { Color.hsv(it, 0.72f, if (it in 40f..190f) 0.55f else 0.68f) }
 }
 
 internal fun extractDominantColor(bitmap: Bitmap): Color {

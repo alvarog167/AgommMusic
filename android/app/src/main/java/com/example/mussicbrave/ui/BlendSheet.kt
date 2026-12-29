@@ -68,6 +68,10 @@ private val Warn = Color(0xFFFFB4A9)
 @Composable
 fun BlendSheet(
     initialCode: String?,
+    /** Lo que suena: sus colores tiñen el fondo mientras no hay ningún Blend. */
+    now: Song?,
+    /** El amigo a quien mandar la invitación nada más abrir. */
+    invite: com.example.mussicbrave.Friends.Person?,
     onPlay: (songs: List<Song>, index: Int, source: String) -> Unit,
     onSave: (title: String, songs: List<Song>) -> Unit,
     onDismiss: () -> Unit
@@ -83,6 +87,7 @@ fun BlendSheet(
     var invited by remember { mutableStateOf(initialCode != null) }
     var invitation by remember { mutableStateOf<Pair<String, String>?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var told by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(reload) {
         blends = runCatching { Blend.list(context) }.onFailure { error = it.message }.getOrNull() ?: blends.orEmpty()
@@ -94,6 +99,13 @@ fun BlendSheet(
     }
     /** Antes de invitar o unirse hace falta un nombre (es lo único que ve tu amigo de ti). */
     fun withName(action: () -> Unit) { if (Blend.myName(context).isBlank()) naming = action else action() }
+    LaunchedEffect(invite) {
+        if (invite == null) return@LaunchedEffect
+        withName { run {
+            val i = Blend.invite(context); invitation = i
+            told = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.mussicbrave.Friends.sendBlend(listOf(invite), i.first) } ?: tr("Invitación mandada a {0}", invite.shown)
+        } }
+    }
     fun join() = withName { run { Blend.join(context, typed); typed = ""; invited = false; reload++ } }
     fun play(b: Blend.Info, songs: List<Song>, i: Int) { onPlay(songs, i, "Blend · ${b.friend}"); onDismiss() }
 
@@ -105,7 +117,7 @@ fun BlendSheet(
     val list = blends
     val mixes = remember(list) { list.orEmpty().associate { it.id to Blend.mix(it) } }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Glow((current?.let { mixes[it.id] } ?: mixes.values.firstOrNull { it.songs.isNotEmpty() })?.songs?.firstOrNull()?.thumbnailUrl)
+        Glow(((current?.let { mixes[it.id] } ?: mixes.values.firstOrNull { it.songs.isNotEmpty() })?.songs?.firstOrNull() ?: now)?.thumbnailUrl)
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(if (inside) Ico.ArrowBack else Ico.KeyboardArrowDown, if (inside) tr("Atrás") else tr("Cerrar")) { if (inside) back() else onDismiss() }
@@ -119,6 +131,8 @@ fun BlendSheet(
                     val logo = remember { BitmapPainter(context.packageManager.getApplicationIcon(context.packageName).toBitmap(192, 192).asImageBitmap()) }
                     Text(tr("Invita a un amigo"), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                     Text(tr("La invitación es para una persona y vale una semana."), color = JamDim, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+                    told?.let { Text(it, color = JamAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 20.dp)) }
+                        ?: SendRow(tr("Mandar a un amigo"), Modifier.padding(bottom = 16.dp), 0.dp) { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.mussicbrave.Friends.sendBlend(listOf(f), code) } }
                     Invite(logo, 260.dp, tr("Compartir el enlace"), url, code) {
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Blend.shareText(code, url))
                         context.startActivity(Intent.createChooser(send, tr("Invitar a un Blend")))
@@ -204,6 +218,7 @@ private fun Detail(b: Blend.Info, error: String?, onPlay: (List<Song>, Int) -> U
                     Column(Modifier.weight(1f).padding(start = 20.dp)) {
                         Faces(b, 40.dp)
                         Text(tr("Tú y {0}", b.friend), color = Color.White, fontSize = 27.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+                        if (b.user.isNotBlank() && b.user != b.friend) Text("@" + b.user, color = JamDim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 mix.match?.let { n ->

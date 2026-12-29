@@ -64,6 +64,17 @@ object CloudAccount {
         pbkdf2(password.toByteArray(Charsets.UTF_8), ("agommmusic|" + email.trim().lowercase()).toByteArray(Charsets.UTF_8), 100_000)
             .joinToString("") { "%02x".format(it) }
 
+    /**
+     * Lo que se manda con la contraseña. La huella de siempre lleva dentro el correo; la segunda ([uk], al azar) sirve para
+     * entrar con el @usuario sin que el servidor tenga que decir de quién es cada correo.
+     */
+    private fun secrets(o: JSONObject, mail: String, password: String): JSONObject {
+        val uk = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        return o.put("pw", pwHash(mail, password)).put("uk", uk).put("upw", userHash(uk, password))
+    }
+    internal fun userHash(uk: String, password: String): String =
+        pbkdf2(password.toByteArray(Charsets.UTF_8), "agommmusic-u|$uk".toByteArray(Charsets.UTF_8), 100_000).joinToString("") { "%02x".format(it) }
+
     private fun pbkdf2(pw: ByteArray, salt: ByteArray, iterations: Int): ByteArray {
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(pw, "HmacSHA256")) }
         mac.update(salt); mac.update(byteArrayOf(0, 0, 0, 1))
@@ -152,27 +163,38 @@ object CloudAccount {
     private fun saveSession(c: Context, r: Reply) {
         val o = r.json ?: fail(r)
         val t = o.optString("token")
+        Names.forget(); Friends.forget()
         token = t
         email = o.optString("email")
         mustChange = o.optBoolean("mustChange")
         prefs(c).edit().putString("token", KeyVault.seal(t)).putString("email", email).putBoolean("must", mustChange).apply()
     }
 
-    private fun checkEmail(e: String) { if (!Regex("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$").matches(e.trim())) throw CloudError(tr("Ese correo no parece válido")) }
+    private fun isEmail(e: String) = Regex("^[^\\s@]+@[^\\s@]+\\.[A-Za-z]{2,}$").matches(e.trim())
+    private fun checkEmail(e: String) { if (!isEmail(e)) throw CloudError(tr("Ese correo no parece válido")) }
     private fun checkPassword(p: String) { if (p.length < 8) throw CloudError(tr("La contraseña tiene que tener al menos 8 caracteres")) }
 
     // ------------------------------------------------------------------ Acciones (todas fuera del hilo principal)
 
     suspend fun register(c: Context, mail: String, password: String) = withContext(Dispatchers.IO) {
         checkEmail(mail); checkPassword(password)
-        val r = call("/acc/register", json = JSONObject().put("email", mail.trim()).put("pw", pwHash(mail, password)).put("device", Presence.deviceName(c)))
+        val r = call("/acc/register", json = secrets(JSONObject().put("email", mail.trim()).put("device", Presence.deviceName(c)), mail, password))
         if (r.code != 200) fail(r)
         saveSession(c, r)
     }
 
-    suspend fun login(c: Context, mail: String, password: String) = withContext(Dispatchers.IO) {
-        checkEmail(mail)
-        val r = call("/acc/login", json = JSONObject().put("email", mail.trim()).put("pw", pwHash(mail, password)).put("device", Presence.deviceName(c)))
+    /** Con el correo o con el @usuario. */
+    suspend fun login(c: Context, who: String, password: String) = withContext(Dispatchers.IO) {
+        val device = Presence.deviceName(c)
+        val r = if (isEmail(who)) call("/acc/login", json = secrets(JSONObject().put("email", who.trim()).put("device", device), who, password))
+        else {
+            val user = Names.login(who) ?: throw CloudError(tr("Escribe tu correo o tu @usuario"))
+            val k = call("/acc/who", json = JSONObject().put("user", user))
+            val uk = k.json?.optString("uk").orEmpty()
+            if (k.code != 200 || uk.isEmpty()) fail(k)
+            call("/acc/login", json = JSONObject().put("user", user).put("pw", userHash(uk, password)).put("device", device))
+                .also { if (it.code == 401) throw CloudError(tr("@usuario o contraseña incorrectos. Prueba con tu correo")) }
+        }
         if (r.code != 200) fail(r)
         saveSession(c, r)
     }
@@ -185,7 +207,7 @@ object CloudAccount {
 
     suspend fun reset(c: Context, mail: String, code: String, password: String) = withContext(Dispatchers.IO) {
         checkEmail(mail); checkPassword(password)
-        val r = call("/acc/reset", json = JSONObject().put("email", mail.trim()).put("code", code.trim()).put("pw", pwHash(mail, password)).put("device", Presence.deviceName(c)))
+        val r = call("/acc/reset", json = secrets(JSONObject().put("email", mail.trim()).put("code", code.trim()).put("device", Presence.deviceName(c)), mail, password))
         if (r.code != 200) fail(r)
         saveSession(c, r)
     }
@@ -194,7 +216,7 @@ object CloudAccount {
     suspend fun changePassword(c: Context, password: String) = withContext(Dispatchers.IO) {
         val mail = email ?: throw CloudError(tr("Inicia sesión primero"))
         checkPassword(password)
-        val r = call("/acc/password", json = JSONObject().put("pw", pwHash(mail, password)), auth = true)
+        val r = call("/acc/password", json = secrets(JSONObject(), mail, password), auth = true)
         if (r.code == 401) { clearLocal(c); fail(r) }
         if (r.code != 200) fail(r)
         mustChange = false
@@ -248,6 +270,7 @@ object CloudAccount {
         token = null
         email = null
         mustChange = false
+        Names.forget(); Friends.forget()
         prefs(c).edit().remove("token").remove("email").remove("last_hash").remove("must").apply()
     }
 

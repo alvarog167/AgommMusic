@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -137,16 +138,21 @@ private fun FolderListsSheet(folder: Folders.Folder, library: LibraryState, onDi
 
 @Composable
 private fun FolderOptionsSheet(folder: Folders.Folder, count: Int, onDismiss: () -> Unit, onFill: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit) = SpotifySheet(onDismiss) { dismiss ->
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FolderCover(Modifier.size(52.dp))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(folder.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(tr("Carpeta · {0}", listsLabel(count)), color = SpotifyTextSecondary, fontSize = 13.sp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+        Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            FolderCover(Modifier.size(54.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(folder.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tr("Carpeta · {0}", listsLabel(count)), color = SpotifyTextSecondary, fontSize = 13.sp)
+            }
         }
+        Spacer(Modifier.height(18.dp))
+        Card {
+            Line(Ico.PlaylistAdd, tr("Elegir sus playlists")) { dismiss(onFill) }
+            Line(Ico.Edit, tr("Cambiar nombre")) { dismiss(onRename) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Card { Line(Ico.Delete, tr("Quitar la carpeta (sus playlists se quedan)"), Color(0xFFE35A5A)) { dismiss(onRemove) } }
     }
-    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color.White.copy(alpha = 0.1f))
-    SheetAction(Ico.PlaylistAdd, tr("Elegir sus playlists")) { dismiss(onFill) }
-    SheetAction(Ico.Edit, tr("Cambiar nombre")) { dismiss(onRename) }
-    SheetAction(Ico.Delete, tr("Quitar la carpeta (sus playlists se quedan)"), Color(0xFFE35A5A)) { dismiss(onRemove) }
 }

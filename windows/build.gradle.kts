@@ -54,9 +54,10 @@ val voz by tasks.registering(Exec::class) {
     val net = "C:/Windows/Microsoft.NET/Framework64/v4.0.30319"
     val out = layout.buildDirectory.file("voz/voz/AgommMusicVoz.exe").get().asFile
     onlyIf { file("$net/csc.exe").exists() }
-    inputs.files("packaging/Oido.cs", "packaging/Eco.cs", "packaging/logo.ico"); outputs.file(out)
+    val code = listOf("Oido", "Eco", "Micro", "Nombre").map { file("packaging/$it.cs") }; val nets = listOf("huellas", "mundo", "red-es", "red-en").map { file("packaging/voz/$it.bin") }
+    inputs.files(code, nets, "packaging/logo.ico"); outputs.file(out)
     doFirst { out.parentFile.mkdirs() }
-    commandLine("$net/csc.exe", "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/codepage:65001", "/win32icon:" + file("packaging/logo.ico").path, "/out:" + out.path, "/lib:$net/WPF", "/r:System.Speech.dll", file("packaging/Oido.cs").path, file("packaging/Eco.cs").path)
+    commandLine("$net/csc.exe", "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/unsafe", "/codepage:65001", "/win32icon:" + file("packaging/logo.ico").path, "/out:" + out.path, "/lib:$net/WPF", "/r:System.Speech.dll", *nets.map { "/resource:${it.path},${it.name}" }.toTypedArray(), *code.map { it.path }.toTypedArray())
 }
 
 // Versión y dirección de las actualizaciones (sin claves privadas)

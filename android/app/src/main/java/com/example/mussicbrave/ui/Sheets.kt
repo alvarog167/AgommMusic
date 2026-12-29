@@ -107,6 +107,8 @@ internal fun SpotifySheet(
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     /** Con muchas opciones seguidas: en pantallas bajas, apaisadas o con letra grande no caben todas. */
     scrolls: Boolean = false,
+    /** Con su propio fondo, que llega hasta arriba del todo. También pone él la rayita para cerrarla ([SheetHandle]). */
+    bare: Boolean = false,
     content: @Composable (dismiss: (then: () -> Unit) -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -120,13 +122,21 @@ internal fun SpotifySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = SpotifySheet,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFF5A5A5A)) }
+        contentWindowInsets = { if (bare) androidx.compose.foundation.layout.WindowInsets(0) else BottomSheetDefaults.windowInsets },
+        dragHandle = if (bare) null else { { BottomSheetDefaults.DragHandle(color = Color(0xFF5A5A5A)) } }
     ) {
-        Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).navigationBarsPadding().padding(bottom = 12.dp)) {
+        // Con color hasta arriba, la hora y la batería en blanco, como en el resto de la app
+        val view = androidx.compose.ui.platform.LocalView.current
+        if (bare) LaunchedEffect(view) { (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = false } }
+        if (bare) content(dismiss) else Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).navigationBarsPadding().padding(bottom = 12.dp)) {
             content(dismiss)
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SheetHandle(modifier: Modifier = Modifier) = BottomSheetDefaults.DragHandle(modifier, color = Color.White.copy(alpha = 0.5f))
 
 @Composable
 internal fun SheetAction(icon: ImageVector, label: String, tint: Color = SpotifyTextSecondary, onClick: () -> Unit) {
@@ -236,8 +246,8 @@ private fun ListFinder(lists: Int, text: String, onText: (String) -> Unit) {
 
 /** Que lo que se añada a una lista se descargue solo. */
 @Composable
-private fun KeepAction(kept: Boolean, onKeep: (Boolean) -> Unit) =
-    SheetAction(Ico.DownloadForOffline, if (kept) tr("Dejar de descargar lo que se añada") else tr("Tenerla siempre descargada"), if (kept) SpotifyGreen else SpotifyTextSecondary) { onKeep(!kept) }
+private fun KeepLine(kept: Boolean, onKeep: (Boolean) -> Unit) =
+    Line(Ico.DownloadForOffline, if (kept) tr("Dejar de descargar lo que se añada") else tr("Tenerla siempre descargada"), if (kept) SpotifyGreen else SpotifyTextSecondary) { onKeep(!kept) }
 
 /** Lo pone o lo quita, y lo cuenta. Al ponerlo se descarga lo que falte de la lista. */
 internal fun keepList(list: String, songs: List<Song>, on: Boolean, say: (String) -> Unit) {
@@ -250,8 +260,11 @@ internal fun keepList(list: String, songs: List<Song>, on: Boolean, say: (String
 
 /** «Tus me gusta»: no se puede cambiar de nombre ni borrar, pero sí tenerla siempre descargada. */
 @Composable
-fun LikedOptionsSheet(kept: Boolean, onKeep: (Boolean) -> Unit, onDismiss: () -> Unit) = SpotifySheet(onDismiss) { dismiss -> KeepAction(kept) { on -> dismiss { onKeep(on) } } }
+fun LikedOptionsSheet(kept: Boolean, onKeep: (Boolean) -> Unit, onDismiss: () -> Unit) = SpotifySheet(onDismiss) { dismiss ->
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { Card { KeepLine(kept) { on -> dismiss { onKeep(on) } } } }
+}
 
+/** Las opciones de una playlist, como las de una canción: lo de siempre en botones, lo demás en filas y lo que casi no se usa en «Más opciones». */
 @Composable
 fun PlaylistOptionsSheet(
     playlist: Playlist,
@@ -278,32 +291,54 @@ fun PlaylistOptionsSheet(
     kept: Boolean = false,
     onKeep: (Boolean) -> Unit = {}
 ) {
-    SpotifySheet(onDismiss, scrolls = true) { dismiss ->
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            MosaicCover(covers, Modifier.size(52.dp))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(playlist.name, color = Color.White, fontWeight = FontWeight.Bold)
-                Text("${songsLabel(playlist.songsCount)}", color = SpotifyTextSecondary, fontSize = 13.sp)
+    SpotifySheet(onDismiss) { dismiss ->
+        var more by remember { mutableStateOf(false) }
+        val scroll = rememberScrollState()
+        LaunchedEffect(more) { if (more) kotlinx.coroutines.withTimeoutOrNull(700) { androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } } }
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                MosaicCover(covers, Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(playlist.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(songsLabel(playlist.songsCount), color = SpotifyTextSecondary, fontSize = 13.sp)
+                }
+                IconButton(onClick = { dismiss { onPin(!pinned) } }) {
+                    Icon(Ico.PushPin, if (pinned) tr("Dejar de fijarla arriba") else tr("Fijar arriba"), tint = if (pinned) SpotifyGreen else Color.White, modifier = Modifier.size(25.dp))
+                }
             }
+            Spacer(Modifier.height(18.dp))
+            BigButtons(listOf(
+                tr("Reproducir").let { Big(Ico.PlayArrow, it, it) { dismiss(onPlay) } },
+                Big(Ico.Shuffle, tr("Aleatorio"), tr("Reproducir en aleatorio")) { dismiss(onShuffle) },
+                Big(Ico.Share, tr("Compartir"), tr("Compartir playlist")) { dismiss(onShare) },
+                Big(Ico.Edit, tr("Nombre"), tr("Cambiar nombre")) { dismiss(onRename) }
+            ))
+            Spacer(Modifier.height(12.dp))
+            Card {
+                onPlayOnPc?.let { Line(Ico.SendToPc, tr("Escuchar en el PC"), SpotifyGreen) { dismiss(it) } }
+                KeepLine(kept) { on -> dismiss { onKeep(on) } }
+                onFetchNew?.let { Line(Ico.Autorenew, tr("Traer lo nuevo de su enlace")) { dismiss(it) } }
+                onAddFromOther?.let { Line(Ico.Add, tr("Añadir canciones de otra playlist")) { dismiss(it) } }
+                onAddToOther?.let { Line(Ico.PlaylistAdd, tr("Añadir a otra playlist")) { dismiss(it) } }
+                Line(Ico.Folder, tr("Mover a una carpeta")) { dismiss(onMove) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Card {
+                Line(Ico.MoreHoriz, tr("Más opciones"), open = more) { more = !more }
+                androidx.compose.animation.AnimatedVisibility(more) {
+                    Column {
+                        Line(Ico.Alarm, tr("Despertarme con esta playlist")) { dismiss(onUseAsAlarm) }
+                        Line(Ico.Schedule, tr("Usar en el Reloj del móvil (cambia cada día)")) { dismiss(onUseInClock) }
+                        onPlainCover?.let { Line(Ico.Image, tr("Volver a la portada de siempre")) { dismiss(it) } }
+                        Line(Ico.SaveAlt, tr("Guardar en un archivo")) { dismiss(onSaveFile) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Card { Line(Ico.Delete, tr("Eliminar playlist"), Color(0xFFE35A5A)) { dismiss(onDelete) } }
+            Spacer(Modifier.height(8.dp))
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color.White.copy(alpha = 0.1f))
-        SheetAction(Ico.PlayArrow, tr("Reproducir")) { dismiss(onPlay) }
-        SheetAction(Ico.Shuffle, tr("Reproducir en aleatorio")) { dismiss(onShuffle) }
-        onPlayOnPc?.let { SheetAction(Ico.SendToPc, tr("Escuchar en el PC"), SpotifyGreen) { dismiss(it) } }
-        SheetAction(Ico.Share, tr("Compartir playlist")) { dismiss(onShare) }
-        SheetAction(Ico.PushPin, if (pinned) tr("Dejar de fijarla arriba") else tr("Fijar arriba"), if (pinned) SpotifyGreen else SpotifyTextSecondary) { dismiss { onPin(!pinned) } }
-        KeepAction(kept) { on -> dismiss { onKeep(on) } }
-        onAddFromOther?.let { SheetAction(Ico.Add, tr("Añadir canciones de otra playlist")) { dismiss(it) } }
-        onAddToOther?.let { SheetAction(Ico.Add, tr("Añadir a otra playlist")) { dismiss(it) } }
-        SheetAction(Ico.Folder, tr("Mover a una carpeta")) { dismiss(onMove) }
-        SheetAction(Ico.Alarm, tr("Despertarme con esta playlist")) { dismiss(onUseAsAlarm) }
-        SheetAction(Ico.Alarm, tr("Usar en el Reloj del móvil (cambia cada día)")) { dismiss(onUseInClock) }
-        onPlainCover?.let { SheetAction(Ico.Image, tr("Volver a la portada de siempre")) { dismiss(it) } }
-        onFetchNew?.let { SheetAction(Ico.Autorenew, tr("Traer lo nuevo de su enlace")) { dismiss(it) } }
-        SheetAction(Ico.SaveAlt, tr("Guardar en un archivo")) { dismiss(onSaveFile) }
-        SheetAction(Ico.Edit, tr("Cambiar nombre")) { dismiss(onRename) }
-        SheetAction(Ico.Delete, tr("Eliminar playlist"), Color(0xFFE35A5A)) { dismiss(onDelete) }
     }
 }
 

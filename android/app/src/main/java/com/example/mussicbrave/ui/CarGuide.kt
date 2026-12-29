@@ -32,7 +32,7 @@ fun CarGuideDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = Color(0xFF282828),
+        containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         icon = { Icon(Ico.MusicNote, null, tint = SpotifyGreen) },
         title = { Text(tr("¿Escuchas música con AgommMusic en el coche?"), color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) },
         text = {

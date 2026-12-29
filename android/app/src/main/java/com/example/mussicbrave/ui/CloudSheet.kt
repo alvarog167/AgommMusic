@@ -106,7 +106,7 @@ fun CloudSheet(onDismiss: () -> Unit, onRestored: (com.example.mussicbrave.Backu
 }
 
 @Composable
-private fun field(value: String, onChange: (String) -> Unit, label: String, password: Boolean = false, keyboard: KeyboardType = KeyboardType.Text) {
+internal fun field(value: String, onChange: (String) -> Unit, label: String, password: Boolean = false, keyboard: KeyboardType = KeyboardType.Text) {
     var show by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
@@ -123,7 +123,7 @@ private fun field(value: String, onChange: (String) -> Unit, label: String, pass
 }
 
 @Composable
-private fun bigButton(text: String, enabled: Boolean = true, filled: Boolean = true, onClick: () -> Unit) {
+internal fun bigButton(text: String, enabled: Boolean = true, filled: Boolean = true, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().height(48.dp).clip(CircleShape)
             .background(if (filled) (if (enabled) SpotifyGreen else SpotifyGreen.copy(alpha = 0.4f)) else Color.White.copy(alpha = 0.1f))
@@ -133,7 +133,7 @@ private fun bigButton(text: String, enabled: Boolean = true, filled: Boolean = t
 }
 
 @Composable
-private fun link(text: String, onClick: () -> Unit) {
+internal fun link(text: String, onClick: () -> Unit) {
     Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp))
 }
@@ -150,7 +150,7 @@ internal fun Auth(busy: Boolean, run: (suspend () -> Unit) -> Unit, note: (Strin
     when (mode) {
         Mode.Login, Mode.Register -> {
             Text(if (mode == Mode.Login) tr("Inicia sesión") else tr("Crea tu cuenta"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            field(email, { email = it }, tr("Correo"), keyboard = KeyboardType.Email)
+            field(email, { email = it }, if (mode == Mode.Login) tr("Correo o @usuario") else tr("Correo"), keyboard = KeyboardType.Email)
             field(pw, { pw = it }, tr("Contraseña") + if (mode == Mode.Register) tr(" (mínimo 8)") else "", password = true)
             if (mode == Mode.Register) field(pw2, { pw2 = it }, tr("Repite la contraseña"), password = true)
             bigButton(if (mode == Mode.Login) tr("Iniciar sesión") else tr("Crear cuenta"), enabled = !busy && email.isNotBlank() && pw.isNotBlank()) {
@@ -220,8 +220,17 @@ private fun Account(mail: String, busy: Boolean, run: (suspend () -> Unit) -> Un
     var delPw by remember { mutableStateOf("") }
     LaunchedEffect(mail) { runCatching { info = CloudAccount.info(context) } }
 
-    Text(tr("Has entrado como"), color = SpotifyTextSecondary, fontSize = 13.sp)
-    Text(mail, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+    val names = com.example.mussicbrave.Names
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            if (names.user.isEmpty()) Text(tr("Has entrado como"), color = SpotifyTextSecondary, fontSize = 13.sp)
+            else Text(names.shown + if (names.name.isNotBlank()) "  @" + names.user else "", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(mail, color = if (names.user.isEmpty()) Color.White else SpotifyTextSecondary, fontWeight = if (names.user.isEmpty()) FontWeight.Bold else FontWeight.Normal, fontSize = if (names.user.isEmpty()) 17.sp else 14.sp)
+        }
+        Text(if (names.user.isEmpty()) tr("Elegir @usuario") else tr("Cambiar"), color = SpotifyGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(CircleShape).clickable { names.open = true }.padding(horizontal = 12.dp, vertical = 10.dp))
+    }
+    if (names.user.isNotEmpty() && !names.direct) Text(tr("Para entrar también con tu @usuario, inicia sesión una vez más con tu correo."), color = SpotifyTextSecondary, fontSize = 13.sp)
     val last = info?.backups?.firstOrNull()
     Text(
         if (last == null) (if (info == null) tr("Mirando tus copias…") else tr("Aún no hay ninguna copia en la nube"))
@@ -250,7 +259,7 @@ private fun Account(mail: String, busy: Boolean, run: (suspend () -> Unit) -> Un
     bigButton(tr("Restaurar desde la nube"), enabled = !busy && last != null, filled = false) { askRestore = true }
     link(tr("Cerrar sesión")) { askLogout = true }
     if (askLogout) AlertDialog(
-        onDismissRequest = { askLogout = false }, containerColor = Color(0xFF282828),
+        onDismissRequest = { askLogout = false }, containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("¿Cerrar sesión?"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = { Text(tr("Tu biblioteca queda guardada en tu cuenta y se quita de este móvil. Las canciones descargadas no se tocan. Para volver a usar la app tendrás que iniciar sesión."), color = SpotifyTextSecondary) },
         confirmButton = { TextButton(onClick = { askLogout = false; logout() }) { Text(tr("Cerrar sesión"), color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
@@ -260,14 +269,14 @@ private fun Account(mail: String, busy: Boolean, run: (suspend () -> Unit) -> Un
         modifier = Modifier.fillMaxWidth().clickable { askDelete = true }.padding(vertical = 6.dp))
 
     if (askRestore) AlertDialog(
-        onDismissRequest = { askRestore = false }, containerColor = Color(0xFF282828),
+        onDismissRequest = { askRestore = false }, containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("¿Restaurar desde la nube?"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = { Text(tr("Tu biblioteca de este móvil se sustituirá por la copia de ") + (last?.let { ago(it.at) } ?: tr("la nube")) + tr(". Las canciones descargadas no se tocan."), color = SpotifyTextSecondary) },
         confirmButton = { TextButton(onClick = { askRestore = false; run { onRestored(CloudAccount.restore(context)) } }) { Text(tr("Restaurar"), color = SpotifyGreen, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = { askRestore = false }) { Text(tr("Cancelar"), color = Color.White) } }
     )
     if (askDelete) AlertDialog(
-        onDismissRequest = { askDelete = false }, containerColor = Color(0xFF282828),
+        onDismissRequest = { askDelete = false }, containerColor = com.example.mussicbrave.ui.theme.DialogColor,
         title = { Text(tr("¿Borrar tu cuenta?"), color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

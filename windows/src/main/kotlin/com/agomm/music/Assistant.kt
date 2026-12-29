@@ -11,7 +11,8 @@ import java.io.File
 /**
  * El asistente del PC: se le habla pulsando el micrófono. Oye y contesta con lo que trae Windows, sin internet y sin mandar
  * la voz a ningún sitio; quien abre el micrófono es un programa aparte (packaging/Oido.cs), solo mientras se habla.
- * Si se quiere ([Settings.voiceCall]) también espera a oír «Oye Melodía», y entonces el micrófono se queda abierto.
+ * Si se quiere ([Settings.voiceCall]) también espera a oír «Oye Melodía», y entonces el micrófono se queda abierto. Lo reconoce
+ * dicho por cualquiera, y mejor a quien se lo haya enseñado ([Lesson]).
  */
 object Assistant {
     enum class State { OFF, STARTING, LISTENING, THINKING, ANSWER }
@@ -37,7 +38,7 @@ object Assistant {
     val available: Boolean get() = Assistant::class.java.getResource("/voz/AgommMusicVoz.exe") != null
 
     /** El botón del micrófono: hablar o, si ya está escuchando, dejarlo. [far]: desde otro programa, así que se avisa con un toque de que ya escucha. */
-    fun press(far: Boolean = false) { if (state == State.OFF || state == State.ANSWER) { rounds = 0; listen(far) } else stop() }
+    fun press(far: Boolean = false) { if (lesson != null) return; if (state == State.OFF || state == State.ANSWER) { rounds = 0; listen(far) } else stop() }
 
     fun stop() {
         job?.cancel(); close?.cancel(); send("STOP"); send("HUSH")
@@ -76,7 +77,7 @@ object Assistant {
         if (!waits) return
         guard = scope.launch {
             delay(after)
-            if (state != State.OFF || !waits) return@launch
+            if (state != State.OFF || !waits || lesson != null) return@launch
             if (language != null && language != Lang.en) quit() // ha cambiado de idioma: el programa solo sabe uno
             if (!start(quiet = true)) { again(); return@launch }
             teach()
@@ -87,13 +88,56 @@ object Assistant {
     /** No ha podido (sin micrófono, o lo han quitado): cada vez con más calma, hasta uno por minuto. */
     private fun again() { waiting = false; if (waits && state == State.OFF) standby(minOf(60_000L, 3_000L shl minOf(tries++, 5))) }
 
-    /** Le han llamado. [more]: ya ha dicho lo que quiere en la misma frase. */
-    private fun called(more: Boolean) {
+    /** Le han llamado, y el programa ya está oyendo lo que siga: puede ir en la misma frase. */
+    private fun called() {
         close?.cancel(); job?.cancel(); idle?.cancel(); guard?.cancel()
         waiting = false; tries = 0; rounds = 0; heard = ""; answer = ""
         Player.duck(true); state = State.LISTENING; limit()
-        if (!more) chime()
-        send(if (more) "TAIL" else wav?.let { "WAV $it" } ?: "LISTEN")
+    }
+
+    // ---- Enseñarle la voz
+    /** Cómo suena «Oye Melodía» con tu voz: solo números, y se quedan en este PC. */
+    private val voicePrint: File get() = File(AppDirs.data, "asistente-${if (Lang.en) "en" else "es"}.bin")
+    var knows by mutableStateOf(false)
+        private set
+    /** Lo que va pasando mientras se le enseña. null: no se le está enseñando. */
+    var lesson by mutableStateOf<Lesson?>(null)
+        private set
+    /** [count]: las veces que ya valen; [again]: la última no se parece a las demás; [broken]: no hay micrófono. */
+    data class Lesson(val count: Int = 0, val hearing: Boolean = false, val again: Boolean = false, val done: Boolean = false, val broken: Boolean = false)
+    const val TIMES = 4
+    private var paused = false
+
+    fun learn() {
+        guard?.cancel(); idle?.cancel(); job?.cancel(); close?.cancel(); if (state != State.OFF) stop()
+        guard?.cancel(); waiting = false; tries = 0; lesson = Lesson()
+        if (Player.isPlaying && !paused) { paused = true; Player.toggle() } // con música sonando se grabaría también la música
+        job = scope.launch {
+            if (!start(quiet = true)) { lesson = lesson?.copy(broken = true); return@launch }
+            withContext(Dispatchers.IO) { lessonWav?.let { send("TEACHWAV $it") }; send("TEACH $voicePrint") }
+        }
+    }
+    internal var lessonWav: String? = null
+
+    /** Se ha cerrado la ventana de enseñarle, acabada o no. */
+    fun lessonOver() {
+        lesson = null; job?.cancel(); send("UNGUARD"); look()
+        if (paused && !Player.isPlaying) Player.toggle(); paused = false
+        rest()
+    }
+
+    fun forget() { voicePrint.delete(); look(); send("ME $voicePrint"); if (state == State.OFF && waits) { send("UNGUARD"); waiting = false; tries = 0; standby(300) } }
+    fun look() { knows = voicePrint.exists() }
+
+    private fun taught(l: String) {
+        val now = lesson ?: return
+        lesson = when {
+            l == "TAUGHT" -> now.copy(count = TIMES, hearing = false, again = false, done = true).also { look() }
+            l == "DEAF" -> now.copy(broken = true, hearing = false)
+            l.startsWith("TALK ") -> now.copy(hearing = l.endsWith("1"))
+            l.startsWith("TAKE ") -> l.split(' ').let { now.copy(count = it[1].toInt(), again = it[2] == "1") }
+            else -> now
+        }
     }
 
     /** Abre el programa que oye, si no está ya abierto. */
@@ -107,9 +151,11 @@ object Assistant {
         Thread {
             runCatching { p.inputStream.bufferedReader().forEachLine { l -> if (l == "READY") ready.complete(true) else scope.launch { if (ear === p) got(l) } } }
             ready.complete(false)
-            scope.launch { if (ear === p) { ear = null; tell = null; if (state == State.OFF) again() else if (listening) fail(tr("No se ha podido abrir el micrófono")) } } // se ha cerrado solo
+            scope.launch { if (ear === p) { ear = null; tell = null; if (lesson != null) lesson = lesson?.copy(broken = true) else if (state == State.OFF) again() else if (listening) fail(tr("No se ha podido abrir el micrófono")) } } // se ha cerrado solo
         }.apply { isDaemon = true }.start()
-        return withTimeoutOrNull(8_000) { ready.await() } ?: no()
+        val ok = withTimeoutOrNull(8_000) { ready.await() } ?: return no()
+        if (ok) withContext(Dispatchers.IO) { if (voicePrint.exists()) send("ME $voicePrint") }
+        return ok
     }
 
     private val listening: Boolean get() = state == State.LISTENING || state == State.STARTING
@@ -161,7 +207,9 @@ object Assistant {
     private fun got(l: String) {
         when {
             l == "NOLANG" -> { ear = null; if (waits) Settings.changeVoiceCall(false); fail(tr("A tu Windows le falta el reconocimiento de voz de este idioma. Añádelo en Configuración → Hora e idioma → Voz")) }
-            l.startsWith("WOKE") -> if (state == State.OFF && waits) called(l.endsWith("+"))
+            lesson != null -> taught(l)
+            l == "WOKE" -> if (state == State.OFF && waits) called()
+            l == "CALM" -> if (state == State.LISTENING) { chime(); wav?.let { send("WAV $it") } } // solo le han llamado: espera lo que se quiere
             l == "DEAF" -> if (state == State.OFF) again()
             l == "SAID" -> if (state == State.ANSWER) ended()
             state != State.LISTENING && state != State.STARTING -> Unit // de una vez anterior

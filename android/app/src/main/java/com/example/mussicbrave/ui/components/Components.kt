@@ -581,7 +581,8 @@ fun UserAvatar(modifier: Modifier = Modifier, size: Dp = 32.dp) {
         modifier.size(size).clip(CircleShape).background(Color(0xFFF573A0)),
         contentAlignment = Alignment.Center
     ) {
-        Text("A", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.45f).sp)
+        // Tu inicial; sin @usuario elegido, la de la app
+        Text(com.example.mussicbrave.Names.user.ifEmpty { null }?.let(com.example.mussicbrave.Friends::letter) ?: "A", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.45f).sp)
     }
 }
 

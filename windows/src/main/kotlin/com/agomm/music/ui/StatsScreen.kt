@@ -6,6 +6,7 @@ import com.agomm.music.Player
 import com.agomm.music.YearRecap
 import com.agomm.music.YouTubeMusic
 import com.agomm.music.tr
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -13,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -20,7 +22,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,11 +62,23 @@ fun StatsScreen() {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     fun openArtist(name: String) { scope.launch { runCatching { YouTubeMusic.searchArtists(name) }.getOrNull()?.firstOrNull()?.let { Nav.go(Screen.ArtistView(it.channelId, it.name)) } } }
+    // Los colores de tus canciones tiñen todo lo de arriba
+    val colors by produceState(emptyList<Color>(), data) { val d = data ?: return@produceState; value = livelyColors(d.now.topSongs.map { it.first.thumbnailUrl }) }
+    val first by animateColorAsState(colors.getOrElse(0) { Color.Transparent }, tween(600))
+    val second by animateColorAsState(colors.getOrElse(1) { Color.Transparent }, tween(600))
     WithScrollbar(scroll, Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().smoothVerticalScroll(scroll).padding(horizontal = 32.dp, vertical = 28.dp)) {
+        Column(Modifier.fillMaxSize().smoothVerticalScroll(scroll).drawBehind {
+            val area = Size(size.width, 620.dp.toPx())
+            drawIntoCanvas { c ->
+                c.saveLayer(Rect(Offset.Zero, area), Paint())
+                drawRect(Brush.linearGradient(listOf(first, second), Offset.Zero, Offset(area.width, area.height)), size = area)
+                drawRect(Brush.verticalGradient(0.1f to Color.Black, 1f to Color.Transparent, startY = 0f, endY = area.height), size = area, blendMode = BlendMode.DstIn)
+                c.restore()
+            }
+        }.padding(horizontal = 32.dp, vertical = 28.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Tu resumen"), color = TextMain, fontSize = 34.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(4.dp)) {
+                Row(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.28f)).padding(4.dp)) {
                     listOf(tr("4 semanas"), tr("6 meses"), tr("Siempre")).forEachIndexed { i, label ->
                         Text(label, color = if (period == i) Color.Black else TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(if (period == i) Color.White else Color.Transparent).clickable { period = i }.padding(horizontal = 18.dp, vertical = 8.dp))
@@ -66,7 +88,7 @@ fun StatsScreen() {
             val d = data ?: return@Column
             Minutes(d, period)
             Row(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                d.years.take(3).forEach { YearCard(it, Modifier.weight(1f)) }
+                d.years.take(3).forEachIndexed { i, y -> YearCard(y, (colors + colors).drop(2 + i).take(2), Modifier.weight(1f)) }
             }
             if (d.now.isEmpty) { Text(tr("Todavía no hay escuchas. Pon música y vuelve en un rato."), color = TextSub, modifier = Modifier.padding(vertical = 32.dp)); return@Column }
             Title(tr("Tus artistas"))
@@ -106,14 +128,13 @@ fun StatsScreen() {
 @Composable
 private fun Title(text: String) = Text(text, color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 34.dp, bottom = 12.dp))
 
-/** Los minutos, en grande, sobre los colores de tu canción más escuchada. */
+/** Los minutos, en grande, sobre los colores de tus canciones. */
 @Composable
-private fun Minutes(d: Period, period: Int) = Box(Modifier.padding(top = 22.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(24.dp)).background(PanelHover)) {
+private fun Minutes(d: Period, period: Int) = Box(Modifier.padding(top = 30.dp).fillMaxWidth()) {
     val r = d.now
-    Box(Modifier.fillMaxSize()) { YearGlow(r.topSongs.firstOrNull()?.first?.thumbnailUrl) }
     val n by animateFloatAsState(r.minutes.toFloat(), tween(1100, easing = FastOutSlowInEasing))
     // Si no caben al lado (con un panel abierto), los otros números van debajo
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 30.dp), Arrangement.SpaceBetween, Arrangement.spacedBy(18.dp), Alignment.Bottom) {
+    FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 16.dp), Arrangement.SpaceBetween, Arrangement.spacedBy(18.dp), Alignment.Bottom) {
         Column(Modifier.widthIn(max = 480.dp)) {
             Text(if (d.fromPhone) tr("Lo que has escuchado últimamente en el PC y en el móvil") else listOf(tr("Las últimas 4 semanas"), tr("Los últimos 6 meses"), tr("Desde siempre"))[period], color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.Bottom) {
@@ -129,15 +150,14 @@ private fun Minutes(d: Period, period: Int) = Box(Modifier.padding(top = 22.dp).
     }
 }
 
-/** Un año: su número sobre los colores de su canción. */
+/** Un año: su número sobre dos de los colores de tus canciones. */
 @Composable
-private fun YearCard(r: YearRecap, modifier: Modifier) = Box(modifier.height(148.dp).bounceClick(0.98f, 1.01f) { Nav.year = r.year; Nav.go(Screen.Year) }.clip(RoundedCornerShape(24.dp)).background(PanelHover)) {
-    if (!r.isEmpty) YearGlow(r.topSongs.firstOrNull()?.first?.thumbnailUrl)
+private fun YearCard(r: YearRecap, colors: List<Color>, modifier: Modifier) = Box(modifier.height(148.dp).bounceClick(0.98f, 1.01f) { Nav.year = r.year; Nav.go(Screen.Year) }.clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(if (colors.size < 2) listOf(Panel, Panel) else colors))) {
     Row(Modifier.fillMaxSize().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("${r.year}", color = Color.White, fontSize = 64.sp, lineHeight = 66.sp, letterSpacing = (-2.5).sp, fontWeight = FontWeight.Black)
             Text(if (r.isEmpty) tr("Pon música y aquí irá creciendo") else tr("{0} minutos de música", nice(r.minutes)), color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
-        Icon(Ico.PlayArrow, tr("Ver tu {0}", r.year), tint = TextMain, modifier = Modifier.size(28.dp))
+        Box(Modifier.size(52.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Icon(Ico.PlayArrow, tr("Ver tu {0}", r.year), tint = Color.Black, modifier = Modifier.size(28.dp)) }
     }
 }

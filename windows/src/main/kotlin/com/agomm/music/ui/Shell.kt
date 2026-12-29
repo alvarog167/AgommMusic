@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onSizeChanged
 import com.agomm.music.Folders
 import com.agomm.music.LibraryStore
 import com.agomm.music.LinkServer
@@ -84,9 +85,11 @@ import com.agomm.music.songsLabel
 fun App() = Box(Modifier.fillMaxSize()) {
     val covered by animateFloatAsState(if (Nav.nowPlaying && Player.current != null) 1f else 0f, tween(300))
     Column(Modifier.fillMaxSize().drawWithContent { if (covered < 1f) drawContent() }.graphicsLayer { alpha = 1f - covered }.padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 2.dp)) {
-        Row(Modifier.weight(1f).fillMaxWidth()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current; var room by remember { mutableStateOf(2000.dp) }
+        LaunchedEffect(room, Nav.side) { Nav.tight = Nav.side != SidePanel.None && room < 1130.dp }
+        Row(Modifier.weight(1f).fillMaxWidth().onSizeChanged { room = with(density) { it.width.toDp() } }) {
             val sideWidth by androidx.compose.animation.core.animateDpAsState(
-                if (Nav.sidebarCollapsed) 84.dp else 300.dp, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                if (Nav.slim) 84.dp else 300.dp, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)
             )
             Sidebar(Modifier.width(sideWidth).fillMaxHeight())
             Spacer(Modifier.width(10.dp))
@@ -106,6 +109,7 @@ fun App() = Box(Modifier.fillMaxSize()) {
                         Screen.Stats -> StatsScreen()
                         Screen.Year -> YearScreen()
                         Screen.Jam -> JamScreen()
+                        Screen.Friends -> FriendsScreen()
                         Screen.Podcasts -> PodcastsScreen()
                         is Screen.Show -> ShowScreen(s.podcast)
                         is Screen.ArtistView -> ArtistScreen(s.channelId, s.name)
@@ -134,7 +138,7 @@ fun App() = Box(Modifier.fillMaxSize()) {
             ) {
                 Row {
                     Spacer(Modifier.width(10.dp))
-                    Box(Modifier.width(360.dp).fillMaxHeight().panel()) {
+                    Box(Modifier.width(if (room < 960.dp) 290.dp else 360.dp).fillMaxHeight().panel()) {
                         if (Nav.side == SidePanel.Lyrics) LyricsPanel() else QueuePanel()
                     }
                 }
@@ -190,6 +194,9 @@ fun App() = Box(Modifier.fillMaxSize()) {
     if (Nav.showShortcuts) ShortcutsDialog { Nav.showShortcuts = false }
     if (Nav.showSwitcher) QuickSwitcher { Nav.showSwitcher = false; Nav.switcherQuery = "" }
     WhatsNewDialog()
+    NamesHost()
+    FriendsHost()
+    LessonHost()
     // Letra de la canción que suena y de la siguiente, preparadas aunque no esté abierta la letra
     // Lo nuevo de las listas que se quieren siempre descargadas
     LaunchedEffect(LibraryStore.playlists, LibraryStore.liked, com.agomm.music.KeepNew.on) { kotlinx.coroutines.delay(4_000); com.agomm.music.Downloads.keepNew() }
@@ -218,7 +225,7 @@ private fun Sidebar(modifier: Modifier) {
     var creating by remember { mutableStateOf(false) }
     var making by remember { mutableStateOf(false) }
     var filling by remember { mutableStateOf<Folders.Folder?>(null) }
-    val c = Nav.sidebarCollapsed
+    val c = Nav.slim
     var finding by remember { mutableStateOf(false) }
     var find by remember { mutableStateOf("") }
     val f = if (finding && !c) find.trim().lowercase() else ""
@@ -234,7 +241,7 @@ private fun Sidebar(modifier: Modifier) {
                 Box {
                     var addMenu by remember { mutableStateOf(false) }
                     HoverIcon(Ico.Add, tr("Crear o importar"), size = 20.dp) { addMenu = true }
-                    androidx.compose.material3.DropdownMenu(addMenu, { addMenu = false }, containerColor = Elevated) {
+                    androidx.compose.material3.DropdownMenu(addMenu, { addMenu = false }, containerColor = MenuColor, border = MenuEdge) {
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Nueva playlist"), color = TextMain) }, onClick = { addMenu = false; creating = true })
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Nueva carpeta"), color = TextMain) }, onClick = { addMenu = false; making = true })
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Importar de Spotify, YouTube, Deezer o Apple Music"), color = TextMain) }, onClick = { addMenu = false; Nav.showImport = true })
@@ -254,7 +261,7 @@ private fun Sidebar(modifier: Modifier) {
                     Box {
                         var choosing by remember { mutableStateOf(false) }
                         HoverIcon(Ico.SwapVert, tr("Orden: {0}", com.agomm.music.Settings.listOrder.label.lowercase()), size = 18.dp, active = com.agomm.music.Settings.listOrder != com.agomm.music.ListOrder.RECENT) { choosing = true }
-                        androidx.compose.material3.DropdownMenu(choosing, { choosing = false }, containerColor = Elevated) {
+                        androidx.compose.material3.DropdownMenu(choosing, { choosing = false }, containerColor = MenuColor, border = MenuEdge) {
                             com.agomm.music.ListOrder.entries.forEach { o ->
                                 androidx.compose.material3.DropdownMenuItem({ Text(o.label, color = if (o == com.agomm.music.Settings.listOrder) Green else TextMain) }, onClick = { choosing = false; com.agomm.music.Settings.changeListOrder(o) })
                             }
@@ -299,10 +306,22 @@ private fun Sidebar(modifier: Modifier) {
                     }
                 } else {
                 if (f.isEmpty()) item {
+                    val fr = com.agomm.music.Friends; val live = fr.list.filter { it.live }; val n = fr.fresh
+                    LibraryItem(tr("Amigos"), when {
+                        n > 0 -> if (n == 1) tr("1 novedad") else tr("{0} novedades", n)
+                        live.isNotEmpty() -> live.first().shown + " · " + live.first().song!!.title
+                        else -> tr("Qué escuchan y qué os mandáis")
+                    }, Nav.screen == Screen.Friends, compact = c, cover = {
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFF573A0), Color(0xFFC7A6FF)))), contentAlignment = Alignment.Center) {
+                            if (n > 0) Text(if (n > 9) "9+" else "$n", color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold) else Icon(Ico.Person, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                        }
+                    }) { Nav.go(Screen.Friends) }
+                }
+                if (f.isEmpty()) item {
                     val jam = com.agomm.music.Jam.room
                     LibraryItem("Jam", if (jam == null) tr("La cola entre todos") else (if (jam.members.size == 1) tr("1 persona") else tr("{0} personas", jam.members.size)) + " · " + (if (com.agomm.music.Jam.hosting) tr("lo has creado tú") else "de ${jam.host}"), Nav.screen == Screen.Jam, compact = c, playing = jam != null, cover = {
-                        Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.09f)), contentAlignment = Alignment.Center) {
-                            Icon(Ico.Group, null, tint = Green, modifier = Modifier.size(26.dp))
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFE0527A)))), contentAlignment = Alignment.Center) {
+                            Icon(Ico.Group, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
                     }) { Nav.go(Screen.Jam) }
                 }

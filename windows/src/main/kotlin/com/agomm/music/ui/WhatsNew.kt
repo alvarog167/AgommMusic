@@ -29,11 +29,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 36
+private const val VERSION = 37
 /** Cuántas, desde la primera, son de esta versión. Las demás salen al pedirlas. */
-private const val FRESH = 11
+private const val FRESH = 7
 
 private val news: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+    Ico.Person to tr("Elige tu @usuario y tu nombre visible: así te ven en las Jam, las mezclas y las playlists que compartes. Está en Ajustes → Tu cuenta"),
+    Ico.Lock to tr("Entra en tu cuenta con el correo o con tu @usuario. El correo no lo ve nadie"),
+    Ico.Group to tr("Llega Amigos: encuéntralos por su @usuario, mándales canciones y playlists, e invítalos a una Jam. Y si queréis, veis lo que escucha cada uno"),
+    Ico.Mic to tr("«Oye Melodía» te oye mucho mejor en el PC, también de lejos y con ruido. Y puedes pedirlo todo seguido: «Oye Melodía, siguiente canción»"),
+    Ico.Mic to tr("Enséñale tu voz al asistente del PC: di su nombre cuatro veces en Ajustes → Asistente y te reconocerá mejor"),
+    Ico.Insights to tr("«Tu resumen» toma los colores de tus portadas, los menús van en negro y la lista tiene más sitio cuando la ventana es estrecha"),
+    Ico.Lock to tr("Política de privacidad al día: explica qué ven los demás de tu cuenta, qué se guarda de tus amigos y cuánto dura un @usuario que dejas"),
     Ico.Mic to tr("El asistente llega al PC: pulsa el micrófono (o Ctrl + Alt + J desde cualquier programa) y pide música hablando. Te entiende el propio Windows, sin internet. Se activa en Ajustes → Asistente"),
     Ico.Mic to tr("También puede empezar al decir «Oye Melodía», sin tocar nada y con música puesta. Actívalo en el mismo sitio"),
     Ico.Link to tr("Importa playlists y discos de Deezer y Apple Music: pega su enlace en el buscador, o en Tu biblioteca → +"),
@@ -160,7 +167,7 @@ fun WhatsNewDialog() {
     val close = { show = false; prefs.putInt("whats_new", VERSION) }
     AlertDialog(
         onDismissRequest = close,
-        containerColor = Elevated,
+        containerColor = MenuColor,
         title = { Text(tr("Novedades de AgommMusic"), color = TextMain, fontWeight = FontWeight.Black, fontSize = 24.sp) },
         text = {
             Column(Modifier.width(560.dp).heightIn(max = 480.dp).smoothVerticalScroll(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -182,18 +189,18 @@ fun WhatsNewDialog() {
 }
 
 /** «Novedades» está abierto (el aviso de versión nueva espera a que se cierre). */
-private var whatsNewOpen by mutableStateOf(false)
+internal var whatsNewOpen by mutableStateOf(false)
 
 /** Aviso de versión nueva: sale al abrir la app (o cuando se encuentra) y con «Actualizar» se pone sola. */
 @Composable
 fun UpdateDialog() {
     val up = com.agomm.music.Updater
     val name = up.available ?: return
-    if (up.dismissed || !up.canInstall || whatsNewOpen || Nav.showSpotifyAccount || Nav.showYtAccount) return
+    if (up.dismissed || !up.canInstall || whatsNewOpen || com.agomm.music.Names.open || Nav.showSpotifyAccount || Nav.showYtAccount) return
     val p = up.progress
     AlertDialog(
         onDismissRequest = { if (!up.installing) up.dismissed = true },
-        containerColor = Elevated,
+        containerColor = MenuColor,
         title = { Text(tr("AgommMusic {0} ya está aquí", name), color = TextMain, fontWeight = FontWeight.Black, fontSize = 22.sp) },
         text = {
             Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

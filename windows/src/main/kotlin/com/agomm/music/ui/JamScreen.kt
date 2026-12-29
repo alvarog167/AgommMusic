@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val JAccent: Color get() = Green
-private val Dim = Color.White.copy(alpha = 0.62f)
+internal val Dim = Color.White.copy(alpha = 0.62f)
 
 @Composable
 private fun Cover(url: String, side: Dp, corner: Dp) = Thumb(url, Modifier.size(side), corner)
@@ -81,7 +81,7 @@ fun JamScreen() {
                 Text(tr("Una cola\nentre todos"), color = Color.White, fontSize = 56.sp, lineHeight = 58.sp, fontWeight = FontWeight.Bold)
                 Text(tr("Tus amigos añaden canciones y votáis cuál suena después. La música sale de quien crea el Jam."), color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 14.dp, bottom = 28.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BigButton(tr("Crear un Jam")) { Jam.notice = null; ready { busy = true; scope.launch { Jam.create(JamPc.name, outside); Jam.playing(Player.current, Player.isPlaying); busy = false } } }
+                    JamButton(tr("Crear un Jam")) { Jam.notice = null; ready { busy = true; scope.launch { Jam.create(JamPc.name, outside); Jam.playing(Player.current, Player.isPlaying); busy = false } } }
                     Spacer(Modifier.width(26.dp))
                     Switch(outside, { outside = it }, colors = SwitchDefaults.colors(checkedTrackColor = JAccent, checkedThumbColor = Color.White, uncheckedTrackColor = Color.White.copy(alpha = 0.15f), uncheckedBorderColor = Color.Transparent))
                     Column(Modifier.padding(start = 12.dp)) {
@@ -151,6 +151,7 @@ private fun Room(room: Jam.Room) {
             }
             if (wide) Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                 Invite(painterResource("icon.png"), 290.dp, tr("Copiar el enlace")) { SharedPlaylist.copyToClipboard(Jam.link()); Nav.toast(tr("Enlace copiado: mándaselo a quien quieras")) }
+                SendRow(tr("Invitar a tus amigos"), Modifier.width(290.dp).padding(top = 22.dp)) { f -> com.agomm.music.Friends.sendJam(listOf(f), Jam.code) }
             }
         }
     }
@@ -158,7 +159,7 @@ private fun Room(room: Jam.Room) {
 
 /** Los colores de la portada que suena, quietos, y perdiéndose hacia el negro. */
 @Composable
-private fun Glow(url: String?) {
+internal fun Glow(url: String?) {
     val still = remember { mutableStateOf(24_000L) }
     CoverBackdrop(url, still, Modifier.fillMaxSize())
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.15f), 0.5f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.92f))))
@@ -212,11 +213,11 @@ private fun Invite(logo: Painter, side: Dp, button: String, onSend: () -> Unit) 
         listOf(Jam.code.take(4), Jam.code.drop(4)).forEach { Text(it, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = 5.sp) }
     }
     Text(tr("Apunta con la cámara del móvil o escribe el código"), color = Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
-    BigButton(button, onClick = onSend)
+    JamButton(button, onClick = onSend)
 }
 
 @Composable
-private fun BigButton(text: String, filled: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) = Box(
+internal fun JamButton(text: String, filled: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) = Box(
     Modifier.clip(RoundedCornerShape(50)).background(if (filled) JAccent.copy(alpha = if (enabled) 1f else 0.35f) else Color.White.copy(alpha = 0.12f))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 30.dp, vertical = 15.dp), contentAlignment = Alignment.Center
 ) { Text(text, color = if (filled) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1) }

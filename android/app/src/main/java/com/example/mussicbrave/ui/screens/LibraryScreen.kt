@@ -270,7 +270,7 @@ fun LibraryScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(listOrder.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        androidx.compose.material3.DropdownMenu(choosing, { choosing = false }, containerColor = Color(0xFF282828)) {
+                        androidx.compose.material3.DropdownMenu(choosing, { choosing = false }, containerColor = com.example.mussicbrave.ui.theme.DialogColor) {
                             ListOrder.entries.forEach { o ->
                                 androidx.compose.material3.DropdownMenuItem({ Text(o.label, color = if (o == listOrder) SpotifyGreen else Color.White) }, {
                                     choosing = false; listOrder = o; looks(context).edit().putInt("order", o.ordinal).apply()

@@ -186,7 +186,7 @@ private fun SoundSettings() {
 internal fun HiddenDialog(onClose: () -> Unit) {
     val all = Hidden.all
     AlertDialog(
-        onDismissRequest = onClose, containerColor = Elevated,
+        onDismissRequest = onClose, containerColor = MenuColor,
         title = { Text(tr("No me interesa"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column {
@@ -257,7 +257,7 @@ private fun CleanDownloadsRow() {
     }
     ask?.let { (n, found) ->
         AlertDialog(
-            onDismissRequest = { ask = null }, containerColor = Elevated,
+            onDismissRequest = { ask = null }, containerColor = MenuColor,
             title = { Text(foundLabel(found), color = TextMain, fontWeight = FontWeight.Bold) },
             text = { Text(tr("Sin sonar desde hace más de {0}. Al aceptar se borra el archivo y, desde hoy, pasará solo con todo lo que llegue a ese tiempo. Tus playlists y tus me gusta no se tocan.", monthsLabel(n)), color = TextSub) },
             confirmButton = { TextButton(onClick = { ask = null; Settings.changeCleanMonths(n); Downloads.clean(found); last = Downloads.lastClean() }) { Text(tr("Quitar"), color = DangerColor, fontWeight = FontWeight.Bold) } },
@@ -334,7 +334,7 @@ private fun LibrarySettings() {
         }
     }
     if (askHistory) AlertDialog(
-        onDismissRequest = { askHistory = false }, containerColor = Elevated,
+        onDismissRequest = { askHistory = false }, containerColor = MenuColor,
         title = { Text(tr("¿Borrar el historial?"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = { Text(tr("Se vaciará «Escuchado recientemente». Tus playlists y me gusta no se tocan."), color = TextSub) },
         confirmButton = { TextButton(onClick = { askHistory = false; LibraryStore.clearHistory(); Nav.toast(tr("Historial borrado")) }) { Text(tr("Borrar"), color = DangerColor, fontWeight = FontWeight.Bold) } },
@@ -353,7 +353,7 @@ internal fun ClearLibraryDialog(onClose: () -> Unit, onClear: () -> Unit) {
     val word = tr("BORRAR")
     val ready = typed.trim().equals(word, ignoreCase = true)
     AlertDialog(
-        onDismissRequest = onClose, containerColor = Elevated,
+        onDismissRequest = onClose, containerColor = MenuColor,
         title = { Text(tr("¿Borrar toda la biblioteca?"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -379,7 +379,7 @@ internal fun TrialDialog(onClose: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     val ready = text.trim().length >= 3 && !sending
     AlertDialog(
-        onDismissRequest = onClose, containerColor = Elevated,
+        onDismissRequest = onClose, containerColor = MenuColor,
         title = { Text(tr("¿Qué tal la prueba?"), color = TextMain, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
