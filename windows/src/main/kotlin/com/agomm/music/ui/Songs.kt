@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.focus.focusRequester
 import com.agomm.music.tr
 import androidx.compose.foundation.background
@@ -72,7 +73,11 @@ fun SongRow(
     picking: Boolean = false,
     onPick: ((reach: Boolean) -> Unit)? = null,
     /** Lo que se lleva al arrastrarla: ella o, si está elegida con otras, todas. */
-    dragged: () -> List<Song> = { listOf(song) }
+    dragged: () -> List<Song> = { listOf(song) },
+    /** En el historial: a qué hora sonó, en vez del número. */
+    time: String? = null,
+    /** Delante del artista: «12 veces», al ordenar por lo más escuchado. */
+    note: String? = null
 ) {
     val isCurrent = Player.current?.id == song.id
     var menu by remember { mutableStateOf(false) }
@@ -102,7 +107,7 @@ fun SongRow(
                 } else if (isCurrent && Player.isPlaying) {
                     Equalizer()
                 } else {
-                    Text(number.toString(), color = if (isCurrent) Green else TextSub, fontSize = 14.sp)
+                    if (time == null || isCurrent) Text(if (time == null) number.toString() else "•", color = if (isCurrent) Green else TextSub, fontSize = 14.sp)
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -115,6 +120,8 @@ fun SongRow(
                         Icon(Ico.DownloadForOffline, tr("Descargada"), tint = Green, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
+                    if (note != null) Text("$note · ", color = TextSub, fontSize = 13.sp, maxLines = 1)
+                    if (time != null) Text("$time · ", color = TextSub, fontSize = 13.sp, maxLines = 1)
                     ArtistLink(song.artist, of = song.id)
                 }
             }
@@ -122,6 +129,9 @@ fun SongRow(
             if (liked || hovered) {
                 LikeButton(liked, 18.dp) { toggleLike(song) }
             } else Spacer(Modifier.width(32.dp))
+            // Lo que dura, si ya se sabe
+            val lengths by com.agomm.music.Lengths.changed.collectAsState()
+            Text(remember(song.id, lengths) { com.agomm.music.Lengths.clock(song.id).orEmpty() }, color = TextSub, fontSize = 13.sp, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(52.dp))
             Box {
                 HoverIcon(Ico.MoreHoriz, tr("Más"), tint = if (hovered) TextSub else Color.Transparent, size = 20.dp) { menu = true }
                 SongMenu(song, menu, playlistId, onPick?.let { p -> { p(false) } }) { menu = false }
@@ -132,6 +142,7 @@ fun SongRow(
 
 fun toggleLike(song: Song) {
     val now = LibraryStore.toggleLike(song)
+    if (com.agomm.music.Stations.isOne(song.id)) return Nav.toast(if (now) tr("Emisora guardada") else tr("Emisora quitada"))
     if (now) Nav.toast(tr("Añadida a Tus me gusta")) else Nav.toast(tr("Quitada de Tus me gusta")) { if (!LibraryStore.isLiked(song.id)) LibraryStore.toggleLike(song) }
 }
 
@@ -160,11 +171,25 @@ fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onPick: (() -> Un
         if (com.agomm.music.Podcasts.isEpisode(song.id)) MenuItem(Ico.Mic, tr("Ir al pódcast")) { openArtist(song.artist, song.id); onDismiss() }
         else if (artists.size <= 1) MenuItem(Ico.Person, tr("Ir al artista")) { openArtist(com.agomm.music.primaryArtist(song.artist)); onDismiss() }
         else artists.forEach { name -> MenuItem(Ico.Person, tr("Ir a {0}", name)) { openArtist(name); onDismiss() } }
+        if (!com.agomm.music.Podcasts.isEpisode(song.id) && !com.agomm.music.SoundCloud.isOne(song.id)) MenuItem(Ico.Album, tr("Ir al disco")) { openAlbumOf(song); onDismiss() }
+        if (song.id == Player.current?.id && !com.agomm.music.Podcasts.isEpisode(song.id)) {
+            val at = remember(expanded) { Player.positionMs }
+            MenuItem(Ico.Bookmark, tr("Guardar este momento · {0}", com.agomm.music.formatTime(at))) { keepMoment(song, at); onDismiss() }
+            if (canPractice()) MenuItem(Ico.Speed, tr("Practicar: velocidad, repetir y recortar")) { Nav.practice = true; onDismiss() }
+        }
+        com.agomm.music.Moments.of(song.id).take(5).forEach { m -> MenuItem(Ico.Bookmark, tr("Escuchar desde {0}", com.agomm.music.formatTime(m.ms))) { playMoment(m); onDismiss() } }
+        if (song.id == Player.current?.id && com.agomm.music.Best.has(song.id)) MenuItem(Ico.Chorus, tr("Que suenen enteras, no solo los estribillos")) { com.agomm.music.Best.stop(); Nav.toast(tr("Desde ahora suenan enteras")); onDismiss() }
+        if (com.agomm.music.Cuts.of(song.id) != null) MenuItem(Ico.Cut, tr("Quitar el recorte")) { uncut(song); onDismiss() }
+        if (!com.agomm.music.Podcasts.isEpisode(song.id)) MenuItem(Ico.LibraryMusic, tr("Otras versiones")) { findVersions(song); onDismiss() }
+        if (!com.agomm.music.Podcasts.isEpisode(song.id)) MenuItem(Ico.Insights, tr("Tu historia y tu nota")) { Nav.story = song; onDismiss() }
+        if (com.agomm.music.Podcasts.isEpisode(song.id) && !com.agomm.music.Stations.isOne(song.id)) MenuItem(Ico.List, tr("De qué va")) { Nav.about = song; onDismiss() }
+        if (!com.agomm.music.Podcasts.isEpisode(song.id) && !com.agomm.music.SoundCloud.isOne(song.id)) MenuItem(Ico.Edit, tr("Quién la hizo")) { Nav.credits = song; onDismiss() }
         if (com.agomm.music.Downloads.isDownloaded(song.id)) {
             MenuItem(Ico.FolderOpen, tr("Mostrar en la carpeta")) { com.agomm.music.Downloads.reveal(song.id); onDismiss() }
         }
         if (!com.agomm.music.Podcasts.isEpisode(song.id)) {
             MenuItem(Ico.Block, tr("No me interesa esta canción")) { com.agomm.music.Hidden.hide(song); Nav.toast(tr("Vale, no te recomendaremos esta canción")); onDismiss() }
+            MenuItem(Ico.Bedtime, tr("Descansar de ella un mes")) { Nav.toast(com.agomm.music.restLabel(com.agomm.music.Hidden.rest(song))) { com.agomm.music.Hidden.show(com.agomm.music.Hidden.Entry(false, song.id, "", "", 0)) }; onDismiss() }
             val main = com.agomm.music.primaryArtist(song.artist)
             MenuItem(Ico.PersonOff, tr("No me interesa {0}", main)) { if (com.agomm.music.Hidden.hideArtist(main)) Nav.toast(tr("Vale, no te recomendaremos a {0}", main)); onDismiss() }
         }
@@ -246,7 +271,7 @@ fun AddToPlaylistDialog() {
                             focusedTextColor = TextMain, unfocusedTextColor = TextMain,
                             focusedBorderColor = Green, cursorColor = Green
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().typing()
                     )
                 } else {
                     HoverRow(Modifier.fillMaxWidth(), onClick = { creating = true }) {
@@ -268,7 +293,7 @@ fun AddToPlaylistDialog() {
                         val field = remember { androidx.compose.ui.focus.FocusRequester() }
                         androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
                         androidx.compose.foundation.text.BasicTextField(
-                            find, { find = it }, Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(field), singleLine = true,
+                            find, { find = it }, Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(field).typing(), singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions { if (find.isNotBlank()) lists.firstOrNull()?.let { addSongsTo(it, songs); close() } },
                             textStyle = androidx.compose.ui.text.TextStyle(color = TextMain, fontSize = 14.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Green),
@@ -338,6 +363,7 @@ fun ArtistLink(
     of: String? = null,
     onOpen: (() -> Unit)? = null
 ) {
+    if (com.agomm.music.Stations.isOne(of)) return Text(artist, color = color, fontSize = size, maxLines = 1, overflow = TextOverflow.Ellipsis)
     val names = remember(artist) { com.agomm.music.splitArtists(artist) }
     val text = androidx.compose.ui.text.buildAnnotatedString {
         names.forEachIndexed { i, name ->

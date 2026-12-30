@@ -97,6 +97,9 @@ object VideoStreams {
     /** Lo que dura [videoId], en segundos; 0 si no se sabe. Bloqueante. */
     fun seconds(videoId: String): Int = runCatching { ((formatOf(videoId).format.optString("approxDurationMs").toLongOrNull() ?: 0) / 1000).toInt() }.getOrDefault(0)
 
+    /** La descripción de [videoId]. Bloqueante. */
+    fun about(videoId: String): String = formatOf(videoId).about
+
     /** Lo que ya se sabe de [videoId], sin esperar. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun known(videoId: String): Video? = found[videoId]?.takeIf { it.isCompleted && !it.isCancelled }?.getCompleted()
@@ -149,7 +152,7 @@ object VideoStreams {
     class NoVideo(why: String) : Exception(why)
 
     /** [song]: título, artista y segundos si es una canción de solo audio (canal «… - Topic»). */
-    private class Answer(val format: JSONObject, val song: Triple<String, String, Int>?, val audioUrl: String?)
+    private class Answer(val format: JSONObject, val song: Triple<String, String, Int>?, val audioUrl: String?, val about: String)
 
     /** El H.264 más alto hasta 1080p (a igual altura, el de menos fotogramas), con una dirección que no se corta. */
     private fun formatOf(videoId: String): Answer {
@@ -170,7 +173,7 @@ object VideoStreams {
                 val f = pick(formats) ?: throw NoVideo(tr("sin H.264"))
                 val d = r.optJSONObject("videoDetails")
                 val author = d?.optString("author").orEmpty()
-                val answer = Answer(f, if (author.endsWith(" - Topic")) Triple(d!!.optString("title"), author.removeSuffix(" - Topic"), d.optString("lengthSeconds").toIntOrNull() ?: 0) else null, pickAudio(formats))
+                val answer = Answer(f, if (author.endsWith(" - Topic")) Triple(d!!.optString("title"), author.removeSuffix(" - Topic"), d.optString("lengthSeconds").toIntOrNull() ?: 0) else null, pickAudio(formats), d?.optString("shortDescription").orEmpty())
                 val size = f.optString("contentLength").toLongOrNull() ?: return answer
                 val probe = size * 6 / 10
                 if (size < 2_000_000 || runCatching { range(f.getString("url"), probe, probe + 1) }.exceptionOrNull()?.message != "HTTP 403") return answer

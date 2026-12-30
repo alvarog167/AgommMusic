@@ -1,5 +1,7 @@
 package com.agomm.music.ui
 
+import androidx.compose.ui.focus.onFocusChanged
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,12 +27,18 @@ sealed class Screen {
     data object Stats : Screen()
     data object Year : Screen()
     data object Jam : Screen()
+    data object Blend : Screen()
     data object Friends : Screen()
     data object Podcasts : Screen()
+    data object Radio : Screen()
     data class Show(val podcast: com.agomm.music.Podcast) : Screen()
     data class ArtistView(val channelId: String, val name: String) : Screen()
     data class AlbumView(val browseId: String, val title: String, val cover: String?, val artist: String) : Screen()
     data class ArtistSongs(val channelId: String, val name: String) : Screen()
+    /** Lo que tienes de un artista. */
+    data class ArtistMine(val name: String) : Screen()
+    /** «Otras versiones» de una canción. */
+    data class VersionsView(val found: com.agomm.music.Versions.Found) : Screen()
     data class GenreView(val title: String, val query: String, val color: Long) : Screen()
 }
 
@@ -45,6 +53,9 @@ object Nav {
     var podcastQuery = ""
     /** Código de un Jam abierto desde un enlace. */
     var jamCode by mutableStateOf<String?>(null)
+    /** El código de un Blend al que te han invitado, y el amigo a quien mandarle uno nada más abrir la pantalla. */
+    var blendCode by mutableStateOf<String?>(null)
+    var blendWith by mutableStateOf<com.agomm.music.Friends.Person?>(null)
     /** El @usuario de un enlace de amigo, y el amigo que hay que enseñar. */
     var friendLink by mutableStateOf<String?>(null)
     var friendOpen: Long? = null
@@ -63,6 +74,9 @@ object Nav {
         private set
     var side by mutableStateOf(SidePanel.None)
     var textFocused = false
+    private var writing: Any? = null
+    /** [field] empieza o deja de escribirse. Al cerrarse un cuadro con el cursor dentro nadie avisa: lo hace [typing]. */
+    fun typing(field: Any, on: Boolean) { if (on) { writing = field; textFocused = true } else if (writing === field) { writing = null; textFocused = false } }
     var searchQuery = ""
     var nowPlaying by mutableStateOf(false)
     var miniPlayer by mutableStateOf(false)
@@ -146,16 +160,21 @@ object Nav {
     var undoLabel by mutableStateOf("")
         private set
 
-    fun toast(text: String, onUndo: (() -> Unit)? = null) = offer(text, com.agomm.music.tr("Deshacer"), onUndo)
+    /** Cambia con cada aviso. */
+    var toastTurn by mutableStateOf(0)
+        private set
 
-    /** Un aviso con otro botón: [label]. */
-    fun offer(text: String, label: String, onUndo: (() -> Unit)?) {
+    fun toast(text: String, onUndo: (() -> Unit)? = null) = offer(text, com.agomm.music.tr("Deshacer"), onUndo = onUndo)
+
+    /** Un aviso con otro botón: [label]. [ms]: lo que se ve. */
+    fun offer(text: String, label: String, ms: Long = 5_500, onUndo: (() -> Unit)?) {
         toastJob?.cancel()
+        toastTurn++
         undoLabel = label
         toast = text
         undo = onUndo
         toastJob = scope.launch {
-            delay(if (onUndo != null) 5500 else 2600)
+            delay(if (onUndo != null) ms else 2600)
             toast = null
         }
     }
@@ -170,9 +189,37 @@ object Nav {
 
     // Diálogo "Añadir a playlist"
     var addToPlaylist by mutableStateOf<List<Song>?>(null)
+    /** «Tu historia con esta canción». */
+    /** Las playlists borradas hace poco. */
+    var trash by mutableStateOf(false)
+    /** «Descubre deslizando». */
+    var tasting by mutableStateOf(false)
+    /** «Adivina la canción». */
+    var quiz by mutableStateOf(false)
+    /** Con las canciones de una lista, en vez de con todas. */
+    var quizFrom by mutableStateOf<com.agomm.music.Quiz.From?>(null)
+    var story by mutableStateOf<Song?>(null)
+    /** «Quién la hizo». */
+    var credits by mutableStateOf<Song?>(null)
+    /** «De qué va» un episodio. */
+    var about by mutableStateOf<Song?>(null)
+    /** «Esta lista en números»: su nombre y sus canciones. */
+    var numbers by mutableStateOf<Pair<String, List<Song>>?>(null)
+    /** Practicar la que suena, y los momentos guardados. */
+    var practice by mutableStateOf(false)
+    var moments by mutableStateOf(false)
 
     /** Canciones que se están eligiendo en una lista. */
     val pick = com.agomm.music.SongPick()
     /** Las que se ven en esa pantalla, para Ctrl+A. */
     var pickAll: (() -> Unit)? = null
 }
+
+/** En todo campo de texto: mientras se escribe en él, el espacio y los demás atajos son letras. */
+@androidx.compose.runtime.Composable
+internal fun androidx.compose.ui.Modifier.typing(): androidx.compose.ui.Modifier {
+    val field = androidx.compose.runtime.remember { Any() }
+    androidx.compose.runtime.DisposableEffect(field) { onDispose { Nav.typing(field, false) } }
+    return this.then(androidx.compose.ui.Modifier.onFocus(field))
+}
+private fun androidx.compose.ui.Modifier.onFocus(field: Any) = onFocusChanged { Nav.typing(field, it.isFocused) }

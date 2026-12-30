@@ -38,10 +38,28 @@ sealed class MusicCollection {
         override val title: String get() = tr("Escuchado recientemente")
     }
 
+    /** Tus momentos guardados: se abren en una hoja, no en una pantalla. */
+    data object Moments : MusicCollection() {
+        override val key = "moments"
+        override val title: String get() = tr("Tus momentos")
+    }
+
+    /** Las playlists borradas hace poco: también en una hoja. */
+    data object Trash : MusicCollection() {
+        override val key = "trash"
+        override val title: String get() = tr("Eliminadas hace poco")
+    }
+
     /** Los pódcasts: buscar, los que sigues y los que tienes a medias. */
     data object Podcasts : MusicCollection() {
         override val key = "podcasts"
         override val title: String get() = tr("Pódcasts")
+    }
+
+    /** La radio en directo. */
+    data object Live : MusicCollection() {
+        override val key = "live"
+        override val title: String get() = tr("Radio en directo")
     }
 
     data class Show(val podcast: Podcast) : MusicCollection() {

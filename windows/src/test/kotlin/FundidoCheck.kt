@@ -4,14 +4,14 @@ import java.util.prefs.Preferences
 import javafx.scene.media.MediaPlayer
 import javax.swing.SwingUtilities.invokeAndWait
 
-/** La mezcla entre dos canciones: que no se hunda a la mitad. Casi muda y con datos aparte. args: ffmpeg. */
+/** La mezcla entre dos canciones: que no se hunda a la mitad. Casi muda y con datos aparte. args: dos canciones en .m4a, por ejemplo las que deja RecorteCheck. */
 fun main(args: Array<String>) {
     check("MemoryPrefs" in Preferences.userRoot().javaClass.name) { "faltan los ajustes de prueba" }
     var bad = 0
     fun ok(name: String, yes: Boolean, extra: Any = "") { println((if (yes) "ok   " else "MAL  ") + name + " " + extra); if (!yes) bad++ }
     val songs = (1..2).map { n ->
         val f = File(AppDirs.audio, "fundidoo00$n.m4a"); f.parentFile.mkdirs()
-        ProcessBuilder(args[0], "-y", "-loglevel", "error", "-f", "lavfi", "-i", "aevalsrc=0.3*sin(2*PI*${300 + n * 50}*t):s=44100:d=14", "-c:a", "aac", f.path).inheritIO().start().waitFor()
+        File(args[n - 1]).copyTo(f, overwrite = true)
         Song("fundidoo00$n", "$n", "x", "")
     }
     invokeAndWait { Player.init(); Player.changeVolume(0.02f); Settings.changePrivate(true); Settings.changeAutoplay(false); Settings.changeCrossfade(4) }
@@ -19,6 +19,8 @@ fun main(args: Array<String>) {
     fun of(n: String) = Player::class.java.getDeclaredField(n).apply { isAccessible = true }
     val now = of("player"); val old = of("fading")
     invokeAndWait { Player.play(songs) }
+    // Cerca del final, que es donde se mezclan
+    repeat(100) { if (Player.durationMs <= 0 || Player.isLoading) Thread.sleep(100) }; invokeAndWait { Player.seek(Player.durationMs - 7_000) }
     val full = 0.02 * 0.02; val power = ArrayList<Double>(); val end = System.currentTimeMillis() + 40_000
     while (System.currentTimeMillis() < end) {
         val a = old.get(Player) as MediaPlayer?; val b = now.get(Player) as MediaPlayer?

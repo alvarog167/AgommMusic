@@ -50,6 +50,9 @@ object Recommender {
         private set
     var forgotten by mutableStateOf<Curated?>(null)
         private set
+    /** «Hace un año»: lo que más sonaba por estas fechas. */
+    var memory by mutableStateOf<Curated?>(null)
+        private set
     var because by mutableStateOf<List<Pair<Song, List<Song>>>>(emptyList())
         private set
     var artists by mutableStateOf<List<RelatedArtist>>(emptyList())
@@ -62,7 +65,7 @@ object Recommender {
     private var releasesFor = ""
 
     /** Todo lo de "Hecho para ti", en orden. */
-    val all: List<Curated> get() = listOfNotNull(moment) + mixes + listOfNotNull(discovery, onRepeat, forgotten)
+    val all: List<Curated> get() = listOfNotNull(moment) + mixes + listOfNotNull(discovery, onRepeat, forgotten, memory)
 
     /** Sencillos y discos recientes de los artistas que sigues (los más nuevos primero). */
     private suspend fun refreshReleases() {
@@ -105,7 +108,7 @@ object Recommender {
             // Lo del historial de antes de que se apuntaran las escuchas también dice algo
             val ids = log.mapTo(HashSet()) { it.song.id }
             val old = history.drop(1).filter { it.id !in ids }.mapIndexed { i, s -> Listen(s, now - 20 * Taste.DAY - i * 300_000L, 120_000) }
-            Taste(listens + old, liked, listed, Hidden.songs, Hidden.artists, shown.counts(), now)
+            Taste(listens + old, liked, listed, Hidden.also { it.tidy() }.songs, Hidden.artists, shown.counts(), now)
         }.also { taste = it; tasteFor = key }
     }
 
@@ -142,6 +145,21 @@ object Recommender {
         return with(Taste) { YouTubeMusic.radio(seed.id).map { it.song }.filter { t.allowed(it) && trackKey(it) != key && it.id != seed.id }.distinctBy { trackKey(it) }.spread(5).apart() }
     }
 
+    /** «Canciones recomendadas» al final de una playlist: parecidas a las que ya tiene. Con cada [page], otras de sus canciones como semilla, y sin las ya enseñadas ([seen]) mientras queden. */
+    suspend fun suggestions(list: List<Song>, page: Int, seen: Set<String> = emptySet()): List<Song> {
+        val have = list.flatMapTo(HashSet()) { listOf(Taste.trackKey(it), it.id) }
+        val radios = radios(list.distinctBy { Taste.artistKey(it.artist) }.shuffled(kotlin.random.Random(page * 31L + list.size)).take(4))
+        val all = with(Taste) { taste().rank(radios, new = false).filter { trackKey(it) !in have && it.id !in have } }
+        return with(Taste) { all.filter { it.id !in seen }.spread(2).ifEmpty { all.spread(2) }.take(10) }
+    }
+
+    /** «Descubre deslizando»: canciones que no conoces, tirando de lo que acaba de gustarte ([liked]) y, si no, de tus gustos. */
+    suspend fun fresh(liked: List<Song>, turn: Int): List<Song> {
+        val t = taste(); val day = System.currentTimeMillis() / 60_000 + turn
+        val radios = radios(liked + t.seeds(if (liked.isEmpty()) 3 else 1, day))
+        return with(Taste) { t.rank(radios, novelty = 0.6, random = kotlin.random.Random(day)).spread(1).take(15) }
+    }
+
     /** Canciones nuevas que pegan con una lista (aleatorio inteligente). */
     suspend fun similarTo(list: List<Song>, count: Int): List<Song> {
         val radios = radios(list.distinctBy { Taste.artistKey(it.artist) }.shuffled().take(6))
@@ -153,7 +171,7 @@ object Recommender {
     private fun dropHidden() {
         fun clean(c: Curated) = Hidden.filter(c.songs).let { l -> if (l.size == c.songs.size) c else c.copy(songs = l, cover = if (l.any { it.thumbnailUrl == c.cover }) c.cover else l.firstOrNull()?.thumbnailUrl) }.takeIf { it.songs.size >= 5 }
         moment = moment?.let(::clean); mixes = mixes.mapNotNull(::clean); discovery = discovery?.let(::clean)
-        onRepeat = onRepeat?.let(::clean); forgotten = forgotten?.let(::clean)
+        onRepeat = onRepeat?.let(::clean); forgotten = forgotten?.let(::clean); memory = memory?.let(::clean)
         because = because.map { it.first to Hidden.filter(it.second) }.filter { it.second.size >= 5 && Hidden.filter(listOf(it.first)).isNotEmpty() }
         artists = artists.filter { !Hidden.isHidden(it.name) }
         newReleases = newReleases.filter { !Hidden.isHidden(it.second) }
@@ -205,6 +223,7 @@ object Recommender {
             onRepeat = t.onRepeat().takeIf { it.size >= 5 }?.let { Curated("on-repeat", tr("En repetición"), tr("Las canciones que más has escuchado este mes."), it, tr("En repetición"), 0xFF0D73ECL, it.first().thumbnailUrl) }
             forgotten = t.forgotten().takeIf { it.size >= 5 }?.let { Curated("rewind", tr("Cápsula del tiempo"), tr("Canciones que escuchabas mucho y hace tiempo que no suenan."), it, tr("Cápsula"), 0xFF8C1932L, it.first().thumbnailUrl) }
             if (!full) return
+            memory = withContext(Dispatchers.IO) { Memories.of(PlayLog.entries().map { SongStory.Play(it.song, it.at, it.listenedMs) }, Taste::trackKey, t::allowed) }?.let { Curated("memory", it.title, it.text, it.songs, it.title, 0xFF7A4FBFL, it.songs.first().thumbnailUrl) }
 
             val now = System.currentTimeMillis()
             val today = LocalDate.now().toEpochDay(); val hour = Taste.hourOf(now); val weekend = Taste.weekendAt(now); val part = Moment.at(hour)

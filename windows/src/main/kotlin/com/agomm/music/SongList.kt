@@ -11,6 +11,16 @@ object SongList {
     const val TITLE = 1
     const val ARTIST = 2
     const val REVERSED = 3
+    /** Por lo que las has escuchado: primero las que más, o las que hace más que no suenan. Hacen falta las cuentas. */
+    const val MOST = 4
+    const val RUSTY = 5
+    /** Por lo que duran ([Lengths]). Las que no se sabe, al final. */
+    const val SHORT = 6
+    const val LONG = 7
+
+    /** ¿Hacen falta las cuentas de lo escuchado? */
+    fun counts(mode: Int) = mode == MOST || mode == RUSTY
+    fun timed(mode: Int) = mode == SHORT || mode == LONG
 
     private val marks = Regex("\\p{M}+")
 
@@ -30,14 +40,33 @@ object SongList {
         return words.all { it in all }
     }
 
-    fun search(songs: List<Song>, query: String): List<Song> = if (query.isBlank()) songs else songs.filter { matches(query, it.title, it.artist) }
+    fun search(songs: List<Song>, query: String): List<Song> = if (query.isBlank()) songs else songs.filter { matches(query, it.title, it.artist, Notes.of(it.id).orEmpty()) }
 
-    fun sort(songs: List<Song>, mode: Int): List<Song> = when (mode) {
+    /** Con el buscador de la cola: dónde está cada una de las que coinciden. */
+    fun where(songs: List<Song>, query: String): List<IndexedValue<Song>> = songs.withIndex().filter { (_, s) -> query.isBlank() || matches(query, s.title, s.artist, Notes.of(s.id).orEmpty()) }
+    /** Con menos canciones por sonar no hace falta buscador. */
+    const val FIND_FROM = 12
+
+    fun sort(songs: List<Song>, mode: Int, heard: Map<String, SongStory.Tally> = emptyMap()): List<Song> = when (mode) {
+        MOST -> songs.sortedByDescending { heard[it.id]?.plays ?: 0 }
+        RUSTY -> songs.sortedBy { heard[it.id]?.last ?: 0 }
+        SHORT -> songs.sortedBy { Lengths.of(it.id) ?: Int.MAX_VALUE }
+        LONG -> songs.sortedByDescending { Lengths.of(it.id) ?: 0 }
         TITLE -> songs.map { sortKey(it.title) to it }.sortedBy { it.first }.map { it.second }
         ARTIST -> songs.map { sortKey(it.artist) to it }.sortedBy { it.first }.map { it.second }
         REVERSED -> songs.reversed()
         else -> songs
     }
+
+    /** [mine] repartidas entre [new]: empieza una de las mías y luego, cada una, con su parte de las otras. */
+    fun weave(mine: List<Song>, new: List<Song>): List<Song> {
+        if (mine.isEmpty()) return new
+        val part = new.size / mine.size; val more = new.size % mine.size; var at = 0
+        return mine.flatMapIndexed { i, s -> val n = part + if (i < more) 1 else 0; listOf(s) + new.subList(at, at + n).also { at += n } }
+    }
+
+    /** «Parecido a Columbia», «Parecido a Columbia y 3 más». */
+    fun like(songs: List<Song>): String = if (songs.size == 1) tr("Parecido a {0}", songs[0].title) else tr("Parecido a {0} y {1} más", songs[0].title, songs.size - 1)
 
     /** Sin lo que haya delante de la primera letra: «¿Quién eres?» va con la Q. */
     private fun sortKey(text: String): String = plain(text).let { p -> p.dropWhile { !it.isLetterOrDigit() }.ifEmpty { p } }

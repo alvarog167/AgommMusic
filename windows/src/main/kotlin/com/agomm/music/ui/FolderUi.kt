@@ -48,6 +48,7 @@ internal fun FolderMenu(open: Boolean, playlistId: Long, /** Desde fuera de la p
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
+    var telling by remember { mutableStateOf(false) }
     val uid = LibraryStore.cloudId(playlistId) ?: return
     val at = Folders.placed()[uid]
     fun move(f: Folders.Folder?) {
@@ -60,15 +61,17 @@ internal fun FolderMenu(open: Boolean, playlistId: Long, /** Desde fuera de la p
         if (full && list != null) {
             if (list.songs.isNotEmpty()) {
                 MenuLine(Ico.PlayArrow, tr("Reproducir")) { onDismiss(); com.agomm.music.Player.play(list.songs, source = list.name) }
-                MenuLine(Ico.Shuffle, tr("Reproducir en aleatorio")) { onDismiss(); com.agomm.music.Player.play(list.songs, list.songs.indices.random(), source = list.name, shuffled = true) }
+                MenuLine(Ico.Shuffle, tr("Reproducir en aleatorio")) { onDismiss(); com.agomm.music.Player.play(list.songs, com.agomm.music.Shuffle.start(list.songs), source = list.name, shuffled = true) }
                 MenuLine(Ico.QueueMusic, tr("Añadir a la cola")) { onDismiss(); com.agomm.music.Player.addToQueue(list.songs); Nav.toast(tr("A la cola: {0}", com.agomm.music.songsLabel(list.songs.size))) }
             }
             MenuLine(Ico.Edit, tr("Cambiar nombre")) { onDismiss(); renaming = true }
             MenuLine(Ico.Delete, tr("Borrar playlist"), Color(0xFFE35A5A)) { onDismiss(); deleting = true }
             androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.08f))
         }
+        MenuLine(Ico.Edit, tr("Descripción")) { onDismiss(); telling = true }
         val pinned = com.agomm.music.Pins.has(uid)
         MenuLine(Ico.PushPin, if (pinned) tr("Dejar de fijarla arriba") else tr("Fijar arriba"), if (pinned) Green else TextMain) { onDismiss(); com.agomm.music.Pins.set(uid, !pinned) }
+        list?.let { QuizLine(it.name, it.songs, onDismiss) }
         KeepLine(uid, LibraryStore.playlist(playlistId)?.songs.orEmpty(), onDismiss)
         if (com.agomm.music.Faces.of(uid) != null) MenuLine(Ico.Image, tr("Volver a la portada de siempre")) { onDismiss(); com.agomm.music.Faces.set(uid, null) }
         com.agomm.music.Origins.of(uid)?.takeIf { LibraryStore.shareInfo(playlistId) == null }?.let { from ->
@@ -81,6 +84,7 @@ internal fun FolderMenu(open: Boolean, playlistId: Long, /** Desde fuera de la p
         MenuLine(Ico.CreateNewFolder, tr("Nueva carpeta")) { onDismiss(); creating = true }
         if (at != null) MenuLine(Ico.RemoveCircleOutline, tr("Sacar de la carpeta")) { onDismiss(); move(null) }
     }
+    if (telling) AboutListDialog(uid) { telling = false }
     if (creating) NameDialog(tr("Nueva carpeta"), "", { creating = false }) { creating = false; move(Folders.create(it)) }
     if (renaming) NameDialog(tr("Cambiar nombre"), LibraryStore.playlist(playlistId)?.name.orEmpty(), { renaming = false }) { renaming = false; LibraryStore.renamePlaylist(playlistId, it) }
     if (deleting) DeleteListDialog(playlistId, LibraryStore.playlist(playlistId)?.name.orEmpty()) { deleting = false }
@@ -98,10 +102,17 @@ private fun KeepLine(list: String, songs: List<com.agomm.music.Song>, onDismiss:
 
 /** Lo mismo para «Tus me gusta». */
 @Composable
-internal fun LikedMenu(open: Boolean, onDismiss: () -> Unit) = DropdownMenu(open, onDismiss, containerColor = MenuColor, border = MenuEdge) { KeepLine(com.agomm.music.KeepNew.LIKED, LibraryStore.liked, onDismiss) }
+internal fun LikedMenu(open: Boolean, onDismiss: () -> Unit) = DropdownMenu(open, onDismiss, containerColor = MenuColor, border = MenuEdge) { QuizLine(tr("Tus me gusta"), LibraryStore.liked, onDismiss); KeepLine(com.agomm.music.KeepNew.LIKED, LibraryStore.liked, onDismiss) }
+
+/** «Adivina la canción» solo con las de esa lista, si hay bastantes. */
+@Composable
+private fun QuizLine(name: String, songs: List<com.agomm.music.Song>, onDismiss: () -> Unit) {
+    if (remember(songs) { com.agomm.music.Quiz.enough(songs) }) MenuLine(Ico.Quiz, tr("Jugar a adivinar sus canciones")) { onDismiss(); Nav.quizFrom = com.agomm.music.Quiz.From(name, songs); Nav.quiz = true }
+    if (songs.isNotEmpty()) MenuLine(Ico.Insights, tr("En números")) { onDismiss(); Nav.numbers = name to songs.toList() }
+}
 
 @Composable
-private fun MenuLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = TextMain, onClick: () -> Unit) =
+internal fun MenuLine(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = TextMain, onClick: () -> Unit) =
     DropdownMenuItem({ Text(text, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick, leadingIcon = { Icon(icon, null, tint = if (color == TextMain) TextSub else color, modifier = Modifier.size(20.dp)) })
 
 /** Lo que se puede hacer con una carpeta. */

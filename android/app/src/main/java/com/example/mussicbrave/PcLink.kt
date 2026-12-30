@@ -487,7 +487,7 @@ object PcLink {
                         temp.put(op.optLong("playlist").toString(), id)
                     }
                     "rename" -> if (pid != Long.MIN_VALUE) db.renamePlaylist(pid, op.optString("name"))
-                    "delete" -> if (pid != Long.MIN_VALUE) db.deletePlaylist(pid)
+                    "delete" -> if (pid != Long.MIN_VALUE) { db.toTrash(pid); db.deletePlaylist(pid) }
                     "played" -> if (song != null) db.addToHistory(song)
                     "follow", "unfollow" -> {
                         val fp = context.getSharedPreferences("followed_artists", Context.MODE_PRIVATE)

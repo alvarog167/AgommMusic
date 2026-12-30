@@ -134,17 +134,17 @@ private fun Story(r: YearRecap, tale: YearTale, lengths: Map<String, Long>, firs
 }
 
 @Composable
-private fun Sharper(url: String) = coil3.compose.AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.34f; scaleY = 1.34f }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+internal fun Sharper(url: String) = coil3.compose.AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.34f; scaleY = 1.34f }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
 
 /** La música de la historia. Lo que estuviera sonando se para al empezar y sigue al salir. En un Jam o con un altavoz de casa no suena: se oiría en otro sitio. */
 @Composable
-private fun rememberYearSound(lengths: Map<String, Long>): YearSound? {
+internal fun rememberYearSound(lengths: Map<String, Long>): YearSound? {
     val scope = rememberCoroutineScope()
     val on = remember { !com.agomm.music.Jam.active && !com.agomm.music.Casting.active }
     if (!on) return null
     val held = remember { arrayOfNulls<String>(1) } // la canción que se ha parado para esto
     val sound = remember {
-        YearSound(scope, Player.muted, lengths, ::fxDeck, { s, ms -> com.agomm.music.LyricsRepository.lyricsFor(s, ms / 1000f)?.synced.orEmpty().map { it.timeMs to it.text } }) {
+        YearSound(scope, Player.muted, lengths, ::fxDeck, { s, ms -> (if (ms > 0) com.agomm.music.LyricsRepository.lyricsFor(s, ms / 1000f)?.synced.orEmpty() else com.agomm.music.LyricsRepository.timed(s)).map { it.timeMs to it.text } }) {
             if (held[0] == null && Player.isPlaying) { held[0] = Player.current?.id; outside.launch { Player.fadeOutAndPause(450) } }
         }
     }

@@ -39,9 +39,10 @@ import java.io.File
 /** «Compartir»: prepara la imagen (ShareArt) y la manda junto al enlace. */
 object ShareCard {
 
-    suspend fun share(context: Context, song: Song) {
+    /** [ms]: para que a quien se la mandas le suene desde ahí. */
+    suspend fun share(context: Context, song: Song, ms: Long = 0) {
         val image = make { art(context, song.thumbnailUrl).poster(song.title, song.artist, null, covers(context, listOf(song.thumbnailUrl))) }
-        send(context, image, "${song.title} · ${song.artist}\n${SongLink.of(song)}", tr("Compartir canción"))
+        send(context, image, "${song.title} · ${song.artist}\n${SongLink.of(song, ms)}", tr("Compartir canción"))
     }
 
     /** La imagen con esas frases, para verla antes de mandarla. */

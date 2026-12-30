@@ -12,11 +12,13 @@ import com.example.mussicbrave.Playlist
 import com.example.mussicbrave.PlaylistDatabaseHelper
 import com.example.mussicbrave.Podcast
 import com.example.mussicbrave.Podcasts
+import com.example.mussicbrave.Stations
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.SongList
 import com.example.mussicbrave.Voice
 import com.example.mussicbrave.YouTubeRepository
 import com.example.mussicbrave.episodesFrom
+import com.example.mussicbrave.pending
 import com.example.mussicbrave.recommend.MusicTrack
 import com.example.mussicbrave.recommend.TasteEngine
 import com.example.mussicbrave.recommend.YouTubeMusic
@@ -83,24 +85,25 @@ class VoiceFinder(private val context: Context, private val db: PlaylistDatabase
     suspend fun others(what: String): List<Song> = YouTubeMusic.searchSongs(what).map { it.song }
 
     private suspend fun look(a: Ask): Found? = when (a.kind) {
-        Ask.Kind.ANYTHING -> list(AutoLibrary.LIKED, tr("Tus me gusta"))?.let { Found(it.songs.shuffled(), it.name) } ?: list(AutoLibrary.RECENT, tr("Recientes"))
+        Ask.Kind.ANYTHING -> list(AutoLibrary.LIKED, tr("Tus me gusta"))?.let { Found(com.example.mussicbrave.Shuffle.songs(it.songs), it.name) } ?: list(AutoLibrary.RECENT, tr("Recientes"))
         Ask.Kind.LIKED -> list(AutoLibrary.LIKED, tr("Tus me gusta"))
         Ask.Kind.DOWNLOADS -> list(AutoLibrary.DOWNLOADS, tr("Descargas"))
         Ask.Kind.RECENT -> list(AutoLibrary.RECENT, tr("Recientes"))
         Ask.Kind.DISCOVER -> list(AutoLibrary.DISCOVER, tr("Descubrimiento semanal"))
         Ask.Kind.RADAR -> list(AutoLibrary.RADAR, tr("Radar de novedades"))
         Ask.Kind.REPEAT -> list(AutoLibrary.ON_REPEAT, tr("En repetición"))
-        Ask.Kind.REWIND -> list(AutoLibrary.REWIND, tr("Cápsula del tiempo"))
+        Ask.Kind.REWIND -> if (a.what == "memory") com.example.mussicbrave.recommend.TasteEngine.loadCached(context)?.withoutHidden()?.memory?.let { Found(it.songs, it.title) } else list(AutoLibrary.REWIND, tr("Cápsula del tiempo"))
         Ask.Kind.MIX -> list(AutoLibrary.MIX_PREFIX + a.what, "Daily Mix ${a.what}")
         Ask.Kind.PLAYLIST -> own(a.what, .6f) ?: public(a.what)
         Ask.Kind.ALBUM -> album(a) ?: song(a.what)
         Ask.Kind.ARTIST -> (if (a.last) Podcasts.followed.firstOrNull { close(it.name, a.what) }?.let { podcast(it, true) } else null) ?: artist(a.what, sure = true, last = a.last) // «el último de La Ruina»
         Ask.Kind.FROM -> if (a.by == Voice.LIKE) near(a.what) else own(a.what, .85f) ?: artist(a.what) ?: some(a.what)
         Ask.Kind.MOOD -> own(a.what, 1f) ?: mood(a.what)
+        Ask.Kind.STATION -> Stations.named(a.what, a.first).takeIf { it.isNotEmpty() }?.let { l -> Found(l.map { it.song }, tr("Radio en directo"), inOrder = true) } ?: if (a.first || a.what.isEmpty()) null else look(Ask(Ask.Kind.FREE, a.what))
         // Sin decir cuál: el que se ha dejado a medias o, si quiere lo último, lo último del que está oyendo
-        Ask.Kind.PODCAST -> if (a.what.isEmpty()) Podcasts.started.firstOrNull().let { h -> podcast(h?.show ?: Podcasts.followed.firstOrNull(), a.last) } else podcast(Podcasts.followed.firstOrNull { close(it.name, a.what) } ?: Podcasts.search(if (a.what != "noticias") a.what else if (Lang.en) "daily news" else "noticias diarias " + java.util.Locale.getDefault().getDisplayCountry(java.util.Locale("es")))?.firstOrNull(), a.last)
+        Ask.Kind.PODCAST -> if (a.what.isEmpty()) (if (a.last) fresh() else null) ?: Podcasts.started.firstOrNull().let { h -> podcast(h?.show ?: Podcasts.followed.firstOrNull(), a.last) } else podcast(Podcasts.followed.firstOrNull { close(it.name, a.what) } ?: Podcasts.search(if (a.what != "noticias") a.what else if (Lang.en) "daily news" else "noticias diarias " + java.util.Locale.getDefault().getDisplayCountry(java.util.Locale("es")))?.firstOrNull(), a.last)
         // «La canción de la película Titanic»: no se llama Titanic
-        Ask.Kind.SONG -> (if (a.by == Voice.FILM) YouTubeMusic.searchSongs((if (Lang.en) "song from the movie " else "canción película ") + a.what).map { it.song }.takeIf { it.isNotEmpty() }?.let { l -> Found(l.take(1), l[0].title, more = l.drop(1)) } else null) ?: song(a.what)
+        Ask.Kind.SONG -> (if (a.by == Voice.WORDS) com.example.mussicbrave.LyricFind.said(a.what, (heard("live") + db.getAllPlaylistSongs()).distinctBy { it.id })?.let { Found(listOf(it), it.title) } else if (a.by == Voice.FILM) YouTubeMusic.searchSongs((if (Lang.en) "song from the movie " else "canción película ") + a.what).map { it.song }.takeIf { it.isNotEmpty() }?.let { l -> Found(l.take(1), l[0].title, more = l.drop(1)) } else null) ?: song(a.what)
         // Un nombre a secas: una playlist, un artista o un pódcast tuyos; si no, una canción (o un artista) de fuera
         Ask.Kind.FREE -> own(a.what, .85f) ?: known(a.what)?.let { songsOf(it.second, it.first) } ?: podcast(Podcasts.followed.firstOrNull { same(it.name, a.what) })
             // «La Ruina» y «Nadie sabe nada» son pódcast: hay canciones que se llaman así, pero no es lo primero que sale
@@ -318,9 +321,16 @@ class VoiceFinder(private val context: Context, private val db: PlaylistDatabase
     }
 
     /** [last]: el último que ha salido; si no, el que dejaste a medias o el más nuevo sin oír. */
+    /** Los que han salido en los pódcasts que sigues y aún no has oído. */
+    private fun fresh(): Found? {
+        val new = Podcasts.news.ifEmpty { return null }
+        new.forEach { Podcasts.know(listOf(it.episode), it.show) }
+        return Found(new.map { it.episode.song }, tr("Episodios nuevos"), inOrder = true)
+    }
+
     private suspend fun podcast(show: Podcast?, last: Boolean = false): Found? {
-        val list = show?.let { Podcasts.page(it) }?.episodes?.takeIf { it.isNotEmpty() } ?: return null
-        val chosen = list.first().takeIf { last } ?: Podcasts.started.firstNotNullOfOrNull { h -> list.firstOrNull { it.song.id == h.song.id } } ?: list.firstOrNull { Podcasts.heard[it.song.id]?.done != true } ?: list.first()
+        val list = Podcasts.page(show ?: return null)?.episodes.orEmpty() // sin conexión se puede seguir con el que está a medias
+        val chosen = (if (last) list.firstOrNull() else Podcasts.pending(show, list)) ?: return null
         val queue = episodesFrom(list, chosen)
         Podcasts.know(queue, show)
         return Found(queue.map { it.song }, show.name, Podcasts.resumeAt(chosen.song.id), inOrder = true)

@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.playback.best
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -68,15 +69,35 @@ fun SongOptionsSheet(
     onNotInterested: () -> Unit,
     onHideArtist: (artistName: String) -> Unit,
     onUseAsAlarm: () -> Unit,
+    onShareFrom: (Long) -> Unit = {},
+    /** null: en este móvil no se puede. */
+    onTone: (() -> Unit)? = null,
     onPlayOnPc: (() -> Unit)? = null,
     onPickSeveral: (() -> Unit)? = null,
     /** Mandarla a un amigo (null si aún no tienes). */
-    onSend: (() -> Unit)? = null
+    onSend: (() -> Unit)? = null,
+    onStory: (() -> Unit)? = null,
+    onVersions: (() -> Unit)? = null,
+    onAlbum: (() -> Unit)? = null,
+    onCredits: (() -> Unit)? = null,
+    /** De un episodio: de qué va. */
+    onAbout: (() -> Unit)? = null,
+    /** La que suena: por dónde va, para guardar ese momento, y practicarla. */
+    nowAt: Long? = null,
+    onKeepMoment: (Long) -> Unit = {},
+    onPlayMoment: (com.example.mussicbrave.Moments.Moment) -> Unit = {},
+    onPractice: (() -> Unit)? = null,
+    onRest: () -> Unit = {},
+    onUncut: () -> Unit = {},
+    onWhole: () -> Unit = {}
 ) {
     SpotifySheet(onDismiss) { dismiss ->
         var more by remember { mutableStateOf(false) }
         var whichArtist by remember { mutableStateOf(false) }
         var whichHidden by remember { mutableStateOf(false) }
+        var whichMoment by remember { mutableStateOf(false) }
+        val at = remember { nowAt } // el momento es el de abrir el menú
+        val moments = com.example.mussicbrave.Moments.of(song.id)
         val scroll = rememberScrollState()
         // Lo que se despliega abajo se tiene que ver sin buscarlo
         LaunchedEffect(more, whichHidden) { if (more) kotlinx.coroutines.withTimeoutOrNull(700) { snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } } }
@@ -89,6 +110,7 @@ fun SongOptionsSheet(
                 Column(Modifier.weight(1f)) {
                     Text(song.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(song.artist, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    com.example.mussicbrave.Notes.of(song.id)?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)) }
                 }
                 IconButton(onClick = onToggleLike) {
                     Icon(if (isLiked) Ico.Favorite else Ico.FavoriteBorder, if (isLiked) tr("Quitar de Tus me gusta") else tr("Añadir a Tus me gusta"), tint = if (isLiked) SpotifyGreen else Color.White, modifier = Modifier.size(27.dp))
@@ -112,10 +134,23 @@ fun SongOptionsSheet(
                     Line(Ico.Person, tr("Ir al artista"), open = whichArtist) { whichArtist = !whichArtist }
                     AnimatedVisibility(whichArtist) { Column { artists.forEach { name -> Sub(name) { dismiss { onGoToArtist(name) } } } } }
                 }
+                onAlbum?.let { Line(Ico.Album, tr("Ir al disco")) { dismiss(it) } }
                 Line(Ico.Radio, tr("Radio de la canción")) { dismiss(onStartRadio) }
+                onVersions?.let { Line(Ico.LibraryMusic, tr("Otras versiones")) { dismiss(it) } }
                 onPlayOnPc?.let { Line(Ico.SendToPc, tr("Escuchar en el PC"), SpotifyGreen) { dismiss(it) } }
                 onSend?.let { Line(Ico.GroupAdd, tr("Mandar a un amigo")) { dismiss(it) } }
                 Line(Ico.Share, tr("Compartir")) { dismiss(onShare) }
+                at?.let { Line(Ico.Bookmark, tr("Guardar este momento · {0}", com.example.mussicbrave.formatTime(it / 1000f))) { dismiss { onKeepMoment(it) } } }
+                if (moments.isNotEmpty()) {
+                    Line(Ico.Bookmark, tr("Tus momentos en esta canción"), SpotifyGreen, open = whichMoment) { whichMoment = !whichMoment }
+                    AnimatedVisibility(whichMoment) { Column { moments.forEach { m -> Sub(com.example.mussicbrave.formatTime(m.ms / 1000f)) { dismiss { onPlayMoment(m) } } } } }
+                }
+                onPractice?.let { Line(Ico.Speed, tr("Practicar: velocidad, repetir y recortar")) { dismiss(it) } }
+                if (com.example.mussicbrave.playback.PlaybackService.live?.currentMediaItem?.let { it.mediaId == song.id && it.best } == true) Line(Ico.Chorus, tr("Que suenen enteras, no solo los estribillos")) { dismiss(onWhole) }
+                if (com.example.mussicbrave.Cuts.of(song.id) != null) Line(Ico.Cut, tr("Quitar el recorte")) { dismiss(onUncut) }
+                onStory?.let { Line(Ico.Insights, tr("Tu historia y tu nota")) { dismiss(it) } }
+                onAbout?.let { Line(Ico.List, tr("De qué va")) { dismiss(it) } }
+                onCredits?.let { Line(Ico.Edit, tr("Quién la hizo")) { dismiss(it) } }
             }
             Spacer(Modifier.height(10.dp))
             Card {
@@ -123,11 +158,14 @@ fun SongOptionsSheet(
                 AnimatedVisibility(more) {
                     Column {
                         onPickSeveral?.let { Line(Ico.CheckCircle, tr("Elegir varias")) { dismiss(it) } }
+                        at?.takeIf { it >= 5_000 && !com.example.mussicbrave.SoundCloud.isOne(song.id) }?.let { ms -> Line(Ico.Link, tr("Compartir desde {0}", com.example.mussicbrave.formatTime(ms / 1000f))) { dismiss { onShareFrom(ms) } } }
                         Line(Ico.Alarm, tr("Despertarme con esta canción")) { dismiss(onUseAsAlarm) }
+                        onTone?.let { Line(Ico.PhoneAndroid, tr("Su estribillo, de tono de llamada")) { dismiss(it) } }
                         Line(Ico.Block, tr("No me interesa…"), open = whichHidden) { whichHidden = !whichHidden }
                         AnimatedVisibility(whichHidden) {
                             Column {
                                 Sub(tr("Esta canción")) { dismiss(onNotInterested) }
+                                if (!com.example.mussicbrave.Podcasts.isEpisode(song.id)) Sub(tr("Esta canción, durante un mes")) { dismiss(onRest) }
                                 artists.forEach { name -> Sub(name) { dismiss { onHideArtist(name) } } }
                             }
                         }

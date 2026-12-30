@@ -161,7 +161,7 @@ fun animatedCoverColor(url: String?, fallback: Color = Elevated): Color {
 /** La velocidad de los pódcasts; con música no sale. */
 @Composable
 fun SpeedButton(tint: Color = TextSub) {
-    if (!com.agomm.music.Podcasts.isEpisode(Player.current?.id) || com.agomm.music.Casting.active) return
+    if (!com.agomm.music.Podcasts.isEpisode(Player.current?.id) || com.agomm.music.Stations.isOne(Player.current?.id) || com.agomm.music.Casting.active) return
     var open by remember { mutableStateOf(false) }
     val now = com.agomm.music.Podcasts.speed
     Box {
@@ -184,13 +184,41 @@ fun SleepTimerButton(tint: Color = TextSub) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             HoverIcon(Ico.Bedtime, tr("Temporizador"), tint = tint, size = 20.dp, active = SleepTimer.active) { open = true }
             if (SleepTimer.endsAt > 0) Text(formatTime(SleepTimer.endsAt - now), color = Green, fontSize = 11.sp)
+            else if (SleepTimer.songsLeft > 0) Text("${SleepTimer.songsLeft} ♪", color = Green, fontSize = 11.sp)
         }
         DropdownMenu(open, { open = false }, containerColor = MenuColor, border = MenuEdge) {
             Text(tr("Temporizador"), color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             listOf(5, 15, 30, 45, 60, 90).forEach { m ->
                 DropdownMenuItem({ Text(tr("{0} minutos", m), color = TextMain) }, onClick = { SleepTimer.start(m); open = false; Nav.toast(tr("La música se parará en {0} min", m)) })
             }
-            DropdownMenuItem({ Text(tr("Al acabar la canción"), color = TextMain) }, onClick = { SleepTimer.startEndOfSong(); open = false; Nav.toast(tr("Se parará al acabar esta canción")) })
+            val live = com.agomm.music.Stations.isOne(Player.current?.id) // la radio no acaba nunca
+            if (com.agomm.music.Chapters.ready(Player.current?.id).isNotEmpty()) DropdownMenuItem({ Text(tr("Al acabar el capítulo"), color = if (SleepTimer.chapter) Green else TextMain) }, onClick = { SleepTimer.startChapter(); open = false; Nav.toast(if (SleepTimer.chapter) tr("Se parará al acabar este capítulo") else tr("Se parará al acabar el episodio")) })
+            if (!live) DropdownMenuItem({ Text(tr("Al acabar la canción"), color = TextMain) }, onClick = { SleepTimer.startEndOfSong(); open = false; Nav.toast(tr("Se parará al acabar esta canción")) })
+            // Por la hora: las próximas medias horas
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Text(tr("Hasta las"), color = TextMain, fontSize = 14.sp, modifier = Modifier.padding(end = 4.dp))
+                remember { com.agomm.music.Until.choices() }.forEach { at ->
+                    val on = SleepTimer.endsAt == at
+                    Text(com.agomm.music.Until.label(at), color = if (on) Color.Black else TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Green else Color.White.copy(alpha = 0.1f))
+                            .clickable { SleepTimer.startAt(at); open = false; Nav.toast(com.agomm.music.Until.told(at)) }.widthIn(min = 46.dp).padding(horizontal = 6.dp, vertical = 7.dp))
+                }
+            }
+            // Por canciones, contando la que suena
+            if (!live) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Text(tr("Canciones"), color = TextMain, fontSize = 14.sp, modifier = Modifier.padding(end = 4.dp))
+                listOf(2, 3, 5, 10).forEach { n ->
+                    val on = SleepTimer.songsLeft == n
+                    Text("$n", color = if (on) Color.Black else TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Green else Color.White.copy(alpha = 0.1f))
+                            .clickable { SleepTimer.startSongs(n); open = false; Nav.toast(tr("La música se parará cuando acaben {0} canciones", n)) }.widthIn(min = 32.dp).padding(vertical = 7.dp))
+                }
+            }
+            if (com.agomm.music.SleepPc.possible) DropdownMenuItem(
+                { Text(tr("Y suspender el PC después"), color = if (com.agomm.music.SleepPc.wanted) Green else TextMain) },
+                onClick = { com.agomm.music.SleepPc.run { wanted = !wanted } },
+                trailingIcon = { if (com.agomm.music.SleepPc.wanted) Icon(Ico.Check, tr("Activado"), tint = Green, modifier = Modifier.size(18.dp)) }
+            )
             if (SleepTimer.endsAt > 0) DropdownMenuItem({ Text(tr("10 minutos más"), color = Green) }, onClick = { SleepTimer.more(10); open = false })
             if (SleepTimer.active) DropdownMenuItem({ Text(tr("Desactivar"), color = Color(0xFFE35A5A)) }, onClick = { SleepTimer.cancel(); open = false })
         }
@@ -361,7 +389,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
                         link, { link = it; csv = null; error = null }, singleLine = true, enabled = !busy,
                         placeholder = { Text("https://open.spotify.com/playlist/…") },
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextMain, unfocusedTextColor = TextMain, focusedBorderColor = Green, cursorColor = Green),
-                        modifier = Modifier.weight(1f).onFocusChanged { Nav.textFocused = it.isFocused }
+                        modifier = Modifier.weight(1f).typing()
                     )
                     HoverIcon(Ico.ContentPaste, tr("Pegar")) { SharedPlaylist.readClipboard()?.let { link = it.trim(); csv = null } }
                 }
@@ -442,6 +470,7 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
         "Ctrl + J" to tr("Hablar con el asistente"),
         "Ctrl + Alt + J" to tr("Lo mismo, desde cualquier programa"),
         "Ctrl + F" to tr("Pantalla completa"),
+        "Ctrl + D" to tr("Letra en el escritorio, encima de cualquier programa"),
         "Ctrl + Z" to tr("Deshacer, mientras se ve el aviso"),
         tr("Ctrl + clic / Mayús + clic") to tr("Elegir varias canciones de una lista"),
         "Ctrl + A" to tr("Elegir todas las de la lista"),

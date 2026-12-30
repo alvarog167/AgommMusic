@@ -22,6 +22,8 @@ import com.example.mussicbrave.Playlist
 import com.example.mussicbrave.PlaylistDatabaseHelper
 import com.example.mussicbrave.Podcast
 import com.example.mussicbrave.Podcasts
+import com.example.mussicbrave.Station
+import com.example.mussicbrave.Stations
 import com.example.mussicbrave.R
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.Voice
@@ -112,6 +114,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         parentId == PLAYLISTS -> library()
         parentId.startsWith(FOLDER_PREFIX) -> lists().filter { it.second == parentId.removePrefix(FOLDER_PREFIX) }.map { it.first }
         parentId == ARTISTS -> artists().map { artistItem(it) }
+        parentId == RADIO -> stations().map { (s, group) -> stationItem(s, group) }
         parentId.startsWith(PODCAST_PREFIX) -> episodes(parentId)?.let { (show, list) -> list.take(60).map { episodeItem(parentId, it, Podcasts.heard[it.song.id], show) } }.orEmpty()
         else -> songsOf(parentId).let { songs ->
             // Barajar la lista, lo primero, como el botón de la app
@@ -134,6 +137,10 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
 
         Podcasts.started.take(4).forEach { h -> add(episodeItem(STARTED, Episode(h.song, (h.length / 1000).toInt(), ""), h, h.show, tr("Seguir escuchando"))) }
 
+        // La radio, para quien la usa: lo último y lo guardado, a un toque; dentro, las demás
+        val fm = (Stations.recent.take(2) + Stations.mine).distinctBy { it.id }.take(3)
+        if (fm.isNotEmpty()) { val live = tr("Radio en directo"); fm.forEach { add(stationItem(it, live)) }; add(radio(live, tr("Ver todas"))) }
+
         val mixes = tr("Tus mixes")
         home.nowMix?.let { add(list(NOW, it.title, it.subtitle, mixes, CarArt.mix(tr("Para"), it.title.substringAfter(tr("Para ")), it.coverUrl, Accent.current))) }
         home.dailyMixes.forEach { m -> add(list("$MIX_PREFIX${m.number}", m.title, m.subtitle, mixes, CarArt.mix(m.title, "", m.coverUrl, mixColor(m.number)))) }
@@ -150,6 +157,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         val best = tr("Tus favoritas")
         one(ON_REPEAT, home.onRepeat, tr("En repetición"), tr("Lo que más escuchas"), best, tr("En"), tr("repetición"), 0xFFD7265F)
         one(REWIND, home.repeatRewind, tr("Cápsula del tiempo"), tr("Lo que escuchabas antes"), best, tr("Cápsula"), tr("del tiempo"), 0xFFE0751A)
+        home.memory?.let { add(list(MEMORY, it.title, it.subtitle, best, CarArt.mix(tr("Por estas fechas"), it.title.replaceFirstChar { c -> c.lowercase() }, it.coverUrl, Color(0xFF7A4FBF)))) }
 
         artists().take(6).forEach { add(artistItem(it, tr("Tus artistas"))) }
         Categories.forEachIndexed { i, g -> add(folder("$GENRE_PREFIX$i", g.title, CarArt.genre(i, g.title, g.color, g.coverUrl), MediaMetadata.MEDIA_TYPE_PLAYLIST, group = tr("Explora géneros"))) }
@@ -183,7 +191,22 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         all.take(if (all.size > 12) 8 else 12).forEach { add(artistItem(it, tr("Artistas"))) }
         if (all.size > 12) add(folder(ARTISTS, tr("Ver todos"), CarArt.mosaic(all.drop(8).mapNotNull { it.second }), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, tr("Los que sigues y los que más escuchas"), gridChildren = true, group = tr("Artistas")))
         Podcasts.followed.forEach { p -> add(folder("$PODCAST_PREFIX${p.id}", p.name, CarArt.podcast(p.cover), MediaMetadata.MEDIA_TYPE_PODCAST, p.author, group = tr("Pódcasts"))) }
+        add(radio(tr("Radio"), tr("Radio en directo")))
     }
+
+    private fun radio(group: String, name: String) = folder(RADIO, name, CarArt.station(), MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS, group = group, playableGrid = true)
+
+    /** Las emisoras, y en qué apartado va cada una: las tuyas, las últimas y las más oídas del país. */
+    private suspend fun stations(): List<Pair<Station, String>> {
+        val top = tr("Las más oídas"); val all = Stations.mine.map { it to tr("Tus emisoras") } + Stations.recent.map { it to tr("Escuchadas hace poco") } + Stations.top().orEmpty().take(30).map { it to top }
+        return all.distinctBy { it.first.id }.also { l -> Stations.know(l.map { it.first }.reversed()) }
+    }
+
+    private fun stationItem(s: Station, group: String): MediaItem = MediaItem.Builder().setMediaId("$RADIO$SEP${s.song.id}").setMediaMetadata(
+        MediaMetadata.Builder().setTitle(s.name).setDisplayTitle(s.name).setArtist(s.place).setSubtitle(s.place).setArtworkUri(CarArt.station(s.name))
+            .setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+            .setExtras(Bundle().apply { putString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, group) }).build()
+    ).build()
 
     private fun liked(group: String) = list(LIKED, tr("Tus me gusta"), songsLabel(db.getLikedSongs().size), group, CarArt.liked())
     private fun downloaded(n: Int, group: String) = list(DOWNLOADS, tr("Descargas"), songsLabel(n), group, CarArt.downloads())
@@ -229,6 +252,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
     /** Canciones de una carpeta, en el orden en que deben sonar. */
     suspend fun songsOf(parentId: String): List<Song> = when {
         parentId == QUEUE -> withContext(Dispatchers.Main) { CarQueue.all() }
+        parentId == RADIO -> stations().map { it.first.song }
         parentId == RECENT -> db.getRecentHistory(50)
         parentId == LIKED -> db.getLikedSongs()
         parentId == DOWNLOADS -> OfflineDownloads.music.asReversed()
@@ -239,6 +263,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         parentId == RADAR -> homeRecs().releaseRadar
         parentId == ON_REPEAT -> homeRecs().onRepeat
         parentId == REWIND -> homeRecs().repeatRewind
+        parentId == MEMORY -> homeRecs().memory?.songs.orEmpty()
         parentId.startsWith(MIX_PREFIX) -> parentId.removePrefix(MIX_PREFIX).toIntOrNull()
             ?.let { n -> homeRecs().dailyMixes.firstOrNull { it.number == n }?.songs }.orEmpty()
         parentId.startsWith(PLAYLIST_PREFIX) -> parentId.removePrefix(PLAYLIST_PREFIX).toLongOrNull()
@@ -431,9 +456,15 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
             withContext(Dispatchers.Main) { Podcasts.know(queue, show) }
             return Picked(queue.map { it.song }, 0, Podcasts.resumeAt(videoId))
         }
+        // En la portada solo se ven tres: esas suenan sin esperar a internet
+        if (parentId == RADIO) Stations.known(videoId)?.let { s ->
+            val yours = (Stations.mine + Stations.recent).distinctBy { it.id }
+            val list = if (yours.any { it.id == s.id }) yours else stations().map { it.first }.ifEmpty { listOf(s) }
+            return Picked(list.map { it.song }, list.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
+        }
         if (parentId == LAST) saved()?.let { return Picked(it.queue, it.index, it.positionMs) }
         val list = songsOf(parentId)
-        if (videoId == MIXED) return if (list.isEmpty()) null else Picked(list, list.indices.random(), mixed = true)
+        if (videoId == MIXED) return if (list.isEmpty()) null else Picked(list, com.example.mussicbrave.Shuffle.start(list), mixed = true)
         val index = list.indexOfFirst { it.id == videoId }
         if (index >= 0) return Picked(list, index)
         // No está en la carpeta (cambió mientras tanto): reproducimos solo esa canción con sus datos
@@ -453,6 +484,7 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         if (SEP in mediaId) {
             val parentId = mediaId.substringBeforeLast(SEP)
             val videoId = mediaId.substringAfterLast(SEP)
+            if (parentId == RADIO) return Stations.known(videoId)?.let { stationItem(it, tr("Radio en directo")) }
             if (parentId == STARTED || parentId.startsWith(PODCAST_PREFIX) || videoId == MIXED) return children(if (parentId == STARTED) FOR_YOU else parentId).firstOrNull { it.mediaId == mediaId }
             return songsOf(parentId).firstOrNull { it.id == videoId }?.let { songItem(parentId, it) }
         }
@@ -484,12 +516,14 @@ class AutoLibrary(private val context: Context, private val db: PlaylistDatabase
         const val RADAR = "radar"
         const val ON_REPEAT = "onrepeat"
         const val REWIND = "rewind"
+        const val MEMORY = "memory"
         const val MIX_PREFIX = "mix:"
         const val PLAYLIST_PREFIX = "playlist:"
         const val ARTIST_PREFIX = "artist:"
         const val SEARCH_PREFIX = "search:"
         const val GENRE_PREFIX = "genre:"
         const val PODCAST_PREFIX = "podcast:"
+        const val RADIO = "radio"
         private const val ALBUM_PREFIX = "album:"
         private const val STYLE_PREFIX = "style:"
         const val FOLDER_PREFIX = "folder:"

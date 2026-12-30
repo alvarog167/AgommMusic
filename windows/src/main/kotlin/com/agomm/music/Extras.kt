@@ -23,6 +23,10 @@ object Extras {
     const val PLACED = "pld"
     const val PIN = "pin"
     const val COVER = "cov"
+    const val MOMENT = "mom"
+    const val CUT = "cut"
+    const val NOTE = "note"
+    const val STATION = "fm"
     private const val ALL = "*"
     /** Lo que entiende un servidor que no dice qué entiende: lo demás espera aquí hasta que lo diga. */
     private val FIRST = setOf(HIDE, SHOW, EPISODE, FOLDER, PLACED)
@@ -75,6 +79,17 @@ object Extras {
     fun of(k: String): List<Item> = items.values.filter { it.k == k && it.v != null }.sortedByDescending { it.at }
     @Synchronized
     fun get(k: String, id: String): JSONObject? = items[key(k, id)]?.v
+
+    /** Lo de esos tipos, para la copia de seguridad: {tipo: {id: valor}}. */
+    fun pack(vararg kinds: String): JSONObject = JSONObject().apply { kinds.forEach { k -> put(k, JSONObject().apply { of(k).forEach { put(it.id, it.v) } }) } }
+
+    /** Cuántas cosas de [pack] no están aquí; con [add], las pone. Lo que ya hay se queda como está. */
+    fun unpack(o: JSONObject, add: Boolean, vararg kinds: String): Int = kinds.sumOf { k ->
+        val saved = o.optJSONObject(k) ?: return@sumOf 0
+        val new = saved.keys().asSequence().filter { it != ALL && it.length in 1..100 && saved.optJSONObject(it) != null && get(k, it) == null }.toList()
+        if (add) new.forEach { put(k, it, saved.getJSONObject(it)) }
+        new.size
+    }
 
     fun put(k: String, id: String, v: JSONObject) = set(Item(k, id, System.currentTimeMillis(), v))
     fun remove(k: String, id: String) = set(Item(k, id, System.currentTimeMillis(), null))

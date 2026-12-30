@@ -404,7 +404,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
                 value = query, onValueChange = onQuery, singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                 cursorBrush = SolidColor(Green),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().typing()
             )
         }
         if (query.isNotEmpty()) {

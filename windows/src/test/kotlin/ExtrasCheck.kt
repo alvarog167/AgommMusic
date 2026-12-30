@@ -19,20 +19,27 @@ fun main(args: Array<String>) {
     when (who) {
         "a" -> {
             // Lo de antes de entrar con la cuenta también sube
-            Hidden.hide(song); Hidden.hideArtist("Bad Bunny ft. X")
+            Hidden.hide(song); Hidden.hideArtist("Bad Bunny ft. X"); Hidden.rest(Song("descansa", "Cansina", "Alguien", "")); Extras.put(Extras.HIDE, "s:vieja", org.json.JSONObject().put("name", "Vieja").put("until", 1000)); Notes.set(song.id, "  La de la boda de Ana  "); Notes.set("otra", "x"); Notes.set("otra", " ")
             Podcasts.toggle(show); Podcasts.know(listOf(ep(1), ep(2), ep(3)), show)
             Podcasts.tell(ep(1).song.id, 600_000, 3_600_000); Podcasts.tell(ep(2).song.id, 3_590_000, 3_600_000)
             // Dos carpetas: una con una playlist y otra vacía
             val l = LibraryStore.createPlaylist("Pierna"); LibraryStore.addToPlaylist(l, song)
             Folders.put(LibraryStore.cloudId(l)!!, Folders.create("Gym").id); Folders.create("Coche")
+            // Una emisora guardada
+            val fm = Station("33333333-3333-3333-3333-333333333333", "Radio de prueba", "https://ejemplo.test/emision", "", "Madrid, España", "pop", false); Stations.know(listOf(fm)); Stations.toggle(fm.song.id)
             // Fijada arriba y con la portada de una canción
             Pins.set(LibraryStore.cloudId(l)!!, true); Faces.set(LibraryStore.cloudId(l)!!, song.thumbnailUrl)
             login(); ok(Extras.sync(), "A sube lo suyo")
         }
         "b" -> {
             login(); ok(Extras.sync(), "B se pone al día")
+            ok(Notes.of(song.id) == "La de la boda de Ana" && Notes.of("otra") == null, "la nota: ${Notes.of(song.id)}")
+            ok(SongList.search(listOf(song, Song("z", "Otra", "Nadie", "")), "boda").single() == song, "y se busca por ella")
+            val rested = Hidden.all.single { it.key == "descansa" }; ok(rested.until - System.currentTimeMillis() in 29 * 86_400_000L..30 * 86_400_000L && "Vuelve el" in rested.back()!!, "descansa un mes: ${rested.back()}")
+            ok("vieja" !in Hidden.songs && Extras.get(Extras.HIDE, "s:vieja") != null, "la que ya ha descansado, vuelve"); Hidden.tidy(); ok(Extras.get(Extras.HIDE, "s:vieja") == null, "y se quita del todo"); Hidden.show(rested)
             ok(Hidden.songs == setOf(song.id) && Hidden.artists == setOf("badbunny"), "no me interesa: ${Hidden.all.map { it.label }}")
             ok(Hidden.filter(listOf(song, Song("aaaaaaaaaaa", "Otra", "Rosalía, Bad Bunny", ""), Song("bbbbbbbbbbb", "Libre", "Rosalía", ""))).map { it.id } == listOf("bbbbbbbbbbb"), "y se filtra")
+            ok(Stations.mine.singleOrNull()?.let { it.name == "Radio de prueba" && it.url == "https://ejemplo.test/emision" && it.place == "Madrid, España" } == true, "la emisora guardada, con su dirección: ${Stations.mine}"); Stations.toggle(Stations.mine[0].song.id)
             ok(Podcasts.followed == listOf(show), "pódcast seguido ${Podcasts.followed}")
             ok(Podcasts.resumeAt(ep(1).song.id) == 597_000L, "episodio a medias ${Podcasts.heard[ep(1).song.id]?.at}")
             ok(Podcasts.heard[ep(2).song.id]?.done == true, "episodio oído"); ok(ep(3).song.id !in Podcasts.heard, "el que no se ha oído no viaja")
@@ -45,10 +52,10 @@ fun main(args: Array<String>) {
             ok(Extras.sync(), "B sube sus cambios")
         }
         "a2" -> {
-            ok(Hidden.all.size == 2 && Podcasts.isFollowed(show.id), "al abrir, A tiene lo que tenía")
+            ok(Hidden.all.map { it.key }.toSet() == setOf("badbunny", song.id, "descansa") && Podcasts.isFollowed(show.id), "al abrir, A tiene lo que tenía: ${Hidden.all.map { it.key }} ${Podcasts.isFollowed(show.id)}")
             ok(Extras.sync(), "A se pone al día")
             ok(Podcasts.resumeAt(ep(1).song.id) == 1_197_000L, "sigue por donde iba en B"); ok(!Podcasts.isFollowed(show.id), "dejado de seguir en B"); ok(Hidden.songs.isEmpty() && Hidden.artists.size == 1, "quitado en B")
-            ok(Pins.all().isEmpty() && LibraryStore.playlists.all { Faces.of(LibraryStore.cloudId(it.id)) == null }, "ya no está fijada ni con esa portada")
+            ok(Stations.mine.isEmpty(), "la emisora que B ha quitado"); ok(Pins.all().isEmpty() && LibraryStore.playlists.all { Faces.of(LibraryStore.cloudId(it.id)) == null }, "ya no está fijada ni con esa portada")
             ok(Folders.all.map { it.name } == listOf("Gimnasio") && Folders.placed().size == 1, "carpeta renombrada en B y la otra quitada")
             val err = AccountSync.clearLibraryNow(); ok(err == null, "borrar la biblioteca $err"); Extras.sync()
             ok(Folders.all.isEmpty() && Folders.placed().isEmpty(), "sin carpetas")

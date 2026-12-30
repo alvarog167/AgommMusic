@@ -767,8 +767,10 @@ private fun AlarmEditor(
 
         // Qué suena
         SectionTitle(tr("Qué suena"))
-        if (a.kind == "songs" && a.songs.isNotEmpty()) {
-            SourceRow(a.title, if (a.songs.size == 1) tr("Canción") else songsLabel(a.songs.size), a.songs.map { it.thumbnailUrl }.distinct().take(4), true) {}
+        val stations = remember { (com.example.mussicbrave.Stations.mine + com.example.mussicbrave.Stations.recent).distinctBy { it.id }.take(6) }
+        val radio = a.songs.singleOrNull()?.takeIf { a.kind == "songs" && com.example.mussicbrave.Stations.isOne(it.id) }
+        if (a.kind == "songs" && a.songs.isNotEmpty() && stations.none { it.song.id == radio?.id }) {
+            SourceRow(a.title, if (radio != null) tr("Radio en directo") else if (a.songs.size == 1) tr("Canción") else songsLabel(a.songs.size), a.songs.map { it.thumbnailUrl }.distinct().take(4), true) {}
         }
         SourceRow(tr("Tus me gusta"), songsLabel(library.liked.size), emptyList(), a.kind == "liked", likedStyle = true) {
             a = a.copy(kind = "liked", title = tr("Tus me gusta"), songs = emptyList())
@@ -778,7 +780,11 @@ private fun AlarmEditor(
                 a = a.copy(kind = "playlist", playlistId = p.id, title = p.name, songs = emptyList())
             }
         }
-        SwitchRow(tr("Orden aleatorio"), tr("Cada día empieza con una canción distinta"), a.shuffle) { a = a.copy(shuffle = it) }
+        stations.forEach { s ->
+            SourceRow(s.name, tr("Radio en directo"), emptyList(), radio?.id == s.song.id, station = s) { a = a.copy(kind = "songs", title = s.name, songs = listOf(s.song)) }
+        }
+        if (radio != null) Text(tr("Si ese día la emisora no se oye, suenan tus me gusta."), color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        else SwitchRow(tr("Orden aleatorio"), tr("Cada día empieza con una canción distinta"), a.shuffle) { a = a.copy(shuffle = it) }
 
         // Posponer y sonido
         SectionTitle(tr("Posponer"))
@@ -812,7 +818,7 @@ private fun AlarmEditor(
                 else -> library.liked
             }
         }
-        PreviewButton(previewSongs, if (inGroup) -1 else a.volume)
+        if (radio == null) PreviewButton(previewSongs, if (inGroup) -1 else a.volume)
         NumberOptions(
             subtitle = tr("Subida de volumen (de suave a fuerte)"),
             options = listOf(0 to tr("No"), 15 to "15 s", 30 to "30 s", 40 to "40 s", 60 to "1 min"),
@@ -1313,7 +1319,11 @@ private fun PermissionWarnings() {
     }
     if (nm?.areNotificationsEnabled() == false) {
         PermissionRow(tr("Activa las notificaciones de AgommMusic para ver la alarma")) {
-            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            // Antes de Android 8 no hay página de avisos de cada app: la ficha de la app, que lleva a ellos
+            context.startActivity(
+                if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+            )
         }
     }
 }
@@ -1339,6 +1349,7 @@ private fun SourceRow(
     covers: List<String>,
     selected: Boolean,
     likedStyle: Boolean = false,
+    station: com.example.mussicbrave.Station? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -1347,6 +1358,7 @@ private fun SourceRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         when {
+            station != null -> com.example.mussicbrave.ui.components.StationLogo(station.icon, Modifier.size(48.dp), RoundedCornerShape(8.dp))
             likedStyle -> Box(
                 Modifier.size(48.dp).clip(RoundedCornerShape(4.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFFC4EFD9)))),

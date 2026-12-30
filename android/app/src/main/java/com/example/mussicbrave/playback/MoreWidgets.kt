@@ -66,13 +66,14 @@ object AlarmWidgetUpdater {
     }
 }
 
-/** Widget de accesos rápidos: Me gusta, Descargas y Recientes empiezan a sonar con un toque. */
+/** Widget de accesos rápidos: Me gusta, Descargas, Recientes y la radio empiezan a sonar con un toque. */
 class QuickPlayWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val views = RemoteViews(context.packageName, R.layout.widget_quick).apply {
             setOnClickPendingIntent(R.id.wquick_liked, playIntent(context, SOURCE_LIKED, 50))
             setOnClickPendingIntent(R.id.wquick_downloads, playIntent(context, SOURCE_DOWNLOADS, 51))
             setOnClickPendingIntent(R.id.wquick_recent, playIntent(context, SOURCE_RECENT, 52))
+            setOnClickPendingIntent(R.id.wquick_radio, playIntent(context, SOURCE_RADIO, 53))
         }
         manager.updateAppWidget(ids, views)
     }
@@ -81,6 +82,7 @@ class QuickPlayWidget : AppWidgetProvider() {
         const val SOURCE_LIKED = "liked"
         const val SOURCE_DOWNLOADS = "downloads"
         const val SOURCE_RECENT = "recent"
+        const val SOURCE_RADIO = "radio"
 
         private fun playIntent(context: Context, source: String, code: Int): PendingIntent {
             val intent = Intent(context, PlaybackService::class.java)

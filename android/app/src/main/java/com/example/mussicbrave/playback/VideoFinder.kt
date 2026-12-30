@@ -74,7 +74,7 @@ object VideoFinder {
     }
 
     /** Pide ya la dirección, para tenerla lista cuando se pulse «Ver videoclip». */
-    fun prepare(videoId: String) { start(videoId) }
+    fun prepare(videoId: String) { if (!com.example.mussicbrave.Stations.isOne(videoId)) start(videoId) }
 
     fun forget(videoId: String) { found.remove(videoId) }
 
@@ -85,6 +85,9 @@ object VideoFinder {
 
     /** Lo que dura de verdad [videoId], en segundos. Bloqueante. */
     fun seconds(videoId: String): Int = ask(videoId, false, { pickAudio(it) }) { _, _, f -> ((f.optString("approxDurationMs").toLongOrNull() ?: 0) / 1000).toInt() }
+
+    /** La descripción de [videoId]. Bloqueante. */
+    fun about(videoId: String): String = ask(videoId, false, { pickAudio(it) }) { r, _, _ -> r.optJSONObject("videoDetails")?.optString("shortDescription").orEmpty() }
 
     /** Lo que ya se sabe de [videoId], sin esperar. */
     fun known(videoId: String): Found? = found[videoId]?.takeIf { it.isDone }?.let { runCatching { it.get() }.getOrNull() }

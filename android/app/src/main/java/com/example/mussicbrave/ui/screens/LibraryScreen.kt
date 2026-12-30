@@ -138,8 +138,11 @@ fun LibraryScreen(
 
     val downloadedCount = LocalDownloadedSongs.current.size
     val podcasts = if (Podcasts.followed.isEmpty() && Podcasts.started.isEmpty() && Podcasts.kept.isEmpty()) null else podcastsLabel()
+    val moments = com.example.mussicbrave.Moments.all().size
+    val deleted = com.example.mussicbrave.Trash.all.size
     val folders = Folders.all; val placed = Folders.placed(); val pins = Pins.all()
-    val entries = remember(library.version, filter, downloadedCount, followed.artists, podcasts, folders, placed, pins, listOrder) {
+    val radios = com.example.mussicbrave.Stations.mine.size
+    val entries = remember(library.version, filter, downloadedCount, followed.artists, podcasts, radios, moments, deleted, folders, placed, pins, listOrder) {
         buildList {
             if (filter == 2) {
                 followed.artists.forEach { a ->
@@ -152,6 +155,8 @@ fun LibraryScreen(
                 add(LibraryEntry("downloads", tr("Descargas"), tr("Sin conexión · {0}", songsLabel(downloadedCount)), true, MusicCollection.Downloads))
             }
             if (filter != 0 && filter != 1 && podcasts != null) add(LibraryEntry("podcasts", tr("Pódcasts"), podcasts, true, MusicCollection.Podcasts))
+            if (filter != 0 && filter != 1 && radios > 0) add(LibraryEntry("radio", tr("Radio en directo"), if (radios == 1) tr("1 emisora guardada") else tr("{0} emisoras guardadas", radios), true, MusicCollection.Live))
+            if (filter != 1 && moments > 0) add(LibraryEntry("moments", tr("Tus momentos"), if (moments == 1) tr("1 momento guardado") else tr("{0} momentos guardados", moments), true, MusicCollection.Moments))
             if (filter != 0) {
                 add(LibraryEntry("history", tr("Escuchado recientemente"), tr("Historial · {0}", songsLabel(library.history.size)), true, MusicCollection.History))
             }
@@ -170,6 +175,7 @@ fun LibraryScreen(
                     add(LibraryEntry("dir-${f.id}", f.name, tr("Carpeta · {0}", listsLabel(kept.count { placed[library.uids[it.id]] == f.id })), false, MusicCollection.Folder(f.id, f.name)))
                 }
                 listOrder.sort(loose, { it.name }, { it.songsCount }).forEach { if (it !in top) add(entryOf(it)) }
+                if (deleted > 0) add(LibraryEntry("trash", tr("Eliminadas hace poco"), listsLabel(deleted), false, MusicCollection.Trash))
             }
         }
     }
@@ -432,7 +438,10 @@ private fun EntryCover(entry: LibraryEntry, library: LibraryState, modifier: Mod
             modifier,
             shape
         )
+        MusicCollection.Moments -> GradientCover(listOf(Color(0xFFB3541E), Color(0xFFE8A33D)), Ico.Bookmark, modifier, shape)
+        MusicCollection.Trash -> GradientCover(listOf(Color(0xFF2C2C2C), Color(0xFF4A4A4A)), Ico.Delete, modifier, shape)
         MusicCollection.Podcasts -> GradientCover(listOf(Color(0xFF6A3BA8), Color(0xFFB5479A)), Ico.Mic, modifier, shape)
+        MusicCollection.Live -> GradientCover(listOf(Color(0xFF0F5C7A), Color(0xFF2BA6A0)), Ico.Radio, modifier, shape)
         is MusicCollection.Folder -> FolderCover(modifier, shape)
         is MusicCollection.UserPlaylist -> MosaicCover(library.covers[entry.collection.id].orEmpty(), modifier, shape)
         is MusicCollection.Mix -> MixCover(entry.collection.category, modifier.clip(shape))

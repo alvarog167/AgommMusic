@@ -2,9 +2,16 @@
 
 package com.example.mussicbrave.ui
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.SheetValue
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.runtime.collectAsState
+import com.example.mussicbrave.Until
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,6 +38,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -128,8 +136,45 @@ internal fun SpotifySheet(
         // Con color hasta arriba, la hora y la batería en blanco, como en el resto de la app
         val view = androidx.compose.ui.platform.LocalView.current
         if (bare) LaunchedEffect(view) { (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = false } }
-        if (bare) content(dismiss) else Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).navigationBarsPadding().padding(bottom = 12.dp)) {
-            content(dismiss)
+        Box {
+            if (bare) Column { content(dismiss) } else Column((if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).navigationBarsPadding().padding(bottom = 12.dp)) {
+                content(dismiss)
+            }
+            // Los avisos que salen con la hoja puesta: los de la app quedarían detrás
+            ToastState.now?.let { toast ->
+                val before = remember { toast.id }
+                val here = toast.message != null && toast.id != before && sheetState.targetValue != SheetValue.Hidden
+                DisposableEffect(here) { if (here) toast.inSheet++; onDispose { if (here) toast.inSheet-- } }
+                androidx.compose.animation.AnimatedVisibility(
+                    here, enter = fadeIn(), exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
+                ) { ToastCard(toast) }
+            }
+        }
+    }
+}
+
+/** Un aviso, con su botón si lo lleva. */
+@Composable
+internal fun ToastCard(toast: ToastState) {
+    Row(
+        Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+            .shadow(8.dp, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            toast.message.orEmpty(), color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+            modifier = Modifier.weight(1f, fill = false).padding(horizontal = 16.dp, vertical = 12.dp)
+        )
+        toast.undo?.let { undo ->
+            Text(
+                toast.undoLabel, color = Color(0xFF6A3BA8), fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1,
+                modifier = Modifier.clickable { undo(); toast.dismiss() }.padding(horizontal = 16.dp, vertical = 12.dp)
+            )
         }
     }
 }
@@ -260,8 +305,8 @@ internal fun keepList(list: String, songs: List<Song>, on: Boolean, say: (String
 
 /** «Tus me gusta»: no se puede cambiar de nombre ni borrar, pero sí tenerla siempre descargada. */
 @Composable
-fun LikedOptionsSheet(kept: Boolean, onKeep: (Boolean) -> Unit, onDismiss: () -> Unit) = SpotifySheet(onDismiss) { dismiss ->
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { Card { KeepLine(kept) { on -> dismiss { onKeep(on) } } } }
+fun LikedOptionsSheet(kept: Boolean, onKeep: (Boolean) -> Unit, onBest: () -> Unit, onQuiz: (() -> Unit)?, onNumbers: () -> Unit, onDismiss: () -> Unit) = SpotifySheet(onDismiss) { dismiss ->
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { Card { Line(Ico.Chorus, tr("Escuchar solo los estribillos")) { dismiss(onBest) }; onQuiz?.let { Line(Ico.Quiz, tr("Jugar a adivinar sus canciones")) { dismiss(it) } }; Line(Ico.Insights, tr("En números")) { dismiss(onNumbers) }; KeepLine(kept) { on -> dismiss { onKeep(on) } } } }
 }
 
 /** Las opciones de una playlist, como las de una canción: lo de siempre en botones, lo demás en filas y lo que casi no se usa en «Más opciones». */
@@ -272,11 +317,17 @@ fun PlaylistOptionsSheet(
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
+    onBest: () -> Unit,
+    /** Hay bastantes canciones para jugar con ellas. */
+    onQuiz: (() -> Unit)? = null,
+    onNumbers: () -> Unit = {},
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onShare: () -> Unit = {},
     onUseAsAlarm: () -> Unit = {},
     onUseInClock: () -> Unit = {},
+    /** Un icono con su portada en la pantalla de inicio del móvil. null: este móvil no deja. */
+    onPinHome: (() -> Unit)? = null,
     onPlayOnPc: (() -> Unit)? = null,
     onAddToOther: (() -> Unit)? = null,
     onAddFromOther: (() -> Unit)? = null,
@@ -285,6 +336,8 @@ fun PlaylistOptionsSheet(
     onPin: (Boolean) -> Unit = {},
     /** Si se le ha elegido una portada: volver a la de sus canciones. */
     onPlainCover: (() -> Unit)? = null,
+    /** Escribir de qué va. */
+    onAbout: (() -> Unit)? = null,
     onSaveFile: () -> Unit = {},
     /** Si se importó de un enlace: volver a leerlo y añadir lo que haya de más. */
     onFetchNew: (() -> Unit)? = null,
@@ -320,6 +373,10 @@ fun PlaylistOptionsSheet(
                 KeepLine(kept) { on -> dismiss { onKeep(on) } }
                 onFetchNew?.let { Line(Ico.Autorenew, tr("Traer lo nuevo de su enlace")) { dismiss(it) } }
                 onAddFromOther?.let { Line(Ico.Add, tr("Añadir canciones de otra playlist")) { dismiss(it) } }
+                Line(Ico.Chorus, tr("Escuchar solo los estribillos")) { dismiss(onBest) }
+                onQuiz?.let { Line(Ico.Quiz, tr("Jugar a adivinar sus canciones")) { dismiss(it) } }
+                Line(Ico.Insights, tr("En números")) { dismiss(onNumbers) }
+                onAbout?.let { Line(Ico.Edit, tr("Descripción")) { dismiss(it) } }
                 onAddToOther?.let { Line(Ico.PlaylistAdd, tr("Añadir a otra playlist")) { dismiss(it) } }
                 Line(Ico.Folder, tr("Mover a una carpeta")) { dismiss(onMove) }
             }
@@ -330,6 +387,7 @@ fun PlaylistOptionsSheet(
                     Column {
                         Line(Ico.Alarm, tr("Despertarme con esta playlist")) { dismiss(onUseAsAlarm) }
                         Line(Ico.Schedule, tr("Usar en el Reloj del móvil (cambia cada día)")) { dismiss(onUseInClock) }
+                        onPinHome?.let { Line(Ico.PhoneAndroid, tr("Poner en la pantalla de inicio")) { dismiss(it) } }
                         onPlainCover?.let { Line(Ico.Image, tr("Volver a la portada de siempre")) { dismiss(it) } }
                         Line(Ico.SaveAlt, tr("Guardar en un archivo")) { dismiss(onSaveFile) }
                     }
@@ -345,13 +403,6 @@ fun PlaylistOptionsSheet(
 @Composable
 fun QueueSheet(controller: PlayerController, onSave: (Pair<String, List<Song>>) -> Unit, onDismiss: () -> Unit) {
     SpotifySheet(onDismiss) { dismiss ->
-        Text(
-            tr("Cola"),
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-        )
         // Lo que viene, en el orden en que va a sonar (también en aleatorio). Es una copia para poder arrastrar
         // con fluidez: se vuelve a leer si la cola cambia, salvo mientras se arrastra
         fun load() = HashMap<String, Int>().let { seen -> controller.upcoming().map { s -> "${s.id}#${seen.merge(s.id, 1, Int::plus)}" to s } }
@@ -359,7 +410,24 @@ fun QueueSheet(controller: PlayerController, onSave: (Pair<String, List<Song>>) 
         /** Tras «Vaciar», cómo dejarla como estaba. */
         var undo by remember { mutableStateOf<(() -> Unit)?>(null) }
         val upcoming = upcomingKeyed.map { it.second }
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Cola"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            // Cuánta música queda y hasta qué hora
+            val lengths by com.example.mussicbrave.Lengths.changed.collectAsState()
+            LaunchedEffect(upcoming) { com.example.mussicbrave.Lengths.learn(upcoming.take(300)) }
+            val left = remember(upcoming, lengths, controller.currentSong, controller.repeat) {
+                if (upcoming.isEmpty()) null else if (controller.repeat != androidx.media3.common.Player.REPEAT_MODE_OFF) com.example.mussicbrave.Lengths.total(upcoming)?.let { com.example.mussicbrave.spanLabel(it) }
+                else com.example.mussicbrave.Lengths.left(upcoming, ((controller.duration * 1000).toLong() - controller.currentPositionMs).coerceAtLeast(0))
+            }
+            left?.let { Text(it, color = SpotifyTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp)) }
+        }
+        var find by remember { mutableStateOf("") }
+        val hits = remember(upcomingKeyed, find) { if (find.isBlank()) null else com.example.mussicbrave.SongList.where(upcoming, find) }
+        if (find.isNotEmpty() || upcoming.size >= com.example.mussicbrave.SongList.FIND_FROM)
+            com.example.mussicbrave.ui.screens.SearchPill(find, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), tr("Buscar en la cola"))
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        // Al buscar y al dejar de buscar, desde arriba
+        LaunchedEffect(find.isBlank()) { listState.scrollToItem(0) }
         val reorderState = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
             val fromIndex = upcomingKeyed.indexOfFirst { it.first == from.key }
             val toIndex = upcomingKeyed.indexOfFirst { it.first == to.key }
@@ -372,11 +440,27 @@ fun QueueSheet(controller: PlayerController, onSave: (Pair<String, List<Song>>) 
             if (!reorderState.isAnyItemDragging) upcomingKeyed = load()
         }
         LazyColumn(Modifier.heightIn(max = 520.dp), state = listState) {
+            // Buscando no se arrastra: cada una se puede poner la siguiente
+            if (hits != null) {
+                items(hits.size, key = { upcomingKeyed[hits[it].index].first }) { i ->
+                    val (at, song) = hits[i]
+                    QueueRow(
+                        song, isCurrent = false, isPlaying = false, onClick = { dismiss { controller.jumpInQueue(at) } }, onRemove = { controller.removeFromQueue(at) },
+                        modifier = Modifier.animateItem(), recommended = song.id in controller.smartIds,
+                        handle = { IconButton({ upcomingKeyed = upcomingKeyed.toMutableList().apply { add(0, removeAt(at)) }; controller.moveInQueue(at, 0); find = "" }) { Icon(Ico.PlaylistPlay, tr("Que suene la siguiente"), tint = SpotifyTextSecondary) } }
+                    )
+                }
+                if (hits.isEmpty()) item(key = "none") { Text(tr("Nada en la cola coincide con «{0}»", find.trim()), color = SpotifyTextSecondary, modifier = Modifier.padding(20.dp)) }
+                return@LazyColumn
+            }
             controller.currentSong?.let { song ->
                 item(key = "now") {
                     QueueHeader(tr("Sonando ahora"))
                     QueueRow(song, isCurrent = true, isPlaying = controller.isPlaying, onClick = {}, onRemove = null)
                 }
+            }
+            com.example.mussicbrave.playback.LastQueue.was?.let { w ->
+                item(key = "before") { BeforeRow(w) { dismiss { controller.playBefore() } } }
             }
             if (upcoming.isNotEmpty()) {
                 item(key = "next-title") {
@@ -436,6 +520,19 @@ fun QueueSheet(controller: PlayerController, onSave: (Pair<String, List<Song>>) 
                 }
             }
         }
+    }
+}
+
+/** Lo que sonaba antes de poner esto: tocarlo vuelve a ello, por donde iba. */
+@Composable
+private fun BeforeRow(w: com.example.mussicbrave.playback.LastQueue.Was, onClick: () -> Unit) = Row(
+    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.07f)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    Icon(Ico.History, null, tint = SpotifyGreen, modifier = Modifier.size(22.dp))
+    Column(Modifier.padding(start = 14.dp)) {
+        Text(tr("Volver a «{0}»", w.name), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(tr("Sigue con {0}, por {1}", w.song.title, com.example.mussicbrave.formatTime(w.ms / 1000f)), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -501,7 +598,7 @@ private fun QueueRow(
 
 /** Temporizador de apagado: pausa la música pasado un tiempo o al acabar la canción. */
 @Composable
-fun SleepTimerSheet(state: SleepTimer.State, onDismiss: () -> Unit) {
+fun SleepTimerSheet(state: SleepTimer.State, live: Boolean = false, onChapter: (() -> Unit)? = null, onDismiss: () -> Unit) {
     SpotifySheet(onDismiss, scrolls = true) { dismiss ->
         Text(
             tr("Temporizador"),
@@ -514,9 +611,11 @@ fun SleepTimerSheet(state: SleepTimer.State, onDismiss: () -> Unit) {
             when (state) {
                 is SleepTimer.State.At -> {
                     val minutes = ((state.endsAtMs - System.currentTimeMillis()) / 60_000L + 1).coerceAtLeast(1)
-                    tr("La música se parará en {0} min", minutes)
+                    tr("La música se parará en {0} min", minutes) + " (" + Until.label(state.endsAtMs) + ")"
                 }
                 SleepTimer.State.EndOfSong -> tr("La música se parará al acabar la canción")
+                is SleepTimer.State.Chapter -> tr("Se parará al acabar este capítulo")
+                is SleepTimer.State.Songs -> tr("La música se parará cuando acaben {0} canciones", state.left)
                 SleepTimer.State.Off -> tr("La música se parará sola pasado el tiempo que elijas")
             },
             color = SpotifyTextSecondary,
@@ -530,7 +629,35 @@ fun SleepTimerSheet(state: SleepTimer.State, onDismiss: () -> Unit) {
                 dismiss { SleepTimer.setMinutes(minutes) }
             }
         }
-        SheetAction(Ico.MusicNote, tr("Al acabar la canción")) { dismiss { SleepTimer.setEndOfSong() } }
+        onChapter?.let { f -> SheetAction(Ico.List, tr("Al acabar el capítulo")) { dismiss { f() } } }
+        if (!live) SheetAction(Ico.MusicNote, tr("Al acabar la canción")) { // la radio no acaba nunca
+             dismiss { SleepTimer.setEndOfSong() } }
+        // Por la hora: las próximas medias horas
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Ico.Alarm, null, tint = SpotifyTextSecondary, modifier = Modifier.size(24.dp))
+            Text(tr("Hasta las"), color = Color.White, fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
+            remember { Until.choices() }.forEach { at ->
+                val on = (state as? SleepTimer.State.At)?.endsAtMs == at
+                Text(
+                    Until.label(at), color = if (on) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
+                    modifier = Modifier.clip(CircleShape).background(if (on) SpotifyGreen else Color.White.copy(alpha = 0.1f)).clickable { dismiss { SleepTimer.setAt(at) } }.widthIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 11.dp)
+                )
+            }
+        }
+        // Por canciones, contando la que suena
+        if (!live) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Ico.QueueMusic, null, tint = SpotifyTextSecondary, modifier = Modifier.size(24.dp))
+            Text(tr("Canciones"), color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+            listOf(2, 3, 5, 10).forEach { n ->
+                val on = (state as? SleepTimer.State.Songs)?.left == n
+                val name = tr("Parar cuando acaben {0} canciones", n)
+                Text(
+                    "$n", color = if (on) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    modifier = Modifier.clip(CircleShape).background(if (on) SpotifyGreen else Color.White.copy(alpha = 0.1f)).clickable { dismiss { SleepTimer.setSongs(n) } }
+                        .semantics { contentDescription = name }.widthIn(min = 44.dp).padding(vertical = 11.dp)
+                )
+            }
+        }
         if (state !is SleepTimer.State.Off) {
             SheetAction(Ico.Close, tr("Desactivar temporizador"), Color(0xFFE35A5A)) { dismiss { SleepTimer.cancel() } }
         }

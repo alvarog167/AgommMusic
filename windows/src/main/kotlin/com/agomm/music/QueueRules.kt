@@ -12,7 +12,7 @@ object QueueRules {
     fun shuffled(queue: List<Song>, now: Int, heard: Set<String>): Pair<List<Song>, Int> {
         val cur = queue[now]
         val (past, rest) = queue.filterIndexed { i, _ -> i != now }.partition { it.id in heard && it.id != cur.id }
-        return (past + cur + rest.shuffled()) to past.size
+        return (past + cur + Shuffle.songs(rest, cur)) to past.size
     }
 
     /**

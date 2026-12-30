@@ -106,6 +106,8 @@ fun LessonHost() {
 @Composable
 internal fun VoiceSettings() {
     LaunchedEffect(Unit) { Assistant.look() }
+    var ideas by remember { mutableStateOf(false) }
+    if (ideas) IdeasDialog { ideas = false }
     SettingsCard {
         SettingSwitch(Ico.Mic, tr("Asistente por voz"), tr("Un micrófono junto al buscador para pedir música y manejar la app hablando"), Settings.voice) { Settings.changeVoice(it) }
         if (Settings.voice) {
@@ -120,6 +122,8 @@ internal fun VoiceSettings() {
                     Spacer(Modifier.width(8.dp)); SmallButton(if (Assistant.knows) tr("Otra vez") else tr("Enseñar"), filled = !Assistant.knows) { Assistant.learn() }
                 }
             }
+            RowLine()
+            SettingRow(Ico.AutoAwesome, tr("Qué puedes pedir"), tr("Ejemplos de todo lo que entiende")) { SmallButton(tr("Ver")) { ideas = true } }
             RowLine()
             SettingRow(Ico.Keyboard, tr("Pulsa el micrófono o Ctrl + J y habla"), tr("Desde cualquier programa, Ctrl + Alt + J. «Pon música de…», «siguiente», «sube el volumen», «añádela a…»")) { SmallButton(tr("Probar"), filled = true) { Assistant.press() } }
         }

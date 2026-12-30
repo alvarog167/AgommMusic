@@ -145,6 +145,42 @@ object NewEpisodes {
     }
 }
 
+/** «Tu semana», los lunes: sin sonido, y se apaga en los avisos del sistema como los demás. */
+object WeekNotice {
+    private const val CHANNEL = "semana"
+    private const val NOTIF_ID = 4732
+
+    fun check(c: Context, now: Long = System.currentTimeMillis()) {
+        val p = c.getSharedPreferences("week_news", Context.MODE_PRIVATE)
+        val week = com.example.mussicbrave.WeekNews.due(now, p.getString("told", null)) ?: return
+        val plays = PlaylistDatabaseHelper(c).getPlayEvents(com.example.mussicbrave.WeekNews.since(now), 20_000)
+            .filter { !it.skipped && !com.example.mussicbrave.Podcasts.isEpisode(it.song.id) }.map { com.example.mussicbrave.SongStory.Play(it.song, it.timestamp, it.listenedMs) }
+        p.edit().putString("told", week).apply()
+        com.example.mussicbrave.WeekNews.tell(plays, now, com.example.mussicbrave.recommend.Taste::trackKey)?.let { (title, text) -> notify(c, title, text) }
+    }
+
+    private fun notify(c: Context, title: String, text: String) {
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val nm = c.getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, tr("Tu semana"), android.app.NotificationManager.IMPORTANCE_LOW).apply {
+                description = tr("Los lunes, lo que has escuchado la semana anterior")
+            })
+        }
+        val open = android.content.Intent(c, com.example.mussicbrave.MainActivity::class.java).setAction(android.content.Intent.ACTION_VIEW)
+            .setData(android.net.Uri.parse(com.example.mussicbrave.ui.AppShortcuts.OPEN + "week")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notif_logo)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(PendingIntent.getActivity(c, NOTIF_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(NOTIF_ID, n) }
+    }
+}
+
 /** Tarea de fondo de [NewReleases]: cada 12 h con internet, aunque la app esté cerrada. */
 class NewReleasesJob : android.app.job.JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -153,6 +189,7 @@ class NewReleasesJob : android.app.job.JobService() {
         scope.launch {
             runCatching { NewReleases.check(applicationContext) }
             runCatching { NewEpisodes.check(applicationContext) }
+            runCatching { WeekNotice.check(applicationContext) }
             runCatching { CleanDownloads.run(applicationContext) }
             runCatching { OfflineDownloads.keepNew(applicationContext) }
             jobFinished(params, false)

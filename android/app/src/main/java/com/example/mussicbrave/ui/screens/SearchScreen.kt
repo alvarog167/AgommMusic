@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.heard
 import com.example.mussicbrave.ui.columns
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
@@ -83,6 +84,7 @@ import com.example.mussicbrave.Song
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.example.mussicbrave.SongList
+import com.example.mussicbrave.LyricFind
 import com.example.mussicbrave.SongLink
 import com.example.mussicbrave.LinkImport
 import com.example.mussicbrave.SpotifyImporter
@@ -413,6 +415,20 @@ private fun BrowseGrid(actions: AppActions, state: SearchState, bottomPadding: D
                 }
             }
         }
+        item(key = "radio", span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                Modifier.fillMaxWidth().bounceClick(0.97f) { actions.openCollection(MusicCollection.Live) }.clip(RoundedCornerShape(16.dp))
+                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF0F5C7A), Color(0xFF2BA6A0)))).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Ico.Radio, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Radio en directo"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(tr("Tus emisoras de siempre, y guarda lo que suene"), color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                }
+            }
+        }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 tr("Explorar todo"),
@@ -604,8 +620,8 @@ private fun SearchResults(
 }
 
 /** Lo que ya tienes y coincide con lo que buscas: sale aunque no haya conexión. */
-private class OwnMatches(val lists: List<com.example.mussicbrave.Playlist>, val songs: List<Song>) {
-    val isEmpty get() = lists.isEmpty() && songs.isEmpty()
+private class OwnMatches(val lists: List<com.example.mussicbrave.Playlist>, val songs: List<Song>, /** Por un trozo de su letra. */ val sung: List<LyricFind.Hit> = emptyList(), val stations: List<com.example.mussicbrave.Station> = emptyList()) {
+    val isEmpty get() = stations.isEmpty() && lists.isEmpty() && songs.isEmpty() && sung.isEmpty()
 }
 
 @Composable
@@ -615,17 +631,32 @@ private fun rememberOwnMatches(query: String, library: LibraryState): OwnMatches
         val liked = library.liked
         value = withContext(Dispatchers.IO) { (liked + library.db.getAllPlaylistSongs() + downloaded).distinctBy { it.id } }
     }
-    return remember(query, all, library.playlists) {
-        if (query.trim().length < 2) OwnMatches(emptyList(), emptyList())
-        else OwnMatches(
-            library.playlists.filter { SongList.matches(query, it.name) }.take(3),
-            SongList.search(all, query).sortedBy { !SongList.matches(query, it.title) }.take(4) // antes las que lo llevan en el título
-        )
+    val sung by androidx.compose.runtime.produceState(emptyList<LyricFind.Hit>(), query, all) {
+        if (!LyricFind.enough(query)) { value = emptyList(); return@produceState }
+        kotlinx.coroutines.delay(250)
+        value = LyricFind.find(query, withContext(Dispatchers.IO) { (all + library.db.heard(0, 20_000).map { it.song }).distinctBy { it.id } })
+    }
+    val stations by androidx.compose.runtime.produceState(emptyList<com.example.mussicbrave.Station>(), query) {
+        kotlinx.coroutines.delay(400)
+        value = com.example.mussicbrave.Stations.matching(query)
+    }
+    return remember(query, all, library.playlists, sung, stations) {
+        if (query.trim().length < 2) return@remember OwnMatches(emptyList(), emptyList())
+        val songs = SongList.search(all, query).sortedBy { !SongList.matches(query, it.title) }.take(4) // antes las que lo llevan en el título
+        OwnMatches(library.playlists.filter { SongList.matches(query, it.name) }.take(3), songs, sung.filter { h -> songs.none { it.id == h.song.id } }, stations)
     }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.ownResults(own: OwnMatches, controller: PlayerController, library: LibraryState, actions: AppActions, top: Dp = 4.dp) {
-    item(key = "own-title") { ResultHeader(tr("En tu biblioteca"), top) }
+    if (own.stations.isNotEmpty()) item(key = "fm-title") { ResultHeader(tr("Radio en directo"), top) }
+    items(own.stations, key = { "own-${it.song.id}" }) { s ->
+        val context = androidx.compose.ui.platform.LocalContext.current
+        StationRow(s, controller, library, { com.example.mussicbrave.Stations.know(listOf(s)); actions.showSongOptions(s.song, null) }) {
+            if (controller.currentSong?.id == s.song.id) controller.togglePlayPause()
+            else if (!controller.playStation(own.stations, s)) android.widget.Toast.makeText(context, tr("En un Jam no se puede poner la radio"), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    if (own.lists.isNotEmpty() || own.songs.isNotEmpty()) item(key = "own-title") { ResultHeader(tr("En tu biblioteca"), if (own.stations.isEmpty()) top else 20.dp) }
     items(own.lists, key = { "own-pl-${it.id}" }) { p ->
         Row(
             Modifier.fillMaxWidth().bounceClick(0.98f) { actions.openCollection(MusicCollection.UserPlaylist(p.id, p.name)) }.padding(horizontal = 16.dp, vertical = 7.dp),
@@ -647,6 +678,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.ownResults(own: OwnMa
             isLiked = library.isLiked(song.id),
             onClick = { actions.play(listOf(own.songs[index]), 0, tr("Tu biblioteca")) },
             onMore = { actions.showSongOptions(song, null) }
+        )
+    }
+    if (own.sung.isEmpty()) return
+    item(key = "sung-title") { ResultHeader(tr("Por la letra, entre lo tuyo"), if (own.lists.isEmpty() && own.songs.isEmpty()) top else 20.dp) }
+    items(own.sung, key = { "sung-${it.song.id}" }) { h ->
+        SongRow(
+            song = h.song, isCurrent = controller.currentSong?.id == h.song.id, isPlaying = controller.isPlaying, isLiked = library.isLiked(h.song.id), subtitle = "«${h.line}» · ${h.song.artist}",
+            // Desde ese verso, con un segundo de aire
+            onClick = { controller.playFrom(listOf(h.song), 0, tr("Tu biblioteca"), (h.ms - 1_000).coerceAtLeast(0)) },
+            onMore = { actions.showSongOptions(h.song, null) }
         )
     }
 }

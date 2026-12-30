@@ -56,6 +56,8 @@ internal object CarArt {
     fun downloads() = of("downloads")
     /** La portada de un pódcast; las que YouTube ya no tiene se quedan en el micrófono. */
     fun podcast(cover: String?) = of("podcast", listOf(cover))
+    /** Una emisora: su nombre en grande, que es lo que se lee conduciendo. Sin nombre, solo la radio. */
+    fun station(name: String = "") = of("station", emptyList(), "t" to name)
     /** Los iconos de las pestañas, en blanco: el coche los tiñe. */
     fun icon(context: Context, id: Int): Uri = context.resources.run { Uri.parse("android.resource://${context.packageName}/${getResourceTypeName(id)}/${getResourceEntryName(id)}") }
 
@@ -99,6 +101,14 @@ internal object CarArt {
             }
             "folder" -> { c.drawColor(0xFF2A2A2A.toInt()); c.icon(context, R.drawable.ic_car_folder, .5f, color) }
             "shuffle" -> { c.drawColor(color); c.icon(context, R.drawable.ic_car_shuffle, .56f, 0xFF000000.toInt()) }
+            "station" -> {
+                c.slope(0xFF0E6377.toInt(), 0xFF2A9D8F.toInt())
+                if (text.isBlank()) c.icon(context, R.drawable.ic_car_radio, .5f)
+                else {
+                    c.save(); c.translate(-SIDE * .33f, -SIDE * .33f); c.icon(context, R.drawable.ic_car_radio, .24f); c.restore()
+                    val name = block(text, letters(context, R.font.figtree_800, 74f, listOf(text)), 3); c.write(name, SIDE - 32f - name.height)
+                }
+            }
             "liked" -> { c.slope(LikedGradientStart.toArgb(), LikedGradientEnd.toArgb()); c.icon(context, R.drawable.ic_car_heart, .46f) }
             "downloads" -> { c.slope(0xFF148A08.toInt(), 0xFF1ED760.toInt()); c.icon(context, R.drawable.ic_car_download, .5f) }
             else -> covers.firstOrNull()?.let(load)?.let { c.photo(it, all) } ?: run { c.slope(0xFF6A3BA8.toInt(), 0xFFB5479A.toInt()); c.icon(context, R.drawable.ic_car_mic, .46f) }

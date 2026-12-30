@@ -111,7 +111,7 @@ private fun openGift(g: Friends.Gift) {
         Friends.Kind.SONG, Friends.Kind.LIKE -> g.song?.let { Player.play(listOf(it), source = tr("De {0}", g.shown)) }
         Friends.Kind.LIST -> PlaylistShare.open("https://music.gomezcloud.es/p/${g.code}" + if (g.key.isEmpty()) "" else "?c=${g.key}")
         Friends.Kind.JAM -> { Nav.jamCode = g.code; Nav.go(Screen.Jam); work.launch(Dispatchers.IO) { Friends.done(g) } }
-        Friends.Kind.BLEND -> Nav.toast(tr("El Blend se abre en el móvil: te espera en Amigos"))
+        Friends.Kind.BLEND -> { Nav.blendCode = g.code; Nav.go(Screen.Blend); work.launch(Dispatchers.IO) { Friends.done(g) } }
     }
 }
 
@@ -287,6 +287,7 @@ private fun Detail(f: Friends.Friend, busy: Boolean, run: (String?, () -> String
     }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(18.dp)).background(Soft)) {
         Do(Ico.Group, tr("Escuchar juntos"), tr("Le invitas a una Jam: la cola entre los dos")) { inviteToJam(f) }
+        Do(Ico.Shuffle, tr("Mezclar vuestros gustos"), tr("Un Blend: una playlist de los dos que cambia cada día")) { Nav.blendWith = f; Nav.go(Screen.Blend) }
         if (now != null) Do(Ico.Share, tr("Mandarle lo que suena"), now.title, !busy) { run(tr("Mandada a {0}", f.shown)) { Friends.sendSong(listOf(f), now) } }
     }
     Text(tr("Dejar de ser amigos"), color = Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(50)).clickable { leaving = !leaving }.padding(12.dp))
@@ -315,7 +316,7 @@ private fun AddCard(typed: String, busy: Boolean, error: String?, onChange: (Str
     val user = Friends.codeFrom(typed) ?: Names.login(typed)
     DisposableEffect(Unit) { onDispose { Nav.textFocused = false } }
     Text(tr("Añadir a un amigo"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    BasicTextField(typed, { onChange(Friends.codeFrom(it) ?: Names.typed(it)) }, Modifier.fillMaxWidth().padding(top = 16.dp).onFocusChanged { Nav.textFocused = it.isFocused }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = Figtree), cursorBrush = SolidColor(Green),
+    BasicTextField(typed, { onChange(Friends.codeFrom(it) ?: Names.typed(it)) }, Modifier.fillMaxWidth().padding(top = 16.dp).typing(), singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = Figtree), cursorBrush = SolidColor(Green),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { if (user != null && !busy) onAdd() }),
         decorationBox = { inner -> Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f)).padding(14.dp)) { Text("@", color = Dim, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Box(Modifier.weight(1f)) { if (typed.isEmpty()) Text(tr("su.usuario"), color = Dim, fontSize = 17.sp); inner() } } })
     error?.let { Text(it, color = Bad, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }

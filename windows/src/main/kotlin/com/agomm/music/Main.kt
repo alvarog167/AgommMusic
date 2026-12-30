@@ -66,8 +66,11 @@ fun main(args: Array<String>) {
     YtSetup.init(java.io.File(AppDirs.data, "youtube.json"), Updater::youtube, Updater::verify) {}
     YouTubeMusic.init(AppDirs.base)
     Lang.init(AppDirs.data)
-    LyricsTranslator.init(AppDirs.data)
+    LyricsTranslator.init(AppDirs.data); LyricsSound.init(AppDirs.data); Lengths.init(AppDirs.data)
+    Trash.init(java.io.File(AppDirs.data, "trash.json"))
     Player.init()
+    // Para que el aleatorio deje para más tarde lo de estos días
+    kotlin.concurrent.thread(isDaemon = true) { runCatching { Shuffle.learn(PlayLog.entries(System.currentTimeMillis() - Shuffle.MEMORY).groupBy({ it.song.id }, { it.at }).mapValues { it.value.max() }) } }
     JamPc.init()
     LinkServer.start()
     openLink?.let { LinkServer.openRequest = it }
@@ -161,6 +164,7 @@ fun main(args: Array<String>) {
                 } }
             }
         }
+        if (com.agomm.music.ui.DeskLyrics.on) DeskLyricsWindow()
         if (Nav.miniPlayer) {
             val miniState = rememberWindowState(size = DpSize(400.dp, 150.dp), position = WindowPosition(androidx.compose.ui.Alignment.BottomEnd))
             Window(
@@ -198,6 +202,28 @@ fun main(args: Array<String>) {
 }
 
 
+/** La letra encima de todo: sin marco ni fondo, sin salir en la barra de tareas y sin quitarle el teclado a lo que estés haciendo. */
+@androidx.compose.runtime.Composable
+internal fun DeskLyricsWindow() {
+    val desk = com.agomm.music.ui.DeskLyrics
+    androidx.compose.ui.window.Window(
+        create = {
+            androidx.compose.ui.awt.ComposeWindow().apply {
+                type = java.awt.Window.Type.UTILITY
+                title = "AgommMusic"; isUndecorated = true; isTransparent = true; isResizable = false; isAlwaysOnTop = true; focusableWindowState = false
+                val area = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+                setSize(desk.WIDTH, desk.height)
+                location = desk.place(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration.bounds }) ?: java.awt.Point(area.x + (area.width - desk.WIDTH) / 2, area.y + area.height - desk.height - 24)
+                addComponentListener(object : java.awt.event.ComponentAdapter() { override fun componentMoved(e: java.awt.event.ComponentEvent) { if (isShowing) desk.moved(x, y) } })
+            }
+        },
+        dispose = { it.dispose() },
+        update = { w -> desk.height.let { h -> if (w.height != h) w.setBounds(w.x, w.y + w.height - h, desk.WIDTH, h) } }
+    ) {
+        com.agomm.music.ui.AgommTheme(Green) { WindowDraggableArea { com.agomm.music.ui.DeskLyricsView { desk.turn(false) } } }
+    }
+}
+
 /** Para avisar de la canción nueva (si está activado y la ventana no está delante). */
 var trayIcon: java.awt.TrayIcon? = null
 var windowFocused by androidx.compose.runtime.mutableStateOf(true)
@@ -214,10 +240,19 @@ fun notifySong(song: Song) {
 fun notifyEpisodes(new: List<Podcasts.Fresh>) {
     if (!Settings.episodeNotifications) return
     val (title, text) = newsLabel(new)
-    if (windowFocused) Nav.toast(title) else { notice = System.currentTimeMillis(); trayIcon?.displayMessage(title, text, java.awt.TrayIcon.MessageType.NONE) }
+    if (windowFocused) Nav.toast(title) else { notice = System.currentTimeMillis(); noticeTo = Screen.Podcasts; trayIcon?.displayMessage(title, text, java.awt.TrayIcon.MessageType.NONE) }
 }
-/** Cuándo salió el último aviso de episodios. */
+/** Ha sacado algo un artista que sigues. Tocar el aviso lleva al disco (o a Inicio, si son varios). */
+fun notifyDiscs(new: List<NewDiscs.New>) {
+    if (!Settings.discNotifications) return
+    val (title, text) = NewDiscs.label(new)
+    if (windowFocused) return Nav.toast(if (new.size == 1) title + ": " + text else title)
+    notice = System.currentTimeMillis(); noticeTo = new.singleOrNull()?.let { Screen.AlbumView(it.release.browseId, it.release.title, it.release.thumbnailUrl, it.artist) } ?: Screen.Home
+    trayIcon?.displayMessage(title, text, java.awt.TrayIcon.MessageType.NONE)
+}
+/** Cuándo salió el último aviso de episodios o de estrenos, y adónde lleva. */
 private var notice: Long? = null
+private var noticeTo: Screen = Screen.Podcasts
 
 /** Icono en la bandeja de Windows: reproducir/pausar, siguiente, abrir y salir. */
 private fun setupTray(onOpen: () -> Unit): java.awt.TrayIcon? {
@@ -233,14 +268,15 @@ private fun setupTray(onOpen: () -> Unit): java.awt.TrayIcon? {
     item(tr("Reproducir / Pausa")) { Player.toggle() }
     item(tr("Siguiente")) { Player.next() }
     item(tr("Anterior")) { Player.previous() }
+    item(tr("Letra en el escritorio")) { com.agomm.music.ui.DeskLyrics.turn(!com.agomm.music.ui.DeskLyrics.on) }
     item(tr("Continuar en el móvil")) { if (LinkServer.isLinked) LinkServer.handOffToPhone() }
     menu.addSeparator()
-    item(tr("Salir")) { if (Jam.active) { Jam.leave(); Thread.sleep(450) }; LinkServer.stop(); Runtime.getRuntime().halt(0) }
+    item(tr("Salir de AgommMusic")) { if (Jam.active) { Jam.leave(); Thread.sleep(450) }; LinkServer.stop(); Runtime.getRuntime().halt(0) }
     val icon = java.awt.TrayIcon(img, "AgommMusic", menu)
     icon.isImageAutoSize = true
     icon.addActionListener { javax.swing.SwingUtilities.invokeLater {
         onOpen()
-        if (System.currentTimeMillis() - (notice ?: 0) < 60_000) { Nav.nowPlaying = false; Nav.go(com.agomm.music.ui.Screen.Podcasts) }
+        if (System.currentTimeMillis() - (notice ?: 0) < 60_000) { Nav.nowPlaying = false; Nav.go(noticeTo) }
         notice = null
     } }
     java.awt.SystemTray.getSystemTray().add(icon)
@@ -266,6 +302,7 @@ internal fun shortcut(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
             Player.seek(to.coerceIn(0, (Player.durationMs - 1000).coerceAtLeast(0))); true
         }
         e.isCtrlPressed && e.key == Key.Z && !Nav.textFocused && Nav.screen != Screen.Search -> Nav.doUndo()
+        e.isCtrlPressed && e.key == Key.D -> { com.agomm.music.ui.DeskLyrics.turn(!com.agomm.music.ui.DeskLyrics.on); true }
         e.isCtrlPressed && e.key == Key.R -> { Player.cycleRepeat(); true }
         e.isCtrlPressed && e.key == Key.M -> { Player.toggleMute(); true }
         e.isCtrlPressed && e.key == Key.G -> { Player.current?.let { com.agomm.music.ui.toggleLike(it) }; true }

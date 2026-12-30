@@ -50,7 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
 import com.example.mussicbrave.Categories
+import com.example.mussicbrave.HomeRows
 import com.example.mussicbrave.CoverStyle
 import com.example.mussicbrave.recommend.DailyMix
 import com.example.mussicbrave.ui.components.shimmer
@@ -100,6 +103,7 @@ private val DiscoverColor = Color(0xFF1A6B8A)
 private val RadarColor = Color(0xFF0D8C6E)
 private val RepeatColor = Color(0xFFD7265F)
 private val RewindColor = Color(0xFFE0751A)
+private val MemoryColor = Color(0xFF7A4FBF)
 
 private fun mixCollection(mix: DailyMix) = MusicCollection.Curated(
     key = "dailymix-${mix.number}",
@@ -150,6 +154,15 @@ private fun rewindCollection(songs: List<Song>) = MusicCollection.Curated(
     style = CoverStyle(tr("Cápsula"), tr("del tiempo"), songs.firstOrNull()?.thumbnailUrl, RewindColor)
 )
 
+/** Lo que más sonaba por estas fechas, otro año. */
+private fun memoryCollection(mix: com.example.mussicbrave.recommend.NowMix) = MusicCollection.Curated(
+    key = "memory",
+    title = mix.title,
+    subtitle = mix.subtitle,
+    songs = mix.songs,
+    style = CoverStyle(tr("Por estas fechas"), mix.title.replaceFirstChar { it.lowercase() }, mix.coverUrl, MemoryColor)
+)
+
 private fun forYouCollection(songs: List<Song>) = MusicCollection.Curated(
     key = "for-you",
     title = tr("Recomendado para ti"),
@@ -197,6 +210,7 @@ fun HomeScreen(
             if (home.releaseRadar.isNotEmpty()) add(radarCollection(home.releaseRadar))
             if (home.onRepeat.isNotEmpty()) add(repeatCollection(home.onRepeat))
             if (home.repeatRewind.isNotEmpty()) add(rewindCollection(home.repeatRewind))
+            home.memory?.let { add(memoryCollection(it)) }
         }
     }
     // Si llega una lista nueva delante («Para esta tarde»), que se vea y no quede escondida a la izquierda
@@ -371,7 +385,7 @@ fun HomeScreen(
             }
 
             // ---------------- Hecho para ti (Daily Mix, Descubrimiento semanal, Radar…)
-            if (madeForYou.isNotEmpty() || recs.isLoading) {
+            if (HomeRows.shows("mixes") && (madeForYou.isNotEmpty() || recs.isLoading)) {
                 item(key = "mfy-title") { SectionTitle(tr("Hecho para ti")) }
                 item(key = "mfy") {
                     LazyRow(
@@ -397,7 +411,7 @@ fun HomeScreen(
             }
 
             // ---------------- Tu resumen (estilo Wrapped)
-            if (history.isNotEmpty()) {
+            if (history.isNotEmpty() && HomeRows.shows("stats")) {
                 item(key = "stats-card") {
                     Row(
                         Modifier
@@ -429,12 +443,12 @@ fun HomeScreen(
             }
 
             // ---------------- Tus amigos
-            if (com.example.mussicbrave.CloudAccount.email != null) item(key = "friends") {
+            if (com.example.mussicbrave.CloudAccount.email != null && HomeRows.shows("friends")) item(key = "friends") {
                 Box(Modifier.padding(top = 26.dp, bottom = 4.dp).enterAnimation("friends")) { com.example.mussicbrave.ui.FriendsStrip(actions.openFriends) }
             }
 
             // ---------------- Con tus amigos: Jam (la cola entre todos) y Blend (la mezcla de dos)
-            item(key = "together") {
+            if (HomeRows.shows("together")) item(key = "together") {
                 val jam = com.example.mussicbrave.Jam.room
                 // Cada una con dos de los colores de lo último que has puesto
                 val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -453,8 +467,52 @@ fun HomeScreen(
                     TogetherCard("Blend", tr("Tus gustos y los de un amigo"), Ico.Shuffle, colors.drop(2), Modifier.weight(1f).fillMaxHeight(), actions.openBlend)
                 }
             }
+            // ---------------- Música nueva, por el estribillo
+            if (HomeRows.shows("tasting")) item(key = "tasting") {
+                Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().enterAnimation("tasting").bounceClick(0.97f, actions.openTasting).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(Ico.Discover, null, tint = Color.White, modifier = Modifier.size(21.dp))
+                    }
+                    Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                        Text(tr("Descubre deslizando"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(tr("Música nueva, por el estribillo"), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            // ---------------- Un juego con tu música
+            if (HomeRows.shows("quiz")) item(key = "quiz") {
+                Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().enterAnimation("quiz").bounceClick(0.97f, { actions.openQuiz(null) }).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(Ico.Quiz, null, tint = Color.White, modifier = Modifier.size(21.dp))
+                    }
+                    Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                        Text(tr("Adivina la canción"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(tr("Un juego con tu música"), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
 
-            if (history.isNotEmpty()) {
+            // ---------------- Los episodios a medias y tus emisoras; con «Música» o «Favoritos», no
+            if (filter == 0) {
+                val started = com.example.mussicbrave.Podcasts.started.filter { it.on > System.currentTimeMillis() - 30 * 24 * 3600_000L }.take(8)
+                if (started.isNotEmpty() && HomeRows.shows("started")) {
+                    item(key = "started-title") { SectionTitle(tr("Seguir escuchando")) }
+                    item(key = "started") { StartedShelf(started, controller) }
+                }
+                val stations = com.example.mussicbrave.Stations.mine
+                if (stations.isNotEmpty() && HomeRows.shows("stations")) {
+                    item(key = "stations-title") { SectionTitle(tr("Tus emisoras")) }
+                    item(key = "stations") { StationShelf(stations, controller) { s -> com.example.mussicbrave.Stations.know(listOf(s)); actions.showSongOptions(s.song, null) } }
+                }
+            }
+
+            if (history.isNotEmpty() && HomeRows.shows("recent")) {
                 item(key = "recent-title") { SectionTitle(tr("Escuchado recientemente")) }
                 item(key = "recent") {
                     LazyRow(
@@ -477,7 +535,7 @@ fun HomeScreen(
             }
 
             // ---------------- Porque escuchaste…
-            home.becauseYouListened.forEach { row ->
+            if (HomeRows.shows("because")) home.becauseYouListened.forEach { row ->
                 val seed = row.seed
                 item(key = "byl-title-${seed.id}") {
                     Row(
@@ -530,7 +588,7 @@ fun HomeScreen(
             } + home.topArtists
                 .filter { it.name.lowercase() !in followedNames }
                 .map { a -> Triple(a.name, a.song.thumbnailUrl, MusicCollection.Artist(a.name, a.channelId)) }
-            if (artistCircles.isNotEmpty()) {
+            if (artistCircles.isNotEmpty() && HomeRows.shows("artists")) {
                 item(key = "artists-title") { SectionTitle(tr("Tus artistas favoritos")) }
                 item(key = "artists") {
                     LazyRow(
@@ -550,7 +608,8 @@ fun HomeScreen(
             }
 
             // ---------------- Recomendado para ti (canciones)
-            if (home.forYou.isNotEmpty()) {
+            if (!HomeRows.shows("recs")) Unit
+            else if (home.forYou.isNotEmpty()) {
                 item(key = "rec-title") {
                     SectionHeaderWithAction(tr("Recomendado para ti"), tr("Ver todo")) {
                         actions.openCollection(forYouCollection(home.forYou))
@@ -574,7 +633,7 @@ fun HomeScreen(
             }
 
             // ---------------- Fans de… también escuchan
-            home.similarArtists.forEach { group ->
+            if (HomeRows.shows("similar")) home.similarArtists.forEach { group ->
                 item(key = "sim-title-${group.artist}") { SectionTitle(tr("Fans de {0} también escuchan", group.artist)) }
                 item(key = "sim-${group.artist}") {
                     LazyRow(
@@ -593,7 +652,7 @@ fun HomeScreen(
                 }
             }
 
-            if (filter != 1 && library.playlists.isNotEmpty()) {
+            if (filter != 1 && library.playlists.isNotEmpty() && HomeRows.shows("playlists")) {
                 item(key = "pl-title") { SectionTitle(tr("Tus playlists")) }
                 item(key = "pls") {
                     LazyRow(
@@ -614,8 +673,8 @@ fun HomeScreen(
             }
 
             // ---------------- Géneros (siempre útiles, y el punto de partida si aún no has escuchado nada)
-            item(key = "genres-title") { SectionTitle(if (madeForYou.isEmpty()) tr("Empieza por un género") else tr("Explora géneros")) }
-            item(key = "genres") {
+            if (HomeRows.shows("genres")) item(key = "genres-title") { SectionTitle(if (madeForYou.isEmpty()) tr("Empieza por un género") else tr("Explora géneros")) }
+            if (HomeRows.shows("genres")) item(key = "genres") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -631,6 +690,14 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+            item(key = "rows") {
+                var choosing by remember { mutableStateOf(false) }
+                Box(Modifier.fillMaxWidth().padding(top = 26.dp), contentAlignment = Alignment.Center) {
+                    Text(tr("Elegir qué sale en Inicio"), color = SpotifyTextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = androidx.compose.ui.semantics.Role.Button) { choosing = true }.padding(horizontal = 18.dp, vertical = 12.dp))
+                }
+                if (choosing) com.example.mussicbrave.ui.HomeRowsDialog { choosing = false }
             }
         }
     }

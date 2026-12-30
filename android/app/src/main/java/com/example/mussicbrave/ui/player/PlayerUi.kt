@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui.player
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clipToBounds
@@ -103,6 +104,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.example.mussicbrave.PcLink
 import com.example.mussicbrave.Lyrics
+import com.example.mussicbrave.LyricsSound
 import com.example.mussicbrave.LyricsTranslator
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.playback.SleepTimer
@@ -159,6 +161,7 @@ fun NowPlayingScreen(
     onClose: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onPractice: () -> Unit,
     onGoToArtist: (artistName: String) -> Unit,
     onMore: (Song) -> Unit,
     onShare: (Song) -> Unit = {}
@@ -221,7 +224,7 @@ fun NowPlayingScreen(
         if (screen) ScreenCover(controller, song, lyricsOpen, maxWidth, maxHeight)
         else CoverBackdrop(song.thumbnailUrl, rememberTicker(controller.isPlaying, 10), Modifier.fillMaxSize())
         val controls by animateFloatAsState(if (awake) 1f else 0f, tween(if (awake) 180 else 700), label = "controls")
-        val p = Pieces(controller, library, song, accent, onOpenQueue, onOpenSleepTimer, onGoToArtist, onMore, onShare)
+        val p = Pieces(controller, library, song, accent, onOpenQueue, onOpenSleepTimer, onPractice, onGoToArtist, onMore, onShare)
         val setVideo = { on: Boolean -> video = on; if (!on) controller.useSongs(current = true) }
         if (wide) Wide(p, lyrics, video, controls, maxWidth, maxHeight, setVideo, onClose)
         else Tall(p, lyrics, video, screen, lyricsOpen, if (lyricsOpen) controls else 1f, { lyricsOpen = !lyricsOpen }, setVideo, onClose)
@@ -231,7 +234,7 @@ fun NowPlayingScreen(
 /** Lo que comparten las dos formas de la pantalla. */
 private class Pieces(
     val controller: PlayerController, val library: LibraryState, val song: Song, val accent: Color,
-    val onOpenQueue: () -> Unit, val onOpenSleepTimer: () -> Unit, val onGoToArtist: (String) -> Unit, val onMore: (Song) -> Unit, val onShare: (Song) -> Unit
+    val onOpenQueue: () -> Unit, val onOpenSleepTimer: () -> Unit, val onPractice: () -> Unit, val onGoToArtist: (String) -> Unit, val onMore: (Song) -> Unit, val onShare: (Song) -> Unit
 )
 
 // ---------------------------------------------------------------------- De pie
@@ -278,7 +281,7 @@ private fun Tall(
     if (video) VideoSurface(p.song, p.controller, Modifier.offset { IntOffset(coverX.roundToPx(), coverY.roundToPx()) }.size(across, high).shadow(26.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp))) { ratio = it }
     else Box(
         Modifier.graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = coverX.toPx(); translationY = coverY.toPx() }.size(big)
-            .then(if (lyricsOpen) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = toggleLyrics) else Modifier)
+            .then(if (lyricsOpen) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = toggleLyrics).semantics { contentDescription = tr("Cerrar la letra") } else Modifier)
     ) { BigCover(p, lerp(26.dp, 17.dp / scale, t), lyricsOpen, if (screen) t else 1f) }
 
     // Título: debajo de la portada, o a su lado cuando está recogida
@@ -301,7 +304,8 @@ private fun Tall(
     // Abajo: la barra de tiempo, los mandos y lo demás
     Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = with(density) { it.height.toDp() } }.graphicsLayer { alpha = controls }) {
         if (controls > 0.02f) Column(Modifier.fillMaxWidth().padding(horizontal = side), horizontalAlignment = Alignment.CenterHorizontally) {
-            PlaybackSeekBar(p.controller, p.accent)
+            if (!low) ChapterLine(p.controller, p.song)
+            if (com.example.mussicbrave.Stations.isOne(p.song.id)) OnAir(p) else PlaybackSeekBar(p.controller, p.accent)
             Spacer(Modifier.height(if (low) 0.dp else 6.dp))
             Transport(p, if (tiny) 54.dp else if (low) 62.dp else 74.dp, Modifier.fillMaxWidth())
             if (!tiny) { Spacer(Modifier.height(if (low) 8.dp else 12.dp)); Actions(p, lyricsOpen, toggleLyrics) }
@@ -319,7 +323,7 @@ private fun Wide(p: Pieces, lyrics: LyricsState, video: Boolean, controls: Float
             val media = if (video) minOf(wide * 0.52f, (high - 150.dp) * 16 / 9).coerceAtLeast(wide * 0.42f) else wide * 0.38f
             Column(Modifier.width(media).padding(top = 34.dp)) {
                 val roomy = high > 600.dp // una tablet: caben también los botones de abajo
-                val side = minOf(media, high - if (roomy) 330.dp else 240.dp).coerceAtLeast(84.dp)
+                val side = minOf(media, high - (if (roomy) 330.dp else 240.dp) - if (com.example.mussicbrave.Stations.isOne(p.song.id)) 28.dp else if (!com.example.mussicbrave.Podcasts.isEpisode(p.song.id) && rememberChapters(p.controller, p.song).isNotEmpty()) 44.dp else 0.dp).coerceAtLeast(84.dp)
                 if (video) VideoSurface(p.song, p.controller, Modifier.size(media, media * 9 / 16).shadow(26.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)))
                 else Box(Modifier.size(side)) { BigCover(p, 20.dp, false) }
                 Spacer(Modifier.height(10.dp))
@@ -328,12 +332,24 @@ private fun Wide(p: Pieces, lyrics: LyricsState, video: Boolean, controls: Float
                     LikeButton(p.library.isLiked(p.song.id), { p.library.toggleLike(p.song) }, size = 24.dp, inactiveTint = Bright)
                 }
                 if (!video) {
-                    PlaybackSeekBar(p.controller, p.accent)
+                    if (!com.example.mussicbrave.Podcasts.isEpisode(p.song.id)) ChapterLine(p.controller, p.song) // la lista entera ya está al lado
+                    if (com.example.mussicbrave.Stations.isOne(p.song.id)) OnAir(p) else PlaybackSeekBar(p.controller, p.accent)
                     Transport(p, 54.dp, Modifier.fillMaxWidth())
                     if (roomy) { Spacer(Modifier.height(14.dp)); Actions(p, false, null) }
                 }
             }
-            LyricsPane(p.controller, p.song, lyrics, (high.value * 0.075f).coerceIn(24f, 40f), 28.dp, { 0.78f }, { 1f })
+            // La radio no tiene letra: en su sitio, lo que ha ido sonando
+            if (com.example.mussicbrave.Stations.isOne(p.song.id)) androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().padding(start = 20.dp, end = 12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 56.dp, bottom = 24.dp)) {
+                val aired = com.example.mussicbrave.Stations.aired
+                if (aired.isNotEmpty()) item { Text(tr("Lo que ha sonado"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                items(aired.size, { "a" + aired[it].at }) { i -> com.example.mussicbrave.ui.screens.AiredRow(aired[i], p.onMore) }
+            }
+            else if (com.example.mussicbrave.Podcasts.isEpisode(p.song.id) && rememberChapters(p.controller, p.song).isNotEmpty()) rememberChapters(p.controller, p.song).let { all ->
+                ChapterList(p.controller, all, chapterAt(p.controller, all), Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 52.dp))
+            }
+            else LyricsPane(p.controller, p.song, lyrics, (high.value * 0.075f).coerceIn(24f, 40f), 28.dp, { 0.78f }, { 1f }, controls = controls,
+                // Que sus botones no tapen los de arriba: a su lado si caben y, si no, debajo
+                aside = if (wide > 900.dp) 46.dp else 0.dp, below = if (wide > 900.dp) 0.dp else 48.dp, lift = if (video) 76.dp else 12.dp)
         }
         TopBar(p, video, setVideo, onClose, Modifier.height(48.dp).padding(horizontal = 14.dp).graphicsLayer { alpha = controls })
         if (video && controls > 0.02f) Transport(p, 54.dp, Modifier.align(Alignment.BottomEnd).width(300.dp).padding(end = 18.dp, bottom = 10.dp).graphicsLayer { alpha = controls })
@@ -344,7 +360,8 @@ private fun Wide(p: Pieces, lyrics: LyricsState, video: Boolean, controls: Float
 @Composable
 private fun TopBar(p: Pieces, video: Boolean, setVideo: (Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier) = Box(modifier.fillMaxWidth()) {
     GlassIcon(Ico.KeyboardArrowDown, tr("Cerrar"), Modifier.align(Alignment.CenterStart), 25.dp, onClick = onClose)
-    Choice(listOf(tr("Canción"), tr("Vídeo")), if (video) 1 else 0, Modifier.align(Alignment.Center)) { setVideo(it == 1) }
+    if (com.example.mussicbrave.Stations.isOne(p.song.id)) Text(tr("Radio en directo"), color = Bright, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+    else Choice(listOf(tr("Canción"), tr("Vídeo")), if (video) 1 else 0, Modifier.align(Alignment.Center)) { setVideo(it == 1) }
     GlassIcon(Ico.MoreHoriz, tr("Opciones"), Modifier.align(Alignment.CenterEnd)) { p.onMore(p.song) }
 }
 
@@ -365,7 +382,8 @@ private fun Title(p: Pieces, size: Float, artist: Float, modifier: Modifier) = A
 ) { s ->
     Column {
         Text(s.title, color = Color.White, fontSize = size.sp, lineHeight = (size * 1.2f).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em, maxLines = 1, modifier = Modifier.basicMarquee())
-        ArtistNames(s.artist, color = Soft, fontSize = artist.sp, onArtist = p.onGoToArtist)
+        if (com.example.mussicbrave.Stations.isOne(s.id)) Text(s.artist, color = Soft, fontSize = artist.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        else ArtistNames(s.artist, color = Soft, fontSize = artist.sp, onArtist = p.onGoToArtist)
     }
 }
 
@@ -420,7 +438,8 @@ private fun BigCover(p: Pieces, corner: Dp, quiet: Boolean, seen: Float = 1f) {
             label = "cover"
         ) { s ->
             val shape = RoundedCornerShape(corner)
-            if (seen > 0f) LivingCover(s, controller, live = !quiet && seen == 1f && s.id == song.id, shape, Modifier.fillMaxSize().graphicsLayer { scaleX = rest; scaleY = rest; alpha = seen })
+            if (com.example.mussicbrave.Stations.isOne(s.id)) com.example.mussicbrave.ui.components.StationLogo(s.thumbnailUrl, Modifier.fillMaxSize().graphicsLayer { scaleX = rest; scaleY = rest }, shape)
+            else if (seen > 0f) LivingCover(s, controller, live = !quiet && seen == 1f && s.id == song.id, shape, Modifier.fillMaxSize().graphicsLayer { scaleX = rest; scaleY = rest; alpha = seen })
             else Spacer(Modifier.fillMaxSize())
         }
         if (heart.value > 0f) Icon(
@@ -455,7 +474,9 @@ private fun Transport(p: Pieces, size: Dp, modifier: Modifier) = Row(modifier, A
     // En un episodio, en lugar de aleatorio y repetir: atrás 15 s y adelante 30 s
     val episode = com.example.mussicbrave.Podcasts.isEpisode(p.song.id)
     // Aleatorio → aleatorio inteligente → apagado
-    if (episode) Jump("−15", tr("Atrás 15 segundos")) { c.seek((c.estimatedPosition() - 15f).coerceAtLeast(0f)) }
+    val fm = com.example.mussicbrave.Stations.isOne(p.song.id) // de la radio no hay nada que barajar ni que repetir
+    if (fm) Spacer(Modifier.size(48.dp))
+    else if (episode) Jump("−15", tr("Atrás 15 segundos")) { c.seek((c.estimatedPosition() - 15f).coerceAtLeast(0f)) }
     else Box(
         Modifier.size(48.dp).bounceClick(0.8f) { c.cycleShuffle() }.semantics {
             contentDescription = tr("Aleatorio")
@@ -467,11 +488,36 @@ private fun Transport(p: Pieces, size: Dp, modifier: Modifier) = Row(modifier, A
     PlayCircleButton(c.isPlaying, { c.togglePlayPause() }, size = size, containerColor = Color.White, contentColor = Color.Black)
     Skip(Ico.SkipNext, tr("Siguiente"), size) { c.next() }
     val on by animateColorAsState(if (c.repeat != Player.REPEAT_MODE_OFF) SpotifyGreen else Bright, label = "repeat")
-    if (episode) Jump("+30", tr("Adelante 30 segundos")) { c.seek((c.estimatedPosition() + 30f).coerceAtMost((c.duration - 1f).coerceAtLeast(0f))) }
+    if (fm) Spacer(Modifier.size(48.dp))
+    else if (episode) Jump("+30", tr("Adelante 30 segundos")) { c.seek((c.estimatedPosition() + 30f).coerceAtMost((c.duration - 1f).coerceAtLeast(0f))) }
     else Box(Modifier.size(48.dp).bounceClick(0.8f) { c.cycleRepeat() }.semantics {
         stateDescription = when (c.repeat) { Player.REPEAT_MODE_ONE -> tr("Solo esta canción"); Player.REPEAT_MODE_ALL -> tr("Toda la cola"); else -> tr("Desactivado") }
     }, Alignment.Center) {
         Icon(if (c.repeat == Player.REPEAT_MODE_ONE) Ico.RepeatOne else Ico.Repeat, tr("Repetir"), tint = on, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** En el sitio de la barra de tiempo, con la radio: que es en directo y qué canción dice la emisora que suena. Tocarla la busca, para guardarla. */
+@Composable
+private fun OnAir(p: Pieces) {
+    val now = com.example.mussicbrave.Stations.now; val context = LocalContext.current; val scope = rememberCoroutineScope()
+    var busy by remember(now) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f)).then(
+            if (now == null) Modifier else Modifier.clickable(enabled = !busy, onClickLabel = tr("Guardar esta canción")) {
+                busy = true
+                scope.launch {
+                    val s = com.example.mussicbrave.Stations.track(now); busy = false
+                    if (s != null) p.onMore(s) else android.widget.Toast.makeText(context, tr("No encuentro esa canción"), android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        ).padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically
+    ) {
+        val wait = p.controller.isBuffering
+        Text(if (wait) tr("Conectando…") else tr("EN DIRECTO"), color = if (p.controller.isPlaying && !wait) SpotifyGreen else Soft, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(now?.text ?: "", color = Color.White, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f).basicMarquee())
+        if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        else if (now != null) Icon(Ico.LibraryAdd, tr("Guardar esta canción"), tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -492,16 +538,18 @@ private fun Actions(p: Pieces, lyricsOpen: Boolean, toggleLyrics: (() -> Unit)?)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.08f)).padding(5.dp), Arrangement.SpaceBetween, Alignment.CenterVertically
     ) {
-        toggleLyrics?.let { GlassIcon(Ico.Lyrics, tr("Letra"), active = lyricsOpen, onClick = it) } // al lado ya se ve
+        val fm = com.example.mussicbrave.Stations.isOne(p.song.id)
+        if (!fm && !com.example.mussicbrave.Podcasts.isEpisode(p.song.id)) toggleLyrics?.let { GlassIcon(Ico.Lyrics, tr("Letra"), active = lyricsOpen, onClick = it) } // al lado ya se ve
         var sending by remember { mutableStateOf(false) }
         var choosing by remember { mutableStateOf(false) }
         val casting by com.example.mussicbrave.playback.Casting.current.collectAsState()
         if (sending) Box(Modifier.size(46.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)) }
         else GlassIcon(Ico.Cast, tr("Escuchar en otro aparato"), active = casting != null) { choosing = true }
         if (choosing) com.example.mussicbrave.ui.DevicesSheet({ sending = true; handOffToPc(context, p.controller, scope) { sending = false } }) { choosing = false }
-        if (com.example.mussicbrave.Podcasts.isEpisode(p.song.id)) SpeedButton(p.controller)
+        if (!fm && com.example.mussicbrave.Podcasts.isEpisode(p.song.id)) SpeedButton(p.controller)
+        PracticeButton(p.song, p.onPractice)
         SleepButton(timer, p.onOpenSleepTimer)
-        GlassIcon(Ico.Share, tr("Compartir")) { p.onShare(p.song) }
+        if (!fm) GlassIcon(Ico.Share, tr("Compartir")) { p.onShare(p.song) }
         GlassIcon(Ico.QueueMusic, tr("Cola"), onClick = p.onOpenQueue)
     }
 }
@@ -516,6 +564,16 @@ private fun SpeedButton(controller: PlayerController) {
     ) { Text(com.example.mussicbrave.speedLabel(now), color = if (now == 1f) Color.White else SpotifyGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
 
+/** Solo sale mientras se practica: a qué velocidad va, que se está repitiendo un trozo o que va sin la voz. */
+@Composable
+private fun PracticeButton(song: Song, onClick: () -> Unit) {
+    val s = com.example.mussicbrave.Practice.state.collectAsState().value?.takeIf { it.songId == song.id } ?: return
+    Box(Modifier.size(46.dp).bounceClick(0.85f, onClick).semantics { contentDescription = tr("Practicar") }, Alignment.Center) {
+        if (s.speed != 1f) Text(com.example.mussicbrave.ui.practiceSpeed(s.speed), color = SpotifyGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        else Icon(if (s.loops) Ico.RepeatOne else Ico.Mic, null, tint = SpotifyGreen, modifier = Modifier.size(21.dp))
+    }
+}
+
 @Composable
 private fun SleepButton(state: SleepTimer.State, onClick: () -> Unit) {
     // Minutos que quedan, refrescados cada pocos segundos
@@ -523,7 +581,8 @@ private fun SleepButton(state: SleepTimer.State, onClick: () -> Unit) {
         while (true) {
             value = when (state) {
                 is SleepTimer.State.At -> "${((state.endsAtMs - System.currentTimeMillis()) / 60_000L + 1).coerceAtLeast(1)} min"
-                SleepTimer.State.EndOfSong -> tr("Fin")
+                SleepTimer.State.EndOfSong, is SleepTimer.State.Chapter -> tr("Fin")
+                is SleepTimer.State.Songs -> "${state.left} ♪"
                 SleepTimer.State.Off -> null
             }
             delay(5_000)
@@ -539,10 +598,11 @@ private fun SleepButton(state: SleepTimer.State, onClick: () -> Unit) {
 
 /** La letra: al compás si se conocen los tiempos. Tocar una frase salta a ella; mantenerla pulsada la comparte. */
 @Composable
-internal fun LyricsPane(controller: PlayerController, song: Song, state: LyricsState, size: Float, side: Dp, bottom: () -> Float, end: () -> Float, share: Boolean = true, controls: Float = 1f) {
+internal fun LyricsPane(controller: PlayerController, song: Song, state: LyricsState, normal: Float, side: Dp, bottom: () -> Float, end: () -> Float, share: Boolean = true, controls: Float = 1f, aside: Dp = 0.dp, below: Dp = 0.dp, lift: Dp = 0.dp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val size = normal * LyricsSize.scale
     val look = remember(size, side) {
         LyricsLook(TextStyle(fontFamily = AppFont, fontSize = size.sp, lineHeight = (size * 1.2f).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.015).em), gap = (size * 0.8f).dp, anchor = 0.26f, side = side)
     }
@@ -550,15 +610,30 @@ internal fun LyricsPane(controller: PlayerController, song: Song, state: LyricsS
         val found = (state as? LyricsState.Loaded)?.lyrics
         val on = LyricsTranslator.active && share
         var working by remember { mutableStateOf(false) }
-        val l by produceState(found, found, on) {
-            value = found
+        val readable = remember(found) { LyricsSound.offered(found) }; val sound = LyricsSound.on && readable
+        fun said(l: Lyrics) = if (sound) LyricsSound.add(l) else l
+        val l by produceState(found, found, on, sound) {
+            value = found?.let(::said)
             if (found == null || !on) { working = false; return@produceState }
             working = true
-            value = LyricsTranslator.add(song.id, found) ?: found.also { android.widget.Toast.makeText(context, tr("No se ha podido traducir la letra"), android.widget.Toast.LENGTH_SHORT).show() }
+            value = LyricsTranslator.add(song.id, found)?.let(::said) ?: said(found).also { android.widget.Toast.makeText(context, tr("No se ha podido traducir la letra"), android.widget.Toast.LENGTH_SHORT).show() }
             working = false
         }
         Lyric(l, state, look, size, side, bottom, end, controller, song, share)
-        if (share && LyricsTranslator.offered && found != null && controls > 0.02f) Box(Modifier.align(Alignment.TopEnd).padding(end = (side - 6.dp).coerceAtLeast(8.dp)).graphicsLayer { alpha = controls }) {
+        var adjusting by remember { mutableStateOf(false) }
+        if (share && found != null && adjusting && controls > 0.02f) LyricsAdjust(song, found.isSynced, { controller.duration }, SpotifyGreen, { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() },
+            // Tumbado va abajo: arriba taparía justo el verso que se está ajustando
+            (if (lift > 0.dp) Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = lift) else Modifier.align(Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 54.dp)).widthIn(max = 440.dp).graphicsLayer { alpha = controls })
+        if (share && found != null && controls > 0.02f) Row(Modifier.align(Alignment.TopEnd).padding(top = below, end = (side - 6.dp).coerceAtLeast(8.dp) + aside).graphicsLayer { alpha = controls }, Arrangement.spacedBy(8.dp)) {
+            if (found.isSynced) {
+                val floating = com.example.mussicbrave.ui.FloatLyrics.on; val turn = com.example.mussicbrave.ui.floatLyricsSwitch()
+                GlassIcon(Ico.DeskLyrics, if (floating) tr("Quitar la letra flotante") else tr("Letra flotante"), active = floating) {
+                    turn(!floating); if (com.example.mussicbrave.ui.FloatLyrics.on) android.widget.Toast.makeText(context, tr("Sal de la app y la letra va contigo"), android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            GlassIcon(Ico.Tune, tr("Ajustar la letra"), active = adjusting) { adjusting = !adjusting }
+            if (readable) GlassIcon(Ico.Pronounce, if (sound) tr("Quitar la pronunciación") else tr("Cómo se pronuncia"), active = sound) { LyricsSound.turn(!sound) }
+            if (!LyricsTranslator.offered) return@Row
             if (working) Box(Modifier.size(46.dp), Alignment.Center) { CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)) }
             else GlassIcon(Ico.Translate, if (on) tr("Quitar la traducción") else tr("Traducir la letra"), active = on) { LyricsTranslator.turn(!on) }
         }

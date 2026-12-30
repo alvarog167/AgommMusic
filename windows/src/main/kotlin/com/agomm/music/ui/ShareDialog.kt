@@ -1,5 +1,7 @@
 package com.agomm.music.ui
 
+import androidx.compose.foundation.selection.toggleable
+import com.agomm.music.formatTime
 import com.agomm.music.tr
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
@@ -103,6 +105,9 @@ object ShareImages {
 @Composable
 fun ShareDialog(what: ToShare, onDismiss: () -> Unit) = Dialog(onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
     val image by produceState<ImageBitmap?>(null, what) { value = what.song?.let { ShareImages.song(it) } ?: ShareImages.playlist(what.title, what.songs) }
+    // La que suena se puede mandar desde donde va
+    val at = remember { if (what.song != null && what.song.id == com.agomm.music.Player.current?.id && !com.agomm.music.SoundCloud.isOne(what.song.id)) com.agomm.music.Player.positionMs.takeIf { it >= 5_000 } else null }
+    var fromHere by remember { mutableStateOf(false) }
     var links by remember { mutableStateOf(what.song?.let { PlaylistShare.Links(SongLink.of(it), null) }) }
     var loading by remember { mutableStateOf(what.song == null && Account.email != null) }
     LaunchedEffect(what) {
@@ -115,22 +120,26 @@ fun ShareDialog(what: ToShare, onDismiss: () -> Unit) = Dialog(onDismiss, androi
     ShareView(what.title, what.song?.artist ?: songsLabel(what.songs.size), image, loading, links?.collab != null,
         onLink = {
             val l = links
-            SharedPlaylist.copyToClipboard(when { what.song != null -> "${what.title} · ${what.song.artist}\n${l!!.url}"; l != null -> PlaylistShare.listenText(what.title, what.songs.size, l.url); else -> SharedPlaylist.buildLink(what.title, what.songs) })
+            SharedPlaylist.copyToClipboard(when { what.song != null -> "${what.title} · ${what.song.artist}\n${SongLink.of(what.song, if (fromHere) at ?: 0 else 0)}"; l != null -> PlaylistShare.listenText(what.title, what.songs.size, l.url); else -> SharedPlaylist.buildLink(what.title, what.songs) })
             Nav.toast(tr("Enlace copiado: pégalo en WhatsApp o donde quieras")); onDismiss()
         },
         onImage = { image?.let { ShareImages.copy(it); Nav.toast(tr("Imagen copiada: pégala en el chat")); onDismiss() } },
         onCollab = { links?.collab?.let { SharedPlaylist.copyToClipboard(PlaylistShare.collabText(what.title, it)); Nav.toast(tr("Invitación copiada: quien la abra podrá añadir y quitar canciones")); onDismiss() } },
-        onSend = if (loading || links == null) null else ({ f -> if (what.song != null) com.agomm.music.Friends.sendSong(listOf(f), what.song) else com.agomm.music.Friends.sendList(listOf(f), what.title, what.songs.size, links!!.url) }))
+        onSend = if (loading || links == null) null else ({ f -> if (what.song != null) com.agomm.music.Friends.sendSong(listOf(f), what.song) else com.agomm.music.Friends.sendList(listOf(f), what.title, what.songs.size, links!!.url) }), at?.let(::formatTime), fromHere, { fromHere = !fromHere })
 }
 
 @Composable
-internal fun ShareView(title: String, subtitle: String, image: ImageBitmap?, loading: Boolean, collab: Boolean, onLink: () -> Unit, onImage: () -> Unit, onCollab: () -> Unit, onSend: ((com.agomm.music.Friends.Friend) -> String?)? = null) =
+internal fun ShareView(title: String, subtitle: String, image: ImageBitmap?, loading: Boolean, collab: Boolean, onLink: () -> Unit, onImage: () -> Unit, onCollab: () -> Unit, onSend: ((com.agomm.music.Friends.Friend) -> String?)? = null, /** «1:23», si se puede mandar desde ahí. */ from: String? = null, fromOn: Boolean = false, onFrom: () -> Unit = {}) =
     Row(Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFF181818)).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(234.dp, 416.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.06f))) { Crossfade(image) { i -> if (i != null) Image(i, null, Modifier.fillMaxSize()) } }
         Column(Modifier.width(250.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, color = Color.White, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = TextSub, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 14.dp))
             ShareButton(Ico.Link, if (loading) tr("Preparando…") else tr("Copiar enlace"), true) { if (!loading) onLink() }
+            if (from != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).toggleable(fromOn, role = androidx.compose.ui.semantics.Role.Checkbox) { onFrom() }.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.Center, Alignment.CenterVertically) {
+                Icon(Ico.CheckCircle, null, tint = if (fromOn) Green else TextSub, modifier = Modifier.size(18.dp))
+                Text(tr("Que empiece en {0}", from), color = if (fromOn) Color.White else TextSub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            }
             ShareButton(Ico.Image, tr("Copiar imagen"), false, onImage)
             if (collab) ShareButton(Ico.GroupAdd, tr("Invitar a colaborar"), false, onCollab)
             onSend?.let { SendRow(tr("Mandar a un amigo"), Modifier.padding(top = 10.dp), it) }

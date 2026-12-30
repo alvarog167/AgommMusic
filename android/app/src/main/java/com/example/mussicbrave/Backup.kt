@@ -17,7 +17,7 @@ import java.io.File
  * Copia de seguridad de tu biblioteca en un archivo (.json) que guardas donde quieras
  * (Drive, Descargas, WhatsApp…). Incluye playlists, me gusta, historial, tus escuchas (de las que
  * salen las recomendaciones), lo que marcaste como "no me interesa", artistas seguidos,
- * búsquedas recientes, carpetas y ajustes. No incluye el audio descargado (pesa mucho y se vuelve a bajar).
+ * búsquedas recientes, carpetas, momentos, recortes, notas y ajustes. No incluye el audio descargado (pesa mucho y se vuelve a bajar).
  */
 object Backup {
 
@@ -57,7 +57,7 @@ object Backup {
     }
 
     private fun build(context: Context): Pair<String, Summary> {
-        PlaylistDatabaseHelper(context).setHidden(Hidden.all.map { HiddenItem(type(it), it.key, it.label, it.at) })
+        PlaylistDatabaseHelper(context).setHidden(Hidden.all.filter { it.until == 0L }.map { HiddenItem(type(it), it.key, it.label, it.at) })
         val db = PlaylistDatabaseHelper(context).readableDatabase
         val root = JSONObject().put("format", FORMAT).put("version", VERSION).put("createdAt", System.currentTimeMillis())
         val tables = JSONObject()
@@ -87,9 +87,10 @@ object Backup {
         }
         root.put("prefs", prefs)
         // Cada playlist, por su número en esta copia: su id de la cuenta puede ser otro al restaurar en otro móvil
-        val inside = Folders.placed(); val where = JSONObject(); val pinned = JSONObject(); val faces = JSONObject()
-        PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) -> inside[uid]?.let { where.put(id.toString(), it) }; if (Pins.has(uid)) pinned.put(id.toString(), true); Faces.of(uid)?.let { faces.put(id.toString(), it) } }
-        root.put("folders", JSONObject().apply { Folders.all.forEach { put(it.id, it.name) } }).put("placed", where).put("pinned", pinned).put("faces", faces)
+        val inside = Folders.placed(); val where = JSONObject(); val pinned = JSONObject(); val faces = JSONObject(); val abouts = JSONObject()
+        PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) -> inside[uid]?.let { where.put(id.toString(), it) }; if (Pins.has(uid)) pinned.put(id.toString(), true); Faces.of(uid)?.let { faces.put(id.toString(), it) }; Notes.ofList(uid)?.let { abouts.put(id.toString(), it) } }
+        root.put("folders", JSONObject().apply { Folders.all.forEach { put(it.id, it.name) } }).put("placed", where).put("pinned", pinned).put("faces", faces).put("abouts", abouts)
+        root.put("marks", Extras.pack(Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION))
 
         return root.toString() to Summary(counts["playlists"] ?: 0, counts["liked_songs"] ?: 0, counts["play_events"] ?: 0)
     }
@@ -260,8 +261,10 @@ object Backup {
                 Folders.put(uid, inside.optString(id.toString()).ifEmpty { null })
                 root.optJSONObject("pinned")?.let { Pins.set(uid, it.has(id.toString())) }
                 root.optJSONObject("faces")?.let { Faces.set(uid, it.optString(id.toString()).ifEmpty { null }) }
+                root.optJSONObject("abouts")?.optString(id.toString())?.ifEmpty { null }?.let { Notes.set(Notes.key(uid), it) }
             }
         }
+        root.optJSONObject("marks")?.let { Extras.unpack(it, true, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION) }
         // Las recomendaciones guardadas eran de la biblioteca anterior: se recalculan
         File(context.filesDir, "home_recs.json").delete()
         val t = root.optJSONObject("tables")

@@ -57,6 +57,7 @@ fun PickBar(list: String, songs: List<Song>, shown: List<String>, playlistId: Lo
             Spacer(Modifier.width(8.dp))
             HoverIcon(Ico.SkipNext, tr("Reproducir a continuación"), size = 22.dp) { Player.playNext(songs); done(tr("Suenan a continuación: {0}", songsLabel(songs.size))) }
             HoverIcon(Ico.QueueMusic, tr("Añadir a la cola"), size = 22.dp) { Player.addToQueue(songs); done(tr("A la cola: {0}", songsLabel(songs.size))) }
+            HoverIcon(Ico.Radio, tr("Escuchar algo parecido a estas"), size = 22.dp) { done(tr("Buscando canciones parecidas…")); Player.playLike(songs) }
             HoverIcon(Ico.PlaylistAdd, tr("Añadir a playlist"), size = 22.dp) { Nav.addToPlaylist = songs }
             val liked = songs.all { LibraryStore.isLiked(it.id) }
             HoverIcon(if (liked) Ico.Favorite else Ico.FavoriteBorder, if (liked) tr("Quitar de Tus me gusta") else tr("Guardar en Tus me gusta"), size = 21.dp, active = liked) {

@@ -193,7 +193,8 @@ fun Artwork(
             Icon(Ico.MusicNote, contentDescription = null, tint = SpotifyTextSubdued)
         } else {
             val zoom = if (isLetterboxed(url)) 1.34f else 1f
-            val fallbackPainter = fallbackUrl?.let { rememberAsyncImagePainter(it) }
+            // La grande no existe para todas: sin otra que poner, la de siempre
+            val fallbackPainter = (fallbackUrl ?: url.takeIf { "sddefault" in it }?.replace("sddefault", "hqdefault"))?.let { rememberAsyncImagePainter(it) }
             AsyncImage(
                 model = url,
                 contentDescription = null,
@@ -208,6 +209,16 @@ fun Artwork(
                     }
             )
         }
+    }
+}
+
+/** El logotipo de una emisora: entero (muchos son apaisados) y, si no tiene o no se puede cargar, el icono de la radio. */
+@Composable
+fun StationLogo(url: String, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(10.dp)) {
+    var ready by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier.clip(shape).background(if (ready) Color.White else Color(0xFF17404F)), contentAlignment = Alignment.Center) {
+        if (!ready) Icon(Ico.Radio, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.fillMaxSize(0.42f))
+        if (url.isNotEmpty()) AsyncImage(url, null, contentScale = ContentScale.Fit, onSuccess = { ready = true }, modifier = Modifier.fillMaxSize())
     }
 }
 

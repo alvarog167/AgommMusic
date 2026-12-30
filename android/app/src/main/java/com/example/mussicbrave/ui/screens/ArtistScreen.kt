@@ -1,5 +1,7 @@
 package com.example.mussicbrave.ui.screens
 
+import com.example.mussicbrave.ui.components.LocalDownloadedSongs
+import com.example.mussicbrave.ui.heard
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedVisibility
@@ -137,6 +139,12 @@ fun ArtistScreen(
         }.orEmpty()
     }
     var showAllPopular by remember { mutableStateOf(false) }
+    // «Tú y Queen»: lo tuyo de este artista
+    val downloaded = LocalDownloadedSongs.current
+    val fan by produceState<com.example.mussicbrave.Fan.With?>(null, name, library.version, library.liked.size) {
+        val liked = library.liked
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.mussicbrave.Fan.of(name, library.db.heard(), liked + library.db.getAllPlaylistSongs() + downloaded, com.example.mussicbrave.recommend.Taste::trackKey) }
+    }
 
     // Toda la música del artista: se carga en segundo plano y la lista se va llenando
     val channelId = loaded?.page?.channelId
@@ -146,10 +154,12 @@ fun ArtistScreen(
     var releases by remember(artist.key) { mutableStateOf<List<AlbumInfo>>(emptyList()) }
     // "A los fans también les gusta" (artistas parecidos, de YouTube Music)
     val context = androidx.compose.ui.platform.LocalContext.current
+    var bio by remember(artist.key) { mutableStateOf<com.example.mussicbrave.Bio?>(null) }
     val similar by produceState(emptyList<com.example.mussicbrave.recommend.RelatedArtist>(), channelId) {
         if (channelId != null) {
             com.example.mussicbrave.recommend.YouTubeMusic.init(context)
             value = com.example.mussicbrave.recommend.YouTubeMusic.artistReleases(channelId)?.similar.orEmpty()
+            bio = com.example.mussicbrave.recommend.YouTubeMusic.bio(channelId)?.takeIf { it.text.isNotEmpty() }
         }
     }
     LaunchedEffect(channelId) {
@@ -182,7 +192,7 @@ fun ArtistScreen(
     val playPopular: () -> Unit = {
         when {
             isThisSource -> controller.togglePlayPause()
-            popular.isNotEmpty() -> actions.play(popular, if (controller.shuffle) popular.indices.random() else 0, source)
+            popular.isNotEmpty() -> actions.play(popular, if (controller.shuffle) com.example.mussicbrave.Shuffle.start(popular) else 0, source)
         }
     }
 
@@ -328,6 +338,7 @@ fun ArtistScreen(
                 }
                 is ArtistLoad.Loaded -> {
                     val page = state.page
+                    fan?.takeIf { it.worth }?.let { f -> item(key = "fan") { FanCard(f, Modifier.animateItem()) { actions.openCollection(MusicCollection.Curated("mine-" + f.name, tr("Tú y {0}", f.name), f.more() ?: f.name, f.songs)) } } }
                     if (popular.isNotEmpty()) {
                         item(key = "popular-title") { SectionTitle(tr("Populares")) }
                         val shown = if (showAllPopular) popular.take(10) else popular.take(5)
@@ -524,6 +535,11 @@ fun ArtistScreen(
                         }
                     }
 
+                    bio?.let { b ->
+                        item(key = "bio-title") { SectionTitle(tr("Sobre {0}", artist.name.ifBlank { page.name })) }
+                        item(key = "bio") { Box(Modifier.padding(horizontal = 16.dp)) { com.example.mussicbrave.ui.BioView(b, SpotifyGreen) { com.example.mussicbrave.ui.Legal.open(context, it) } } }
+                    }
+
                     if (similar.isNotEmpty()) {
                         item(key = "similar-title") { SectionTitle(tr("A los fans también les gusta")) }
                         item(key = "similar") {
@@ -593,6 +609,22 @@ fun ArtistScreen(
                     modifier = Modifier.padding(end = 10.dp)
                 )
             }
+        }
+    }
+}
+
+/** Lo que tienes de un artista y lo que lo has escuchado; al tocarla, sus canciones. */
+@Composable
+private fun FanCard(fan: com.example.mussicbrave.Fan.With, modifier: Modifier, onOpen: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).bounceClick(0.97f, onOpen).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.07f)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Artwork(fan.songs.first().thumbnailUrl, Modifier.size(56.dp), RoundedCornerShape(8.dp))
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            Text(tr("Tú y {0}", fan.name), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(fan.line(), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            fan.more()?.let { Text(it, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

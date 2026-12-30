@@ -156,7 +156,7 @@ fun MiniPlayer(
                             (scaleOut(targetScale = 0.6f) + fadeOut(tween(150)))
                     },
                     label = "miniArt"
-                ) { url -> Artwork(url, Modifier.size(46.dp), RoundedCornerShape(8.dp)) }
+                ) { url -> if (com.example.mussicbrave.Stations.isOne(song.id)) com.example.mussicbrave.ui.components.StationLogo(url, Modifier.size(46.dp), RoundedCornerShape(8.dp)) else Artwork(url, Modifier.size(46.dp), RoundedCornerShape(8.dp)) }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -168,7 +168,7 @@ fun MiniPlayer(
                         modifier = Modifier.basicMarquee()
                     )
                     Text(
-                        song.artist,
+                        com.example.mussicbrave.Stations.now?.text?.takeIf { com.example.mussicbrave.Stations.isOne(song.id) } ?: song.artist,
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 12.sp,
                         maxLines = 1,

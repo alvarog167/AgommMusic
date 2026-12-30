@@ -58,7 +58,7 @@ fun main(args: Array<String>) {
     say("pon algo tranquilo para estudiar").let { ok("música para un momento", it.ok && Player.queue.size > 5, "${it.show} ${it.say} · ${Voice.orders("pon algo tranquilo para estudiar")[0].ask}") }
     say("pon el disco Motomami de Rosalía").let { ok("un disco", Player.queueSource.uppercase().startsWith("MOTOMAMI"), it.show + " de " + runBlocking { YouTubeMusic.searchAlbums("motomami rosalia").map { r -> r.title to YouTubeMusic.albumArtists[r.browseId] } }) }
 
-    say("pon a velocidad uno y medio").let { ok("la música va siempre a la suya", !it.ok && Podcasts.speed == 1f, it.say) }
+    say("pon a velocidad uno y medio").let { ok("la velocidad de una canción no es la de los pódcasts", it.ok && Podcasts.speed == 1f, it.say) }; say("velocidad normal")
     say("pon el pódcast La Ruina").let { ok("un pódcast", Podcasts.isEpisode(Player.current?.id), it.show + it.say) }
     say("pon la velocidad a uno y medio").let { ok("más rápido", Podcasts.speed == 1.5f, it.show + it.say) }
     fun at(): Long { var ms = 0L; invokeAndWait { ms = Player.positionMs }; return ms }

@@ -45,19 +45,22 @@ private class Period(val now: YearRecap, val before: Long, val fromPhone: Boolea
 /** «Tu resumen»: lo que has escuchado últimamente y tus años. */
 @Composable
 fun StatsScreen() {
-    var period by remember { mutableStateOf(0) } // los mismos periodos que en el móvil
+    var period by remember { mutableStateOf(1) } // los mismos periodos que en el móvil
     val data by produceState<Period?>(null, PlayLog.version, period) {
         value = withContext(Dispatchers.IO) {
             val all = PlayLog.entries(0); val t = System.currentTimeMillis()
-            val length = when (period) { 0 -> 28L; 1 -> 182L; else -> 0L } * 24 * 3600_000
+            val length = when (period) { 0 -> 7L; 1 -> 28L; 2 -> 182L; else -> 0L } * 24 * 3600_000
             val list = if (length == 0L) all else all.filter { it.at >= t - length }
             // Si en el PC aún hay poco, contamos también lo último escuchado en el móvil (unos 3 min por canción)
-            val phone = list.size < 15 && PlayLog.phoneKnown() <= 0 && LibraryStore.history.isNotEmpty()
+            val phone = period > 0 && list.size < 15 && PlayLog.phoneKnown() <= 0 && LibraryStore.history.isNotEmpty()
             val shown = if (phone) list + LibraryStore.history.map { PlayLog.Entry(it, 0L, 180_000L) } else list
             // Solo se compara si ya se escuchaba antes de ese periodo
             val before = if (length == 0L || all.none { it.at < t - 2 * length }) 0L else all.filter { it.at in (t - 2 * length) until (t - length) }.sumOf { it.listenedMs } / 60_000
             Period(YearRecap.of(0, shown), before, phone, YearRecap.years(all).map { YearRecap.compute(it, all) })
         }
+    }
+    val feats by produceState(emptyList<com.agomm.music.Feats.Feat>(), PlayLog.version) {
+        value = withContext(Dispatchers.IO) { com.agomm.music.Feats.of(heard(), com.agomm.music.Taste::trackKey, { com.agomm.music.Taste.artistKey(it.artist) }) }
     }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -79,7 +82,7 @@ fun StatsScreen() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Tu resumen"), color = TextMain, fontSize = 34.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
                 Row(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.28f)).padding(4.dp)) {
-                    listOf(tr("4 semanas"), tr("6 meses"), tr("Siempre")).forEachIndexed { i, label ->
+                    listOf(tr("7 días"), tr("4 semanas"), tr("6 meses"), tr("Siempre")).forEachIndexed { i, label ->
                         Text(label, color = if (period == i) Color.Black else TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(if (period == i) Color.White else Color.Transparent).clickable { period = i }.padding(horizontal = 18.dp, vertical = 8.dp))
                     }
@@ -108,7 +111,7 @@ fun StatsScreen() {
                     Title(tr("Tus canciones"))
                     songs.forEachIndexed { i, s -> SongRow(s, i + 1, onPlay = { Player.play(songs, i, source = tr("Tu resumen")) }) }
                     if (d.now.playlist.size > 4) PillButton(tr("Guardar las {0} primeras como playlist", d.now.playlist.size), filled = false, modifier = Modifier.padding(top = 12.dp)) {
-                        val name = tr("Mis más escuchadas · {0}", listOf(tr("4 semanas"), tr("6 meses"), tr("siempre"))[period])
+                        val name = tr("Mis más escuchadas · {0}", listOf(tr("7 días"), tr("4 semanas"), tr("6 meses"), tr("siempre"))[period])
                         val id = LibraryStore.createPlaylist(name)
                         LibraryStore.addManyToPlaylist(id, d.now.playlist)
                         Nav.go(Screen.PlaylistView(id)); Nav.toast(tr("Playlist \"{0}\" creada", name))
@@ -119,6 +122,10 @@ fun StatsScreen() {
                     HourDial(d.now.hours, YearRecap.parts[d.now.moment], Green, Figtree, Modifier.padding(top = 10.dp).fillMaxWidth().aspectRatio(1f))
                     Text(tr("Eres {0}", momentNames[d.now.moment]), color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
                 }
+            }
+            if (feats.any { it.level > 0 }) {
+                Title(tr("Tus logros"))
+                BoxWithConstraints { FeatsView(feats, Green, (maxWidth / 210.dp).toInt().coerceIn(2, 5)) }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -136,7 +143,7 @@ private fun Minutes(d: Period, period: Int) = Box(Modifier.padding(top = 30.dp).
     // Si no caben al lado (con un panel abierto), los otros números van debajo
     FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 16.dp), Arrangement.SpaceBetween, Arrangement.spacedBy(18.dp), Alignment.Bottom) {
         Column(Modifier.widthIn(max = 480.dp)) {
-            Text(if (d.fromPhone) tr("Lo que has escuchado últimamente en el PC y en el móvil") else listOf(tr("Las últimas 4 semanas"), tr("Los últimos 6 meses"), tr("Desde siempre"))[period], color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (d.fromPhone) tr("Lo que has escuchado últimamente en el PC y en el móvil") else listOf(tr("Los últimos 7 días"), tr("Las últimas 4 semanas"), tr("Los últimos 6 meses"), tr("Desde siempre"))[period], color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(nice(n.toLong()), color = Color.White, fontSize = 104.sp, lineHeight = 112.sp, letterSpacing = (-3).sp, fontWeight = FontWeight.Black, modifier = Modifier.alignByBaseline())
                 Text(tr("minutos"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, softWrap = false, modifier = Modifier.padding(start = 14.dp).alignByBaseline())

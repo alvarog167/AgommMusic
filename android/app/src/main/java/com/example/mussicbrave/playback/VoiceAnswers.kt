@@ -8,9 +8,13 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import com.example.mussicbrave.Ask
 import com.example.mussicbrave.Lang
+import com.example.mussicbrave.Lengths
 import com.example.mussicbrave.PlaylistDatabaseHelper
 import com.example.mussicbrave.Podcasts
 import com.example.mussicbrave.Song
+import com.example.mussicbrave.SongStory
+import com.example.mussicbrave.recommend.Taste
+import com.example.mussicbrave.ui.heard
 import com.example.mussicbrave.Voice
 import com.example.mussicbrave.recommend.TasteEngine
 import com.example.mussicbrave.recommend.YouTubeMusic
@@ -31,7 +35,9 @@ import kotlin.math.roundToInt
 @OptIn(UnstableApi::class)
 internal class VoiceAnswers(private val context: Context, private val db: PlaylistDatabaseHelper, private val finder: VoiceFinder) {
     private val player get() = PlaybackService.live
-    private val song: Song? get() = CarQueue.current()
+    /** La que dice la radio, si la pregunta es sobre ella. */
+    var onAir: Song? = null
+    private val song: Song? get() = onAir ?: CarQueue.current()
 
     /** null: no suena nada de lo que hablar. */
     suspend fun to(a: Ask): String? = when (a.what) {
@@ -41,14 +47,20 @@ internal class VoiceAnswers(private val context: Context, private val db: Playli
         "likes" -> withContext(Dispatchers.IO) { db.getLikedSongs().size }.let { n -> if (n == 0) tr("Todavía no tienes canciones en Tus me gusta") else if (n == 1) tr("Tienes una canción en Tus me gusta") else tr("Tienes {0} canciones en Tus me gusta", n) }
         "downloads" -> OfflineDownloads.music.size.let { n -> if (n == 0) tr("No tienes canciones descargadas") else if (n == 1) tr("Tienes una canción descargada") else tr("Tienes {0} canciones descargadas", n) }
         "lists" -> lists()
-        "count" -> finder.playlist(a.by)?.let { p -> if (p.songsCount == 0) tr("«{0}» está vacía", p.name) else if (p.songsCount == 1) tr("«{0}» tiene una canción", p.name) else tr("«{0}» tiene {1} canciones", p.name, p.songsCount) } ?: tr("No tienes ninguna playlist que se llame «{0}»", Voice.written(a.by, a.by))
-        "queue" -> CarQueue.upcoming().size.let { n -> if (n == 0) tr("No hay nada más en la cola") else if (n == 1) tr("Queda una canción en la cola") else tr("Quedan {0} canciones en la cola", n) }
+        "count" -> finder.playlist(a.by)?.let { p -> if (p.songsCount == 0) tr("«{0}» está vacía", p.name) else if (p.songsCount == 1) tr("«{0}» tiene una canción", p.name) else tr("«{0}» tiene {1} canciones", p.name, p.songsCount) + Lengths.told(withContext(Dispatchers.IO) { db.getSongsForPlaylist(p.id) }) } ?: tr("No tienes ninguna playlist que se llame «{0}»", Voice.written(a.by, a.by))
+        "queue" -> CarQueue.upcoming().let { l -> val n = l.size; if (n == 0) tr("No hay nada más en la cola") else if (n == 1) tr("Queda una canción en la cola") else tr("Quedan {0} canciones en la cola", n) + (player?.takeIf { it.repeatMode == androidx.media3.common.Player.REPEAT_MODE_OFF && it.duration > 0 }?.let { Lengths.told(l, (it.duration - it.currentPosition).coerceAtLeast(0)) } ?: "") }
         "next" -> if (player == null) null else CarQueue.upcoming().firstOrNull()?.let { tr("Después viene «{0}», de {1}", title(it), by(it)) } ?: tr("No hay nada más en la cola")
         "coming" -> CarQueue.upcoming().take(3).let { all -> if (all.size < 2) to(a.copy(what = "next")) else tr("Después vienen {0}", both(all.map { quoted(title(it)) })) }
         "prev" -> before()?.let { tr("Antes ha sonado «{0}», de {1}", title(it), by(it)) } ?: tr("No me consta que haya sonado nada antes")
         "alarm" -> MusicAlarm.next(context)?.let { tr("Tu próxima alarma es {0}", day(it.second)) } ?: tr("No tienes ninguna alarma puesta")
         "topsong", "topartist", "minutes" -> listened(a.what, a.by)
         "times" -> times(a.by)
+        "fan" -> withContext(Dispatchers.IO) { com.example.mussicbrave.Fan.told(a.by, db.heard(0, 200_000), com.example.mussicbrave.recommend.Taste::trackKey) }
+        "first", "last" -> song?.let { s ->
+            val now = System.currentTimeMillis() - (player?.currentPosition ?: 0) - 60_000
+            val story = withContext(Dispatchers.IO) { SongStory.of(s, db.heard().filter { it.at < now }, Taste::trackKey) }
+            SongStory.since(story, a.what == "last")
+        }
         "liked" -> song?.let { if (db.isSongLiked(it.id)) tr("Sí, está en Tus me gusta") else tr("No, no está en Tus me gusta") }
         "kept" -> song?.let { if (OfflineDownloads.isDownloaded(it.id)) tr("Sí, la tienes descargada") else tr("No, no la tienes descargada") }
         "where" -> song?.let { s ->
@@ -78,6 +90,8 @@ internal class VoiceAnswers(private val context: Context, private val db: Playli
                     else -> tr("Es del disco «{0}», de {1}", name, r.year)
                 }
             }
+            "writer" -> com.example.mussicbrave.Credits.writers(if (show == null && !com.example.mussicbrave.SoundCloud.isOne(s.id)) YouTubeMusic.credits(s) else null).let { n -> if (n.isEmpty()) tr("No sé quién la escribió") else if (n.size == 1) tr("La escribió {0}", n[0]) else tr("La escribieron {0}", both(n)) }
+            "producer" -> com.example.mussicbrave.Credits.producers(if (show == null && !com.example.mussicbrave.SoundCloud.isOne(s.id)) YouTubeMusic.credits(s) else null).let { n -> if (n.isEmpty()) tr("No sé quién la produjo") else if (n.size == 1) tr("La produjo {0}", n[0]) else tr("La produjeron {0}", both(n)) }
             "year" -> (if (show == null) YouTubeMusic.about(s)?.year else null)?.let { tr("Es de {0}", it) } ?: tr("No sé de qué año es")
             else -> tr("Suena «{0}», de {1}", title(s), by(s))
         }
@@ -86,7 +100,7 @@ internal class VoiceAnswers(private val context: Context, private val db: Playli
     /** Cuántas veces has oído una canción o a un artista; sin decir cuál, la que suena. null: no suena nada. */
     private suspend fun times(what: String): String? {
         val now = if (what.isEmpty()) song ?: return null else null
-        val heard = withContext(Dispatchers.IO) { db.getPlayEvents(0, 200_000) }.map { it.song }
+        val heard = withContext(Dispatchers.IO) { db.heard(0, 200_000) }.map { it.song }
         val w = Voice.sound(what); val name = Voice.plain(now?.let(::title).orEmpty())
         if (now == null) heard.count { s -> s.artist.split(", ").any { Voice.sound(it) == w } }.let { n -> if (n > 0) return if (n == 1) tr("Has escuchado una canción de {0}", artist(heard, w)) else tr("Has escuchado canciones de {0} {1} veces", artist(heard, w), n) }
         val same = heard.filter { s -> if (now != null) s.id == now.id || Voice.plain(title(s)) == name && s.artist == now.artist else Voice.sound(title(s)) == w }
@@ -97,7 +111,7 @@ internal class VoiceAnswers(private val context: Context, private val db: Playli
 
     /** Quién es, en una o dos frases. null: no se sabe nada. */
     suspend fun bio(name: String, channel: String): String? {
-        shorten(YouTubeMusic.bio(channel))?.let { return tr("Según Wikipedia, {0}", it) }
+        shorten(YouTubeMusic.bio(channel)?.text.orEmpty())?.let { return tr("Según Wikipedia, {0}", it) }
         // No tiene página: por lo que ha hecho
         val top = YouTubeMusic.artistTop(channel).firstOrNull()?.song; val r = YouTubeMusic.artistReleases(channel)
         val last = (r?.albums?.ifEmpty { null } ?: r?.singles)?.filter { it.year != null }?.maxByOrNull { it.year!! }

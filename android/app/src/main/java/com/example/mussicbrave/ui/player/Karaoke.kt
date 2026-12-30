@@ -1,5 +1,7 @@
 package com.example.mussicbrave.ui.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
@@ -38,8 +40,11 @@ sealed interface LyricsState {
 @Composable
 fun rememberLyrics(song: Song, controller: PlayerController, seen: Boolean = true): State<LyricsState> {
     val looking = rememberUpdatedState(seen)
-    return produceState<LyricsState>(LyricsState.Loading, song.id, controller.clip) {
-        value = LyricsState.Loading
+    val version by LyricsRepository.changed.collectAsState()
+    val shown = remember { arrayOfNulls<String>(1) }
+    return produceState<LyricsState>(LyricsState.Loading, song.id, controller.clip, version) {
+        if (shown[0] != song.id) value = LyricsState.Loading // si solo se ha corregido, sin parpadeos
+        shown[0] = song.id
         controller.nextSong?.let { LyricsRepository.prefetch(it) }
         val clip = controller.clip
         val seconds = if (clip != null) VideoFinder.known(song.id)?.songSeconds?.toFloat() ?: 0f

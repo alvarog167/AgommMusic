@@ -590,8 +590,9 @@ class EarService : Service() {
         override fun lost(what: String) {}
         override fun play(found: VoiceFinder.Found) {
             val player = p ?: run { if (link?.isDone == false) main.postDelayed({ play(found) }, 100); return } // aún está arrancando
+            LastQueue.leaving(found.songs, PlaybackStore(this@EarService).loadSource())
             if (found.mixed) player.shuffleModeEnabled = true else if (found.inOrder) player.shuffleModeEnabled = false
-            player.setMediaItems(found.songs.map { it.toMediaItem() }, if (found.mixed) found.songs.indices.random() else found.from, found.startMs)
+            player.setMediaItems(found.songs.map { it.toMediaItem() }, if (found.mixed) com.example.mussicbrave.Shuffle.start(found.songs) else found.from, found.startMs)
             player.prepare(); player.play()
             PlaybackStore(this@EarService).saveSource(found.name)
         }

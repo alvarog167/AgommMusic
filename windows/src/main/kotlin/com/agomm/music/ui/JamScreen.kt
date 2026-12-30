@@ -91,7 +91,7 @@ fun JamScreen() {
                 }
                 Text(tr("¿Te han invitado?"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 46.dp, bottom = 14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CodeField(typed, { typed = it; Jam.notice = null; if (it.length == 8) join(it) }, Modifier.weight(1f).onFocusChanged { Nav.textFocused = it.isFocused })
+                    CodeField(typed, { typed = it; Jam.notice = null; if (it.length == 8) join(it) }, Modifier.weight(1f).typing())
                 }
                 Text(Jam.notice ?: tr("Escribe el código o pega el enlace"), color = if (Jam.notice != null) Color(0xFFFFB4A9) else Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
             }
@@ -127,7 +127,7 @@ private fun Room(room: Jam.Room) {
                 People(room)
                 Spacer(Modifier.height(24.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchField(query, Modifier.weight(1f).onFocusChanged { Nav.textFocused = it.isFocused }) { query = it; picking = false }
+                    SearchField(query, Modifier.weight(1f).typing()) { query = it; picking = false }
                     Row(Modifier.clip(RoundedCornerShape(50)).background(if (picking) Color.White else Color.White.copy(alpha = 0.12f)).clickable { picking = !picking; query = "" }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Ico.QueueMusic, null, tint = if (picking) Color.Black else Color.White, modifier = Modifier.size(20.dp))
                         Text(tr("Cargar una playlist"), color = if (picking) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
@@ -167,8 +167,8 @@ internal fun Glow(url: String?) {
 
 /** El código en ocho casillas. Admite pegar el enlace entero. */
 @Composable
-private fun CodeField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) = BasicTextField(
-    value, { onChange((Jam.codeFrom(it) ?: Jam.normalize(it)).take(8)) }, modifier, singleLine = true,
+internal fun CodeField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, read: (String) -> String = { Jam.codeFrom(it) ?: Jam.normalize(it) }) = BasicTextField(
+    value, { onChange(read(it).take(8)) }, modifier, singleLine = true,
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
     decorationBox = { inner ->
         Box {
@@ -207,10 +207,10 @@ private fun People(room: Jam.Room) {
 
 /** El QR con su código debajo y el botón para mandar el enlace. */
 @Composable
-private fun Invite(logo: Painter, side: Dp, button: String, onSend: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    QrView(Jam.link(), logo, side, colors = listOf(Color(0xFF111111), Color(0xFF111111)))
+internal fun Invite(logo: Painter, side: Dp, button: String, link: String = Jam.link(), code: String = Jam.code, onSend: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    QrView(link, logo, side, colors = listOf(Color(0xFF111111), Color(0xFF111111)))
     Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        listOf(Jam.code.take(4), Jam.code.drop(4)).forEach { Text(it, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = 5.sp) }
+        listOf(code.take(4), code.drop(4)).forEach { Text(it, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = 5.sp) }
     }
     Text(tr("Apunta con la cámara del móvil o escribe el código"), color = Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
     JamButton(button, onClick = onSend)

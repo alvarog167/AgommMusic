@@ -21,15 +21,21 @@ class AgommApp : Application(), ImageLoaderFactory {
         runCatching { YtSetup.init(java.io.File(filesDir, "youtube.json"), Updater::youtube, Updater::verify, com.example.mussicbrave.playback.StreamResolver::renewed) }
         runCatching { CloudAccount.init(this) }
         runCatching { Lang.init(filesDir) }
+        runCatching { getSharedPreferences("lyrics_look", MODE_PRIVATE).let { p -> com.example.mussicbrave.ui.player.LyricsSize.start(p.getFloat("scale", 1f)) { v -> p.edit().putFloat("scale", v).apply() } } }
         runCatching { Names.init(java.io.File(filesDir, "names.json"), { CloudAccount.email != null && !CloudAccount.mustChange }, CloudAccount::authed) }
         runCatching { Friends.init(java.io.File(filesDir, "friends.json"), { CloudAccount.email != null && !CloudAccount.mustChange }, CloudAccount::authed) }
         runCatching { LyricsRepository.init(this) }
-        runCatching { LyricsTranslator.init(filesDir) }
+        runCatching { LyricsTranslator.init(filesDir); LyricsSound.init(filesDir); Lengths.init(filesDir) }
+        runCatching { Trash.init(java.io.File(filesDir, "trash.json")) }
+        runCatching { com.example.mussicbrave.ui.FloatLyrics.init(this) }
         com.example.mussicbrave.playback.SongSound.init(this)
         runCatching { KeepNew.init(java.io.File(filesDir, "keep.json")) }
         runCatching { Origins.init(java.io.File(filesDir, "origins.json")) }
         runCatching { LongMixes.init(java.io.File(filesDir, "mixes.json")) }
+        runCatching { Chapters.init(java.io.File(filesDir, "chapters.json")); Chapters.describe = com.example.mussicbrave.playback.VideoFinder::about }
         runCatching { Podcasts.init(java.io.File(filesDir, "podcasts.json")) }
+        runCatching { HomeRows.init(java.io.File(filesDir, "home.txt")) }
+        runCatching { Stations.init(java.io.File(filesDir, "radio.json")) }
         runCatching { AccountSync.init(this) }
         runCatching {
             Extras.init(java.io.File(filesDir, "extras.json"), { CloudAccount.email != null && !CloudAccount.mustChange }) { CloudAccount.authed("/acc/x", it) }

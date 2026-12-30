@@ -3,7 +3,7 @@
     <string name="app_name">AgommMusic</string>
     <string name="widget_description">Lo que suena y los controles de AgommMusic</string>
     <string name="widget_alarm_description">Tu próxima alarma con música</string>
-    <string name="widget_quick_description">Me gusta, Descargas y Recientes a un toque</string>
+    <string name="widget_quick_description">Me gusta, Descargas, Recientes y la radio a un toque</string>
     <string name="widget_alarm">Próxima alarma</string>
     <string name="widget_quick">Accesos rápidos</string>
     <string name="tile_talk">Pedir por voz</string>
@@ -16,4 +16,5 @@
     <string name="w_liked">Me gusta</string>
     <string name="w_downloads">Descargas</string>
     <string name="w_recent">Recientes</string>
+    <string name="w_radio">Radio</string>
 </resources>

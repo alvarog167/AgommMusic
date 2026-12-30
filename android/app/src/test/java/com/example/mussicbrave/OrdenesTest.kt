@@ -28,6 +28,7 @@ class OrdenesTest {
     @Test fun meGusta() {
         all(Ask(LIKE), "me gusta esta canción", "me gusta", "me encanta esta", "me encanta", "dale a me gusta", "dale me gusta", "ponle un me gusta", "dale like", "guárdala", "guarda esta canción", "añádela a mis me gusta", "añade esta canción a favoritos", "ponla en mis favoritas", "I like this song", "I love this", "like this song", "like", "save this song", "add this to my liked songs", "ponle un corazón", "¿puedes darle me gusta?")
         all(Ask(UNLIKE), "quita el me gusta", "quítale el me gusta", "quítala de mis me gusta", "ya no me gusta esta canción", "quita esta canción de favoritos", "unlike this song", "remove this song from my likes")
+        all(Ask(HIDE, "rest"), "dame un descanso de esta canción", "necesito un descanso de esta canción", "quiero descansar de esta canción", "no me la pongas en un tiempo", "no me la pongas durante un mes", "give me a break from this song", "snooze this song")
         all(Ask(HIDE), "no me gusta esta canción", "no me gusta", "no me interesa", "no la pongas más", "no quiero volver a escucharla", "I don't like this song", "not interested", "never play this again")
         check()
     }
@@ -90,6 +91,15 @@ class OrdenesTest {
         all(Ask(SEEK, "+", n = 30), "adelanta 30 segundos", "avanza 30 segundos", "adelanta", "adelanta un poco", "salta 30 segundos", "30 segundos adelante", "skip forward 30 seconds", "skip 30 seconds", "fast forward", "go forward 30 seconds")
         all(Ask(SEEK, "-", n = 15), "retrocede 15 segundos", "atrasa 15 segundos", "vuelve 15 segundos atrás", "rebobina", "go back 15 seconds", "rewind 15 seconds", "rewind", "15 segundos atrás", "retrocede un poco"); all(Ask(SEEK, "+", n = 60), "adelanta un minuto", "skip ahead one minute", "adelanta 1 minuto")
         all(Ask(SEEK, "=", n = 120), "ve al minuto 2", "ponla en el minuto dos", "go to minute 2", "salta al minuto 2"); all(Ask(SEEK, "=", n = 150), "ve al minuto 2 y medio", "ve al minuto 2 y 30")
+        all(Ask(SPEED, "voice", n = 1), "quita la voz del cantante", "baja la voz de esta canción", "modo karaoke", "pon el modo karaoke", "déjame cantarla", "quiero cantarla yo", "remove the vocals", "karaoke mode", "let me sing")
+        all(Ask(SPEED, "tone", n = 1), "súbele el tono", "sube el tono", "sube un poco el tono", "sube medio tono", "ponle un tono más alto", "más aguda", "ponla un poco más aguda", "raise the key", "raise the pitch of this song")
+        all(Ask(SPEED, "tone", n = -1), "bájale el tono", "baja un tono", "baja el tono de esta canción", "ponle un tono más bajo", "ponla más grave", "un poco más grave", "lower the key", "lower the pitch")
+        all(Ask(SPEED, "tone", n = 0), "ponla en su tono", "vuelve al tono original", "tono normal".let { "el " + it }, "en su tono", "original key", "back to the original pitch")
+        all(Ask(MOMENT, "note", "es la de la boda de ana"), "apunta que es la de la boda de Ana", "anota que es la de la boda de Ana", "ponle una nota: es la de la boda de Ana", "ponle a esta canción una nota que diga es la de la boda de Ana", "note that es la de la boda de Ana", "add a note saying es la de la boda de Ana")
+        all(Ask(MOMENT, "note", "me la enseno marcos y me encanto"), "apunta que me la enseñó Marcos y me encantó")
+        all(Ask(MOMENT, "read"), "qué nota tiene", "¿qué apunté de esta canción?", "léeme la nota", "read my note", "what's my note on this song"); all(Ask(MOMENT, "unnote"), "quita la nota", "borra mi nota de esta canción", "delete the note")
+        all(Ask(MOMENT, "save"), "apunta este momento", "guarda este momento")
+        all(Ask(SPEED, "voice", n = 0), "vuelve a poner la voz del cantante", "pon la voz otra vez", "quita el modo karaoke", "bring back the vocals", "turn off karaoke mode")
         all(Ask(SPEED, "+", n = 25), "más rápido", "ponlo más rápido", "faster", "speed up"); all(Ask(SPEED, "-", n = 25), "más lento", "más despacio", "slower", "slow down"); all(Ask(SPEED, "=", n = 100), "velocidad normal", "normal speed")
         all(Ask(SPEED, "=", n = 150), "velocidad 1.5", "pon la velocidad a 1,5", "ponlo a velocidad uno y medio", "speed 1.5", "velocidad uno coma cinco"); all(Ask(SPEED, "=", n = 200), "a velocidad doble", "doble velocidad", "velocidad 2", "double speed")
         check()
@@ -100,6 +110,16 @@ class OrdenesTest {
         all(Ask(DOWNLOAD), "descarga esta canción", "descárgala", "download this song", "download this", "descárgate esta canción")
         all(Ask(PODCAST), "sigue con el pódcast", "continúa el pódcast", "pon el pódcast que estaba escuchando", "pon el pódcast por donde iba", "resume my podcast", "continue the podcast"); all(Ask(PODCAST, "la ruina"), "sigue con el pódcast La Ruina", "continúa con el pódcast de la ruina".replace("de la", "La"))
         all(Ask(PODCAST, last = true), "pon el último episodio", "play the latest episode"); all(Ask(NEXT), "siguiente episodio", "next episode", "cambia de canción", "quita esta canción", "pon otra", "siguiente canción")
+        check()
+    }
+
+    @Test fun laRadioDeVerdad() {
+        all(Ask(STATION), "pon la radio", "enciende la radio", "quiero escuchar la radio", "pon la radio en directo", "turn on the radio", "play live radio")
+        all(Ask(STATION, "los 40"), "pon la radio Los 40", "pon la radio los 40 en directo"); all(Ask(STATION, "cadena dial"), "pon Cadena Dial"); all(Ask(STATION, "cadena 100"), "pon la cadena 100"); all(Ask(STATION, "kiss fm"), "pon Kiss FM", "Kiss FM"); all(Ask(STATION, "radio 3"), "pon Radio 3"); all(Ask(STATION, "radio nacional de espana"), "pon Radio Nacional de España"); all(Ask(STATION, "onda cero"), "pon Onda Cero")
+        all(Ask(STATION, "dial", first = true), "pon la emisora Dial", "pon la emisora de Dial"); all(Ask(STATION, "los 40", first = true), "sintoniza Los 40", "sintoniza la radio los 40"); all(Ask(STATION, "cadena ser", first = true), "sintoniza la cadena SER"); all(Ask(STATION, "kexp", first = true), "tune in to KEXP"); assertEquals(Ask(STATION, "kiss fm"), Voice.parse("play Kiss FM", true, true)); assertEquals(Ask(STATION, "kexp", first = true), Voice.parse("play the station KEXP", true, true)); assertEquals("el coche quita el verbo", Ask(STATION, "los 40"), Voice.parse("la radio los 40"))
+        all(Ask(NEXT), "siguiente emisora", "pon otra emisora", "cambia de emisora", "next station", "change the station"); all(Ask(LIKE, "station"), "guarda esta emisora", "guarda la emisora", "save this station"); all(Ask(OPEN, "radio"), "abre la radio", "enséñame las emisoras", "open the radio")
+        fun music(s: String) = Voice.parse(s, false, true).let { assertTrue(s + " " + it, it.kind != STATION) }
+        listOf("pon Radio Ga Ga", "pon Radio Futura", "pon radiohead", "pon la radio de Quevedo", "pon la radio de esta canción", "pon Súbeme la radio", "pon cadena perpetua").forEach(::music)
         check()
     }
 

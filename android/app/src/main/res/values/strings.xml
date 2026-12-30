@@ -3,7 +3,7 @@
     <string name="app_name">AgommMusic</string>
     <string name="widget_description">What\'s playing and AgommMusic\'s controls</string>
     <string name="widget_alarm_description">Your next alarm with music</string>
-    <string name="widget_quick_description">Liked, Downloads and Recent in one tap</string>
+    <string name="widget_quick_description">Liked, Downloads, Recent and radio in one tap</string>
     <string name="widget_alarm">Next alarm</string>
     <string name="widget_quick">Shortcuts</string>
     <string name="tile_talk">Ask by voice</string>
@@ -16,4 +16,5 @@
     <string name="w_liked">Liked</string>
     <string name="w_downloads">Downloads</string>
     <string name="w_recent">Recent</string>
+    <string name="w_radio">Radio</string>
 </resources>

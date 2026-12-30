@@ -136,7 +136,7 @@ class Taste(
     /** Ni lo que has pedido no ver, ni lo que sueles saltar. */
     fun allowed(song: Song): Boolean {
         if (song.id in hidden || credits(song).any { it.first in hiddenA }) return false
-        val s = tracks[trackKey(song)] ?: return true
+        val s = tracks[trackKey(song)] ?: return !forDjs(song.title)
         return s.skips < 2 || s.skips <= s.plays
     }
 
@@ -375,6 +375,9 @@ class Taste(
 
         private val extra = Regex("""[(\[][^)\]]*\b(remaster\w*|versi[oó]n|official|oficial|v[ií]deo\w*|audio|lyrics?|letra|live|directo|en vivo|visuali[sz]er|feat|ft|con|with|prod)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
         private val tail = Regex("""\s[-–|]\s.*\b(remaster\w*|versi[oó]n|live|directo|en vivo|radio edit|official|oficial)\b.*$""", RegexOption.IGNORE_CASE)
+        private val dj = Regex("""^\[\d{2,3}( ?bpm)?]|\b(intro|outro)\s*[-–/]?\s*(clean|dirty)\b|\b(clean|dirty)\s*[-–/]?\s*(intro|outro|edit)\b|\b\d{2,3} ?bpm\b""", RegexOption.IGNORE_CASE)
+        /** «[126] BON JOVI - … (INTRO - CLEAN)»: versiones para pinchar, con un golpe de caja un minuto delante. No se recomiendan. */
+        fun forDjs(title: String) = dj.containsMatchIn(title)
         private val feat = Regex("""\s(feat\.?|ft\.?)\s.*$""", RegexOption.IGNORE_CASE)
 
         /** La misma canción aunque cambie el vídeo o la edición (los remixes sí son otra). */

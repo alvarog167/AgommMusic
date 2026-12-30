@@ -80,7 +80,8 @@ fun NowPlayingScreen(onClose: () -> Unit) {
             .clickable(remember { MutableInteractionSource() }, null) {} // que no se pulse lo de debajo
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.type != PointerEventType.Exit) moves++ } } }
     ) {
-        val video = Nav.videoMode
+        val fm = com.agomm.music.Stations.isOne(song.id)
+        val video = Nav.videoMode && !fm
         // La portada, lo más grande que deje sitio a los controles y a la letra
         val cover = minOf(maxWidth * 0.37f, maxHeight - 250.dp).coerceAtLeast(220.dp)
         val media by animateDpAsState(if (video) minOf(maxWidth * 0.52f, (maxHeight - 250.dp) * 1.9f) else cover, spring(dampingRatio = 0.9f, stiffness = 260f))
@@ -101,28 +102,33 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 }
                 Column(Modifier.alpha(controls)) {
                     Spacer(Modifier.height(16.dp))
+                    ChaptersButton(Color.White, wide = true)
                     var preview by remember { mutableStateOf<Float?>(null) }
                     val dur = Player.durationMs
-                    WaveSeekBar(if (dur > 0) Player.positionMs.toFloat() / dur else 0f, dur, Player.isPlaying, Modifier.fillMaxWidth(), Player.isLoading && Player.isPlaying, 26.dp, onPreview = { preview = it }) { if (dur > 0) Player.seek((it * dur).toLong()) }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween) {
+                    if (fm) OnAir(Modifier.fillMaxWidth()) else WaveSeekBar(if (dur > 0) Player.positionMs.toFloat() / dur else 0f, dur, Player.isPlaying, Modifier.fillMaxWidth(), Player.isLoading && Player.isPlaying, 26.dp, onPreview = { preview = it }) { if (dur > 0) Player.seek((it * dur).toLong()) }
+                    if (!fm) Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween) {
                         Text(formatTime(preview?.let { (it * dur).toLong() } ?: Player.positionMs), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                         Text(formatTime(dur), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                         val episode = com.agomm.music.Podcasts.isEpisode(song.id)
-                        if (episode) JumpButton(-15) else ShuffleButton(Player.shuffle, 22.dp, Color.White.copy(alpha = 0.8f), Player.smartShuffle) { Player.cycleShuffle() }
+                        if (fm) Unit else if (episode) JumpButton(-15) else ShuffleButton(Player.shuffle, 22.dp, Color.White.copy(alpha = 0.8f), Player.smartShuffle) { Player.cycleShuffle() }
                         ControlIcon(Ico.SkipPrevious, tr("Anterior"), 30.dp) { Player.previous() }
                         PlayCircleButton(Player.isPlaying, 60.dp, Player.isLoading && Player.isPlaying) { Player.toggle() }
                         ControlIcon(Ico.SkipNext, tr("Siguiente"), 30.dp) { Player.next() }
-                        if (episode) JumpButton(30) else RepeatButton(Player.repeat, 22.dp, Color.White.copy(alpha = 0.8f)) { Player.cycleRepeat() }
+                        if (fm) Unit else if (episode) JumpButton(30) else RepeatButton(Player.repeat, 22.dp, Color.White.copy(alpha = 0.8f)) { Player.cycleRepeat() }
                         SpeedButton(Color.White.copy(alpha = 0.8f))
+                        PracticeButton(Color.White.copy(alpha = 0.8f))
                         SleepTimerButton(Color.White.copy(alpha = 0.8f))
                     }
                 }
             }
             Spacer(Modifier.width((side * 1.05f - 24.dp).coerceAtLeast(8.dp)))
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                AnimatedContent(Nav.nowPlayingTab, transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) }) { t ->
+                if (fm) Column(Modifier.fillMaxSize().padding(top = 84.dp, end = 32.dp)) {
+                    Text(tr("Lo que ha sonado"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp, bottom = 12.dp))
+                    Aired(9)
+                } else AnimatedContent(Nav.nowPlayingTab, transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) }) { t ->
                     when (t) {
                         0 -> BigLyrics(song, if (video) 0.82f else 1f)
                         1 -> Box(Modifier.fillMaxSize().padding(top = 64.dp, end = 24.dp, bottom = 24.dp)) { UpNext() }
@@ -134,10 +140,11 @@ fun NowPlayingScreen(onClose: () -> Unit) {
         // Arriba: cerrar, canción o vídeo, y qué se ve a la derecha
         Box(Modifier.fillMaxWidth().padding(12.dp).alpha(controls)) {
             HoverIcon(Ico.KeyboardArrowDown, tr("Cerrar"), tint = Color.White, size = 26.dp, modifier = Modifier.align(Alignment.CenterStart)) { onClose() }
-            Choice(listOf(tr("Canción"), tr("Vídeo")), if (video) 1 else 0, Modifier.align(Alignment.Center)) { Nav.videoMode = it == 1; if (it == 0) Player.useSong() }
-            Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (!fm) Choice(listOf(tr("Canción"), tr("Vídeo")), if (video) 1 else 0, Modifier.align(Alignment.Center)) { Nav.videoMode = it == 1; if (it == 0) Player.useSong() }
+            if (!fm) Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (Nav.nowPlayingTab == 0) SoundIcon(bigLyrics, Color.White)
                 if (Nav.nowPlayingTab == 0 && com.agomm.music.LyricsTranslator.offered) HoverIcon(Ico.Translate, if (com.agomm.music.LyricsTranslator.on) tr("Quitar la traducción") else tr("Traducir la letra"), tint = if (com.agomm.music.LyricsTranslator.on) Color.White else Color.White.copy(alpha = 0.55f), size = 20.dp) { com.agomm.music.LyricsTranslator.turn(!com.agomm.music.LyricsTranslator.on) }
-                Choice(listOf(tr("Letra"), tr("A continuación"), tr("Artista")), Nav.nowPlayingTab) { Nav.nowPlayingTab = it }
+                Choice(listOf(if (com.agomm.music.Podcasts.isEpisode(song.id) && rememberChapters(song).isNotEmpty()) tr("Capítulos") else tr("Letra"), tr("A continuación"), tr("Artista")), Nav.nowPlayingTab) { Nav.nowPlayingTab = it }
             }
         }
     }
@@ -148,7 +155,7 @@ private fun BigCover(song: Song, size: Dp) {
     val scale by animateFloatAsState(if (Player.isPlaying) 1f else 0.94f, spring(dampingRatio = 0.7f, stiffness = 180f))
     val shape = RoundedCornerShape(20.dp)
     Box(Modifier.size(size).scale(scale).shadow(44.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)) {
-        Crossfade(song.thumbnailUrl, animationSpec = tween(500, easing = FastOutSlowInEasing)) { url -> LivingCover(song, url, live = url == song.thumbnailUrl && !com.agomm.music.Podcasts.isEpisode(song.id)) }
+        Crossfade(song.thumbnailUrl, animationSpec = tween(500, easing = FastOutSlowInEasing)) { url -> if (com.agomm.music.Stations.isOne(song.id)) StationLogo(url, Modifier.fillMaxSize(), 20.dp) else LivingCover(song, url, live = url == song.thumbnailUrl && !com.agomm.music.Podcasts.isEpisode(song.id)) }
     }
 }
 
@@ -176,11 +183,16 @@ fun Choice(options: List<String>, selected: Int, modifier: Modifier = Modifier, 
     }
 }
 
+/** La letra que se ve en grande: para su botón de arriba. */
+private var bigLyrics by mutableStateOf<com.agomm.music.Lyrics?>(null)
+
 @Composable
 private fun BigLyrics(song: Song, scale: Float) {
+    if (com.agomm.music.Podcasts.isEpisode(song.id)) rememberChapters(song).let { if (it.isNotEmpty()) return ChapterList(it) }
     val lyrics by rememberLyrics(song)
+    LaunchedEffect(lyrics) { bigLyrics = lyrics }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val size = (maxWidth.value * 0.062f).coerceIn(25f, 46f) * scale
+        val size = (maxWidth.value * 0.062f).coerceIn(25f, 46f) * scale * LyricsSize.scale
         val look = remember(size) {
             LyricsLook(TextStyle(fontFamily = Figtree, fontSize = size.sp, lineHeight = (size * 1.2f).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.012).em), gap = (size * 0.85f).dp, side = 24.dp)
         }

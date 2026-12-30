@@ -1,5 +1,8 @@
 package com.example.mussicbrave.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -54,6 +57,7 @@ import com.example.mussicbrave.OldDownloads
 import com.example.mussicbrave.es
 import com.example.mussicbrave.foundLabel
 import com.example.mussicbrave.hiddenLabel
+import com.example.mussicbrave.back
 import com.example.mussicbrave.monthsLabel
 import com.example.mussicbrave.playback.Assistant
 import com.example.mussicbrave.tr
@@ -319,7 +323,7 @@ private fun LookSettings(controller: PlayerController) {
                     Box(
                         Modifier.size(36.dp).clip(CircleShape).background(c)
                             .border(if (sel) 3.dp else 0.dp, if (sel) Color.White else Color.Transparent, CircleShape)
-                            .clickable { com.example.mussicbrave.ui.theme.Accent.choose(ctx, n) },
+                            .clickable { com.example.mussicbrave.ui.theme.Accent.choose(ctx, n) }.colorName(tr(n), sel),
                         contentAlignment = Alignment.Center
                     ) { if (sel) Icon(Ico.Check, tr(n), tint = Color.Black, modifier = Modifier.size(18.dp)) }
                 }
@@ -336,6 +340,14 @@ private fun LookSettings(controller: PlayerController) {
                 CoverMode.OFF -> tr("La portada se queda quieta")
             }
         ) { Chips(listOf(CoverMode.CANVAS to "Canvas", CoverMode.SCREEN to tr("Pantalla completa"), CoverMode.ANIMATION to tr("Animación"), CoverMode.OFF to tr("Desactivada")), controller.coverMode) { controller.updateCoverMode(it) } }
+        RowLine()
+        SettingSwitch(Ico.DeskLyrics, tr("Letra flotante"), tr("El verso que suena, encima de cualquier app. Se mueve arrastrándolo y, al tocarlo, salen sus botones"), FloatLyrics.on && remember(FloatLyrics.on) { AssistantWindow.allowed(ctx) }, floatLyricsSwitch())
+        RowLine()
+        SettingSwitch(Ico.Lyrics, tr("Letra en la notificación"), tr("El verso que suena, donde pone el artista. También en la pantalla bloqueada, el reloj y los aparatos Bluetooth con pantalla. En Android Auto no sale, para no distraer"), controller.lyricsOutside) { controller.updateLyricsOutside(it) }
+        RowLine()
+        var rows by remember { mutableStateOf(false) }; val out = com.example.mussicbrave.HomeRows.run { count(phone) }
+        SettingAction(Ico.Home, tr("Qué sale en Inicio"), if (out == 0) tr("Quita las filas que no uses") else if (out == 1) tr("1 fila quitada") else tr("{0} filas quitadas", out)) { rows = true }
+        if (rows) HomeRowsDialog { rows = false }
         RowLine()
         SettingBlock(Ico.Translate, tr("Idioma de la app"), tr("En automático, el del móvil")) {
             Chips(listOf("" to tr("Automático"), "es" to "Español", "en" to "English"), com.example.mussicbrave.Lang.chosen) { com.example.mussicbrave.Lang.choose(it) }
@@ -363,6 +375,8 @@ private fun SoundSettings(controller: PlayerController, onEqualizer: () -> Unit)
         SettingAction(Ico.Equalizer, tr("Ecualizador"), tr("Graves, agudos y el sonido a tu gusto"), onClick = onEqualizer)
         RowLine()
         SettingSwitch(Ico.VolumeUp, tr("Igualar volumen"), tr("Todas las canciones suenan a un volumen parecido"), controller.levelVolume) { controller.updateLevelVolume(it) }
+        RowLine()
+        SettingSwitch(Ico.Headphones, tr("Sonido en mono"), tr("Lo mismo por los dos lados: con un solo auricular no te pierdes nada"), controller.mono) { controller.updateMono(it) }
     }
     SettingsSection(tr("Reproducción"))
     SettingsCard {
@@ -374,6 +388,8 @@ private fun SoundSettings(controller: PlayerController, onEqualizer: () -> Unit)
         SettingSwitch(Ico.SkipNext, tr("Saltar silencios"), tr("Quita el silencio del principio y del final de las canciones"), controller.skipSilence) { controller.updateSkipSilence(it) }
         RowLine()
         SettingSwitch(Ico.Autorenew, tr("Reproducción automática"), tr("Al acabar la cola, sigue con canciones parecidas"), controller.autoplay) { controller.autoplay = it }
+        RowLine()
+        SettingSwitch(Ico.Bluetooth, tr("Seguir al volver a conectar"), tr("Si la música se para porque se desconectan los cascos o el coche, sigue sola cuando vuelven en unos minutos"), controller.backOn) { controller.updateBackOn(it) }
         RowLine()
         HiddenRow()
         RowLine()
@@ -493,7 +509,10 @@ private fun HiddenRow() {
                         Row(Modifier.fillMaxWidth().animateItem().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (e.isArtist) Ico.Person else Ico.MusicNote, null, tint = SpotifyTextSecondary, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(12.dp))
-                            Text(e.label, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text(e.label, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                e.back()?.let { Text(it, color = SpotifyTextSecondary, fontSize = 13.sp) }
+                            }
                             IconButton(onClick = { com.example.mussicbrave.Hidden.show(e) }) { Icon(Ico.Close, tr("Quitar {0}", e.label), tint = SpotifyTextSecondary, modifier = Modifier.size(20.dp)) }
                         }
                     }
@@ -528,11 +547,20 @@ private fun StorageSettings(cacheBytes: Long, downloadBytes: Long, onClearCache:
             com.example.mussicbrave.playback.OfflineDownloads.withLyrics = it
         }
         RowLine()
+        SettingSwitch(Ico.Mic, tr("Borrar los episodios al terminarlos"), tr("Los descargados, cuando los acabes de oír. Los que ya habías oído se quedan"), com.example.mussicbrave.Podcasts.dropsHeard) { com.example.mussicbrave.Podcasts.dropHeard(it) }
+        RowLine()
         CleanDownloadsBlock()
         RowLine()
         SettingAction(Ico.FolderOpen, tr("Abrir la carpeta de descargas"), tr("Cada canción es un archivo en Música/AgommMusic con su nombre")) {
             if (!com.example.mussicbrave.playback.DownloadFiles.openFolder(context))
                 android.widget.Toast.makeText(context, tr("Están en Música/AgommMusic"), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    val spent by androidx.compose.runtime.produceState<com.example.mussicbrave.DataUse.Spent?>(null) { value = withContext(Dispatchers.IO) { com.example.mussicbrave.DataUse.read(context) } }
+    spent?.let {
+        SettingsSection(tr("Datos móviles"))
+        SettingsCard {
+            SettingRow(Ico.SignalCellular, tr("{0} este mes", formatBytes(it.month)), tr("{0} hoy · {1} el mes pasado", formatBytes(it.today), formatBytes(it.before)))
         }
     }
     SettingsSection(tr("Espacio"))
@@ -792,6 +820,9 @@ private fun SettingAction(icon: ImageVector, title: String, subtitle: String, da
     SettingRow(icon, title, subtitle, Modifier.clickable(onClick = onClick), danger) {
         if (!danger) Icon(Ico.KeyboardArrowRight, null, tint = SpotifyTextSecondary, modifier = Modifier.padding(start = 8.dp).size(20.dp))
     }
+
+/** Para quien usa el lector de pantalla: qué color es y si es el puesto. */
+private fun Modifier.colorName(name: String, on: Boolean) = semantics { contentDescription = name; selected = on }
 
 @Composable
 private fun SettingSwitch(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) =

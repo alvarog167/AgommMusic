@@ -1,5 +1,8 @@
 package com.agomm.music.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.collectAsState
 import com.agomm.music.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -121,7 +124,9 @@ fun HomeScreen() {
         }
         val recs = com.agomm.music.Recommender
         val madeForYou = recs.all
-        if (madeForYou.isNotEmpty()) {
+        val shows = com.agomm.music.HomeRows::shows
+        if (!shows("mixes")) Unit
+        else if (madeForYou.isNotEmpty()) {
             item { Shelf(tr("Hecho para ti")) }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), state = madeForYouState) {
@@ -136,7 +141,8 @@ fun HomeScreen() {
             item { Shelf(tr("Hecho para ti")) }
             item { Text(tr("Preparando tus mixes…"), color = TextSub, modifier = Modifier.padding(horizontal = 24.dp)) }
         }
-        recs.because.forEach { (seed, similar) ->
+        if (shows("tasting") || shows("quiz")) item { Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp), Arrangement.spacedBy(14.dp)) { if (shows("tasting")) TastingCard(Modifier.width(320.dp)); if (shows("quiz")) QuizCard(Modifier.width(320.dp)) } }
+        if (shows("because")) recs.because.forEach { (seed, similar) ->
             item { Shelf(tr("Porque escuchaste «") + seed.title + "»") }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
@@ -148,7 +154,7 @@ fun HomeScreen() {
                 }
             }
         }
-        if (recs.artists.isNotEmpty()) {
+        if (recs.artists.isNotEmpty() && shows("similar")) {
             item { Shelf(tr("Artistas que te pueden gustar")) }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
@@ -156,12 +162,15 @@ fun HomeScreen() {
                 }
             }
         }
-        if (recs.newReleases.isNotEmpty()) {
+        // Lo que acaba de salir, delante
+        val fresh = com.agomm.music.NewDiscs.news.map { it.release to it.artist }; val isNew = fresh.mapTo(HashSet()) { it.first.browseId }
+        val latest = (fresh + recs.newReleases).distinctBy { it.first.browseId }
+        if (latest.isNotEmpty() && shows("latest")) {
             item { Shelf(tr("Lo último de tus artistas")) }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
-                    items(recs.newReleases, key = { "nr" + it.first.browseId }) { (rel, artist) ->
-                        Card(rel.title, listOfNotNull(if (rel.isSingle) tr("Sencillo") else tr("Álbum"), rel.year?.toString(), artist).joinToString(" · "),
+                    items(latest, key = { "nr" + it.first.browseId }) { (rel, artist) ->
+                        Card(rel.title, listOfNotNull(if (rel.browseId in isNew) tr("Nuevo") else null, if (rel.isSingle) tr("Sencillo") else tr("Álbum"), rel.year?.toString().takeIf { rel.browseId !in isNew }, artist).joinToString(" · "),
                             { Thumb(rel.thumbnailUrl, Modifier.fillMaxSize(), 6.dp) },
                             onOpen = { Nav.go(Screen.AlbumView(rel.browseId, rel.title, rel.thumbnailUrl, artist)) }) {
                             Nav.go(Screen.AlbumView(rel.browseId, rel.title, rel.thumbnailUrl, artist))
@@ -170,7 +179,7 @@ fun HomeScreen() {
                 }
             }
         }
-        if (com.agomm.music.Followed.artists.isNotEmpty()) {
+        if (com.agomm.music.Followed.artists.isNotEmpty() && shows("artists")) {
             item { Shelf(tr("Tus artistas")) }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
@@ -178,7 +187,7 @@ fun HomeScreen() {
                 }
             }
         }
-        if (again.size >= 4) {
+        if (again.size >= 4 && shows("again")) {
             item { Shelf(tr("Volver a escuchar")) }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
@@ -190,7 +199,11 @@ fun HomeScreen() {
                 }
             }
         }
-        if (LibraryStore.history.isNotEmpty()) {
+        val started = com.agomm.music.Podcasts.started.filter { it.on > System.currentTimeMillis() - 30 * 24 * 3600_000L }.take(8)
+        if (started.isNotEmpty() && shows("started")) { item { Shelf(tr("Seguir escuchando")) }; item { StartedShelf(started) } }
+        val stations = com.agomm.music.Stations.mine
+        if (stations.isNotEmpty() && shows("stations")) { item { Shelf(tr("Tus emisoras")) }; item { Box(Modifier.padding(start = 4.dp)) { StationShelf(stations) } } }
+        if (LibraryStore.history.isNotEmpty() && shows("recent")) {
             item { Shelf(tr("Escuchado recientemente")) }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
@@ -202,7 +215,7 @@ fun HomeScreen() {
                 }
             }
         }
-        if (LibraryStore.playlists.isNotEmpty()) {
+        if (LibraryStore.playlists.isNotEmpty() && shows("playlists")) {
             item { Shelf(tr("Tus playlists")) }
             item {
                 ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
@@ -214,13 +227,21 @@ fun HomeScreen() {
                 }
             }
         }
-        item { Shelf(tr("Para escuchar ahora")) }
-        item {
+        if (shows("genres")) item { Shelf(tr("Para escuchar ahora")) }
+        if (shows("genres")) item {
             ShelfRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
                 items(moods, key = { it.first }) { (title, query, color) ->
                     Box(Modifier.width(190.dp)) { MoodCard(title, color, query) { Nav.go(Screen.GenreView(title, query, color.value.toLong() ushr 32)) } }
                 }
             }
+        }
+        item {
+            var choosing by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxWidth().padding(top = 26.dp), Alignment.Center) {
+                Text(tr("Elegir qué sale en Inicio"), color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand).clickable { choosing = true }.padding(horizontal = 18.dp, vertical = 10.dp))
+            }
+            if (choosing) HomeRowsDialog { choosing = false }
         }
     }
 }
@@ -425,6 +446,23 @@ fun GenreScreen(title: String, query: String, color: Long) {
 
 // ====================================================================== Buscar
 
+/** Lo que ya tienes y coincide: playlists, canciones y, por un trozo de su letra, las que has escuchado. */
+private fun androidx.compose.foundation.lazy.LazyListScope.ownResults(mine: List<Song>, lists: List<com.agomm.music.Playlist>, sung: List<com.agomm.music.LyricFind.Hit>, stations: List<com.agomm.music.Station>) {
+    if (stations.isNotEmpty()) item(key = "fm-title") { Text(tr("Radio en directo"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp)) }
+    items(stations, key = { "own-" + it.song.id }) { s -> StationRow(s) { if (Player.current?.id == s.song.id) Player.toggle() else Player.playStation(stations, s) } }
+    if (mine.isNotEmpty() || lists.isNotEmpty()) item(key = "own-title") { Text(tr("En tu biblioteca"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp)) }
+    if (lists.isNotEmpty()) item(key = "own-lists") {
+        LazyRow { items(lists, key = { it.id }) { p -> Card(p.name, songsLabel(p.songs.size), { PlaylistCover(p.face, Modifier.fillMaxSize()) }, onOpen = { Nav.go(Screen.PlaylistView(p.id)) }) { Player.play(p.songs, source = p.name) } } }
+    }
+    itemsIndexed(mine, key = { _, s -> "own-" + s.id }) { i, s -> SongRow(s, i + 1, onPlay = { Player.play(listOf(s), source = tr("Tu biblioteca")) }) }
+    // La que ya sale por el título, no otra vez
+    val also = sung.filter { h -> mine.none { it.id == h.song.id } }
+    if (also.isEmpty()) return
+    item(key = "sung-title") { Text(tr("Por la letra, entre lo tuyo"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp)) }
+    // Desde ese verso, con un segundo de aire
+    itemsIndexed(also, key = { _, h -> "sung-" + h.song.id }) { i, h -> SongRow(h.song, i + 1, onPlay = { Player.play(listOf(h.song), source = tr("Tu biblioteca"), startMs = (h.ms - 1_000).coerceAtLeast(0)) }, note = "«" + h.line + "»") }
+}
+
 @Composable
 fun SearchScreen() {
     var query by remember { mutableStateOf(Nav.searchQuery) }
@@ -470,6 +508,18 @@ fun SearchScreen() {
         value = com.agomm.music.SoundCloud.search(query.trim()).orEmpty().map { it.song }
     }
     var allCloud by remember(query) { mutableStateOf(false) }
+    // Lo que ya tienes: sale al momento y aunque no haya conexión. Y, con unas cuantas palabras, por la letra
+    val mine = remember(query, LibraryStore.playlists, LibraryStore.liked) {
+        if (query.trim().length < 2) emptyList() else com.agomm.music.SongList.search((LibraryStore.liked + LibraryStore.playlists.flatMap { it.songs }).distinctBy { it.id }, query).sortedBy { !com.agomm.music.SongList.matches(query, it.title) }.take(4)
+    }
+    val mineLists = remember(query, LibraryStore.playlists) { if (query.trim().length < 2) emptyList() else LibraryStore.playlists.filter { com.agomm.music.SongList.matches(query, it.name) }.take(4) }
+    val sung by produceState(emptyList<com.agomm.music.LyricFind.Hit>(), query) {
+        if (!com.agomm.music.LyricFind.enough(query)) { value = emptyList(); return@produceState }
+        delay(250)
+        val liked = LibraryStore.liked; val lists = LibraryStore.playlists
+        value = com.agomm.music.LyricFind.find(query, withContext(Dispatchers.IO) { (liked + lists.flatMap { it.songs } + heard().asReversed().map { it.song }).distinctBy { it.id } })
+    }
+    val stations by produceState(emptyList<com.agomm.music.Station>(), query) { delay(400); value = com.agomm.music.Stations.matching(query) }
     // Sugerencias mientras escribes (las de YouTube)
     var focused by remember { mutableStateOf(false) }
     var typedByUser by remember { mutableStateOf(false) }
@@ -519,7 +569,11 @@ fun SearchScreen() {
         }
         val list = results
         when {
-            list == null -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
+            list == null && mine.isEmpty() && mineLists.isEmpty() && sung.isEmpty() && stations.isEmpty() -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
+            list == null -> ScrollColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                ownResults(mine, mineLists, sung, stations)
+                item(key = "wait") { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) } }
+            }
             query.isBlank() -> ScrollColumn(Modifier.fillMaxSize()) {
                 if (SearchHelp.recent.isNotEmpty()) {
                     item { Text(tr("Búsquedas recientes"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 10.dp)) }
@@ -553,7 +607,7 @@ fun SearchScreen() {
                     }
                 }
             }
-            list.isEmpty() && artists.isEmpty() && cloud.isEmpty() -> Text(com.agomm.music.YtRest.why() ?: tr("No hemos encontrado nada para «{0}»", query), color = TextSub, modifier = Modifier.padding(horizontal = 24.dp))
+            list.isEmpty() && artists.isEmpty() && cloud.isEmpty() && mine.isEmpty() && mineLists.isEmpty() && sung.isEmpty() && stations.isEmpty() -> Text(com.agomm.music.YtRest.why() ?: tr("No hemos encontrado nada para «{0}»", query), color = TextSub, modifier = Modifier.padding(horizontal = 24.dp))
             else -> ScrollColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                 item { Column {
                     // Faltan los de YouTube: que se sepa por qué
@@ -565,6 +619,9 @@ fun SearchScreen() {
                     }
                     if (topArtist != null) TopArtistResult(topArtist)
                     else if (list.isNotEmpty()) TopResult(list.first()) { Player.play(listOf(list.first()), source = tr("Búsqueda: {0}", query)) }
+                } }
+                ownResults(mine, mineLists, sung, stations)
+                item(key = "artists-albums") { Column {
                     if (artists.isNotEmpty()) {
                         Text(tr("Artistas"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
                         LazyRow { items(artists, key = { "sa" + it.channelId }) { a -> ArtistCircle(a, a.subtitle.substringAfter("•").trim().ifBlank { tr("Artista") }) } }
@@ -582,8 +639,8 @@ fun SearchScreen() {
                             }
                         }
                     }
-                    if (list.isNotEmpty()) Text(tr("Canciones"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
                 } }
+                if (list.isNotEmpty()) item(key = "songs-title") { Text(tr("Canciones"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp)) }
                 itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
                     // Solo la elegida: después sigue su radio, no el resto de resultados (como en el móvil)
                     SongRow(s, i + 1, onPlay = { Player.play(listOf(s), source = tr("Búsqueda: {0}", query)) })
@@ -644,6 +701,27 @@ private fun TopResult(song: Song, onPlay: () -> Unit) {
 
 // ====================================================================== Playlist / Tus me gusta
 
+/** El hueco redondo para escribir y buscar, el mismo en las listas y en la cola. */
+@Composable
+internal fun SearchPill(text: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = tr("Buscar en la lista")) {
+    Row(
+        modifier.height(36.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Ico.Search, null, tint = TextSub, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f)) {
+            if (text.isEmpty()) Text(hint, color = TextSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                text, onChange, singleLine = true,
+                textStyle = TextStyle(color = TextMain, fontSize = 13.sp), cursorBrush = SolidColor(Green),
+                modifier = Modifier.fillMaxWidth().typing()
+            )
+        }
+        if (text.isNotEmpty()) HoverIcon(Ico.Close, tr("Borrar"), size = 14.dp) { onChange("") }
+    }
+}
+
 @Composable
 fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistId: Long?, curated: com.agomm.music.Curated? = null, downloads: Boolean = false, history: Boolean = false) {
     // La cabecera toma el color de la portada de la lista
@@ -666,9 +744,28 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
     val listKey = playlistId?.let { LibraryStore.cloudId(it) ?: it.toString() } ?: if (liked) "liked" else if (downloads) "downloads" else title
     val mine = playlistId != null || liked || downloads
     var filter by remember(listKey) { mutableStateOf("") }
+    // Las recomendadas: la tanda pedida y la que se ve, con su número
+    var suggestPage by remember(listKey) { mutableStateOf(0) }
+    var suggestSeen by remember(listKey) { mutableStateOf(emptySet<String>()) }
+    var suggested by remember(listKey) { mutableStateOf<Pair<Int, List<Song>>?>(null) }
     var chosenSort by remember(listKey) { mutableStateOf(if (mine) com.agomm.music.Settings.listSort(listKey) else 0) }
     val sort = if (songs.size > 5) chosenSort else 0
-    val shown = remember(songs, dragOrder, filter, sort) { SongList.sort(SongList.search(if (canReorder) dragOrder else songs, filter), sort) }
+    // El historial va por días (ordenado por título o artista, es una lista normal)
+    val days by androidx.compose.runtime.produceState(emptyList<com.agomm.music.SongStory.Day>(), history, songs, com.agomm.music.PlayLog.version) {
+        if (history) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { if (songs.isEmpty()) emptyList() else com.agomm.music.SongStory.days(heard(com.agomm.music.PlayLog.historySince)) }
+    }
+    val timeline = remember(days, filter, sort) { if (sort != 0) emptyList() else days.mapNotNull { d -> SongList.search(d.songs, filter).takeIf { it.isNotEmpty() }?.let { d to it } } }
+    val byDay = days.isNotEmpty() && sort == 0
+    /** Por cada fila del historial, su día. */
+    val dayOf = remember(timeline) { timeline.flatMap { (d, l) -> l.map { d } } }
+    /** Lo que se ha escuchado cada una: solo se cuenta si se ordena por eso. */
+    val tally by androidx.compose.runtime.produceState(emptyMap<String, com.agomm.music.SongStory.Tally>(), songs, SongList.counts(sort)) {
+        if (SongList.counts(sort)) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.agomm.music.SongStory.tally(songs, heard(), com.agomm.music.Taste::trackKey) }
+    }
+    val lengths by com.agomm.music.Lengths.changed.collectAsState()
+    val shown = remember(songs, dragOrder, filter, sort, timeline, byDay, tally, if (SongList.timed(sort)) lengths else 0) { if (byDay) timeline.flatMap { it.second } else SongList.sort(SongList.search(if (canReorder) dragOrder else songs, filter), sort, tally) }
+    /** En el historial suena desde [from] hacia atrás en el tiempo, sin repetir. */
+    fun queueFrom(from: Int) = if (byDay) shown.drop(from).distinctBy { it.id }.take(200) else shown
     // Si una canción estuviera dos veces, la segunda necesita otra clave
     val keys = remember(shown) { val seen = HashSet<String>(); shown.mapIndexed { i, s -> if (seen.add(s.id)) s.id else s.id + "#" + i } }
     val pick = Nav.pick
@@ -687,7 +784,7 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
             ) {
                 val isAlbum = curated?.key?.startsWith("album-") == true
                 if (isAlbum) Thumb(curated!!.cover, Modifier.size(200.dp).shadow(24.dp, RoundedCornerShape(12.dp)), 12.dp)
-                else if (curated != null) MixCover(curated, Modifier.size(200.dp))
+                else if (curated != null && !curated.key.startsWith("mine-") && !curated.key.startsWith("vers-")) MixCover(curated, Modifier.size(200.dp))
                 // Las mismas que en la biblioteca
                 else if (downloads || history) Box(
                     Modifier.size(200.dp).shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
@@ -698,16 +795,19 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                 Spacer(Modifier.width(24.dp))
                 Column {
                     val shareInfo = playlistId?.let { LibraryStore.shareInfo(it) }
-                    Text(if (isAlbum) tr("Álbum") else if (curated?.key?.startsWith("share-") == true) tr("Playlist compartida") else if (curated?.key?.startsWith("genre-") == true) tr("Género") else if (curated != null) tr("Hecho para ti")
-                        else if (shareInfo == null) "Playlist" else if (shareInfo.optInt("n", 1) > 1) tr("Playlist colaborativa · {0} personas", shareInfo.optInt("n")) else tr("Playlist compartida por enlace"),
+                    Text(if (isAlbum) tr("Álbum") else if (curated?.key?.startsWith("share-") == true) tr("Playlist compartida") else if (curated?.key?.startsWith("genre-") == true) tr("Género") else if (curated?.key?.startsWith("mine-") == true) tr("De tu biblioteca") else if (curated?.key?.startsWith("vers-") == true) tr("Otras versiones") else if (curated != null) tr("Hecho para ti")
+                        else if (history) tr("Historial") else if (shareInfo == null) "Playlist" else if (shareInfo.optInt("n", 1) > 1) tr("Playlist colaborativa · {0} personas", shareInfo.optInt("n")) else tr("Playlist compartida por enlace"),
                         color = TextMain, fontSize = 13.sp)
                     BigTitle(title, if (title.length > 20) 44 else 64, 2)
                     Spacer(Modifier.height(8.dp))
+                    LaunchedEffect(songs) { kotlinx.coroutines.delay(600); com.agomm.music.Lengths.learn(songs) }
+                    val size = remember(songs, lengths) { com.agomm.music.Lengths.label(songs) }
                     Text(
-                        if (curated != null) curated.subtitle + " · " + songsLabel(songs.size)
-                        else (if (playlistId != null && playlistId < 0) tr("Creada en el PC · ") else LinkServer.deviceName?.let { tr("Desde {0} · ", it) } ?: "") + songsLabel(songs.size),
+                        if (curated != null) curated.subtitle + " · " + size
+                        else (if (playlistId != null && playlistId < 0) tr("Creada en el PC · ") else LinkServer.deviceName?.let { tr("Desde {0} · ", it) } ?: "") + size,
                         color = TextMain.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
+                    playlistId?.let { com.agomm.music.Notes.ofList(LibraryStore.cloudId(it)) }?.let { Text(it, color = TextSub, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp).widthIn(max = 620.dp)) }
                 }
             }
         }
@@ -716,10 +816,10 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(color.copy(alpha = 0.35f), Panel))).padding(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GreenPlayButton(56.dp) { Player.play(shown, source = title) }
+                GreenPlayButton(56.dp) { Player.play(queueFrom(0), source = title) }
                 Spacer(Modifier.width(20.dp))
                 HoverIcon(Ico.Shuffle, tr("Aleatorio"), size = 28.dp, active = Player.shuffle && Player.queueSource == title) {
-                    if (shown.isNotEmpty()) Player.play(shown, shown.indices.random(), source = title, shuffled = true)
+                    queueFrom(0).let { if (it.isNotEmpty()) Player.play(it, com.agomm.music.Shuffle.start(it), source = title, shuffled = true) }
                 }
                 Spacer(Modifier.width(8.dp))
                 if (downloads) {
@@ -741,6 +841,10 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                         else { com.agomm.music.Downloads.download(songs); Nav.toast(tr("Descargando ") + songsLabel(songs.size) + tr(" para escuchar sin conexión")) }
                     }
                     if (prog != null) Text("${prog.first}/${prog.second}", color = Green, fontSize = 12.sp)
+                    if (songs.size > 1) HoverIcon(Ico.Chorus, tr("Escuchar solo los estribillos"), size = 24.dp, active = com.agomm.music.Best.changed.collectAsState().value > 0 && com.agomm.music.Best.on && Player.queueSource == title) {
+                        if (com.agomm.music.Jam.active || com.agomm.music.Casting.active) Nav.toast(tr("En un Jam o en otro altavoz las canciones suenan enteras"))
+                        else { Player.playBest(queueFrom(0), title); Nav.toast(tr("Suena solo el estribillo de cada canción")) }
+                    }
                     HoverIcon(Ico.Share, tr("Compartir"), size = 24.dp) { Nav.share = ToShare(title, songs, playlistId) }
                     // Meter todas las canciones en otra playlist
                     Box {
@@ -801,40 +905,36 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
                 if (songs.size > 5) Row(Modifier.weight(1f), Arrangement.End, Alignment.CenterVertically) {
                     Spacer(Modifier.width(12.dp))
                     // Buscar dentro de la lista
-                    Row(
-                        Modifier.weight(1f, fill = false).widthIn(max = 220.dp).height(36.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Ico.Search, null, tint = TextSub, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (filter.isEmpty()) Text(tr("Buscar en la lista"), color = TextSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicTextField(
-                                filter, { filter = it }, singleLine = true,
-                                textStyle = TextStyle(color = TextMain, fontSize = 13.sp), cursorBrush = SolidColor(Green),
-                                modifier = Modifier.fillMaxWidth().onFocusChanged { Nav.textFocused = it.isFocused }
-                            )
-                        }
-                        if (filter.isNotEmpty()) HoverIcon(Ico.Close, tr("Borrar"), size = 14.dp) { filter = "" }
-                    }
+                    SearchPill(filter, { filter = it }, Modifier.weight(1f, fill = false).widthIn(max = 220.dp))
                     Spacer(Modifier.width(8.dp))
                     Box {
                         var sortMenu by remember { mutableStateOf(false) }
                         // En «Tus me gusta» lo último ya va delante
                         val labels = listOfNotNull(
-                            tr("Orden de la lista"), tr("Título"), tr("Artista"),
-                            if (playlistId != null) tr("Añadidas recientemente") else if (liked) tr("Las más antiguas primero") else null
+                            SongList.OWN to tr("Orden de la lista"), SongList.TITLE to tr("Título"), SongList.ARTIST to tr("Artista"),
+                            (if (playlistId != null) tr("Añadidas recientemente") else if (liked) tr("Las más antiguas primero") else null)?.let { SongList.REVERSED to it },
+                            SongList.MOST to tr("Más escuchadas"), SongList.RUSTY to tr("Olvidadas"),
+                            SongList.SHORT to tr("Las más cortas"), SongList.LONG to tr("Las más largas")
                         )
                         Text(
-                            labels[sort], color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                            labels.firstOrNull { it.first == sort }?.second ?: labels[0].second, color = TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                             modifier = Modifier.clip(RoundedCornerShape(50)).pointerHoverIcon(PointerIcon.Hand).clickable { sortMenu = true }.padding(horizontal = 10.dp, vertical = 8.dp)
                         )
                         androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }, containerColor = MenuColor, border = MenuEdge) {
-                            labels.forEachIndexed { i, l ->
+                            labels.forEach { (i, l) ->
                                 androidx.compose.material3.DropdownMenuItem(
                                     { Text(l, color = if (i == sort) Green else TextMain) },
                                     onClick = { chosenSort = i; if (mine) com.agomm.music.Settings.changeListSort(listKey, i); sortMenu = false }
                                 )
+                            }
+                            // Dejar la lista así para siempre, no solo en esta pantalla
+                            if (playlistId != null && sort != SongList.OWN) {
+                                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.08f))
+                                androidx.compose.material3.DropdownMenuItem({ Text(tr("Dejar la playlist en este orden"), color = TextMain) }, onClick = {
+                                    sortMenu = false; val before = songs; val was = sort
+                                    fun put(order: List<Song>, mode: Int) { LibraryStore.reorderPlaylist(playlistId, order); chosenSort = mode; com.agomm.music.Settings.changeListSort(listKey, mode) }
+                                    put(SongList.sort(songs, was, tally), 0); Nav.toast(tr("La playlist se queda en este orden")) { put(before, was) }
+                                })
                             }
                         }
                     }
@@ -858,34 +958,68 @@ fun CollectionScreen(title: String, songs: List<Song>, liked: Boolean, playlistI
         val picking = pick.list == listKey
         val dragEnabled = canReorder && sort == 0 && filter.isBlank() && !picking
         itemsIndexed(shown, key = { i, _ -> keys[i] }) { i, s ->
-            ReorderableItem(reorderState, key = keys[i], enabled = dragEnabled) { dragging ->
-                val elevation by androidx.compose.animation.core.animateDpAsState(if (dragging) 12.dp else 0.dp)
-                Row(
-                    Modifier.padding(horizontal = 12.dp).shadow(elevation, RoundedCornerShape(6.dp))
-                        .background(if (dragging) Elevated else Color.Transparent, RoundedCornerShape(6.dp)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (dragEnabled) {
-                        Icon(
-                            Ico.DragIndicator, tr("Arrastrar para ordenar"), tint = TextSub.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(start = 4.dp).size(20.dp).pointerHoverIcon(PointerIcon.Hand)
-                                .draggableHandle(onDragStopped = {
-                                    if (playlistId != null && dragOrder.map { it.id } != songs.map { it.id }) LibraryStore.reorderPlaylist(playlistId, dragOrder)
-                                })
-                        )
+            val day = if (byDay) dayOf.getOrNull(i) else null
+            Column {
+                if (day != null && dayOf.getOrNull(i - 1) !== day) Text(
+                    com.agomm.music.SongStory.name(day.date), color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 24.dp, top = if (i == 0) 0.dp else 26.dp, bottom = 8.dp)
+                )
+                ReorderableItem(reorderState, key = keys[i], enabled = dragEnabled) { dragging ->
+                    val elevation by androidx.compose.animation.core.animateDpAsState(if (dragging) 12.dp else 0.dp)
+                    Row(
+                        Modifier.padding(horizontal = 12.dp).shadow(elevation, RoundedCornerShape(6.dp))
+                            .background(if (dragging) Elevated else Color.Transparent, RoundedCornerShape(6.dp)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (dragEnabled) {
+                            Icon(
+                                Ico.DragIndicator, tr("Arrastrar para ordenar"), tint = TextSub.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(start = 4.dp).size(20.dp).pointerHoverIcon(PointerIcon.Hand)
+                                    .draggableHandle(onDragStopped = {
+                                        if (playlistId != null && dragOrder.map { it.id } != songs.map { it.id }) LibraryStore.reorderPlaylist(playlistId, dragOrder)
+                                    })
+                            )
+                        }
+                        Box(Modifier.weight(1f)) {
+                            SongRow(s, i + 1, onPlay = { if (byDay) Player.play(queueFrom(i), source = title) else Player.play(shown, i, source = title) }, playlistId = playlistId,
+                                time = day?.times?.get(s.id)?.let { (at, n) -> "%d:%02d".format(at.hour, at.minute) + if (n > 1) " · " + tr("{0} veces", n) else "" },
+                                note = com.agomm.music.SongStory.note(tally[s.id], sort),
+                                picked = picking && s.id in pick.ids, picking = picking,
+                                onPick = { reach -> if (reach) pick.reach(listKey, s.id, shown.map { it.id }) else pick.toggle(listKey, s.id) },
+                                dragged = { if (pick.list == listKey && s.id in pick.ids) shown.filter { it.id in pick.ids }.distinctBy { it.id } else listOf(s) })
+                        }
                     }
-                    Box(Modifier.weight(1f)) {
-                        SongRow(s, i + 1, onPlay = { Player.play(shown, i, source = title) }, playlistId = playlistId,
-                            picked = picking && s.id in pick.ids, picking = picking,
-                            onPick = { reach -> if (reach) pick.reach(listKey, s.id, shown.map { it.id }) else pick.toggle(listKey, s.id) },
-                            dragged = { if (pick.list == listKey && s.id in pick.ids) shown.filter { it.id in pick.ids }.distinctBy { it.id } else listOf(s) })
+                }
+            }
+        }
+        // «Canciones recomendadas» al final de tus playlists: se piden al llegar a ellas
+        if (playlistId != null && songs.isNotEmpty() && filter.isBlank() && !picking) {
+            item(key = "suggest") {
+                LaunchedEffect(playlistId, suggestPage) {
+                    if (suggested?.first == suggestPage) return@LaunchedEffect
+                    suggested = suggestPage to runCatching { com.agomm.music.Recommender.suggestions(songs, suggestPage, suggestSeen) }.getOrDefault(emptyList())
+                    suggestSeen = suggestSeen + suggested!!.second.map { it.id }
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Canciones recomendadas"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(if (suggested?.first == suggestPage && suggested?.second?.isEmpty() == true) tr("Ahora mismo no hay ninguna") else tr("Basadas en lo que hay en esta playlist"), color = TextSub, fontSize = 13.sp)
                     }
+                    Text(tr("Actualizar"), color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).pointerHoverIcon(PointerIcon.Hand).clickable { suggestPage++ }.padding(horizontal = 18.dp, vertical = 9.dp))
+                }
+            }
+            val more = suggested?.second.orEmpty().filter { s -> songs.none { it.id == s.id } }
+            itemsIndexed(more, key = { _, s -> "suggest-" + s.id }) { i, s ->
+                Row(Modifier.animateItem().padding(horizontal = 12.dp).graphicsLayer { alpha = if (suggested?.first == suggestPage) 1f else 0.4f }, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SongRow(s, i + 1, onPlay = { Player.play(more, i, source = tr("Recomendadas para {0}", title)) }) }
+                    HoverIcon(Ico.Add, tr("Añadir a la playlist"), size = 22.dp) { if (LibraryStore.addToPlaylist(playlistId, s)) Nav.toast(tr("Añadida a «{0}»", title)) }
                 }
             }
         }
         item { Spacer(Modifier.height(if (pick.list == listKey) 96.dp else 32.dp)) }
     }
-    PickBar(listKey, SongList.sort(songs, sort).filter { it.id in pick.ids }.distinctBy { it.id }, shown.map { it.id }.distinct(), playlistId, title, Modifier.align(Alignment.BottomCenter))
+    PickBar(listKey, SongList.sort(songs, sort, tally).filter { it.id in pick.ids }.distinctBy { it.id }, shown.map { it.id }.distinct(), playlistId, title, Modifier.align(Alignment.BottomCenter))
     }
     if (renaming && playlistId != null) {
         NameDialog(tr("Cambiar nombre"), title, onDismiss = { renaming = false }) {
@@ -926,7 +1060,7 @@ fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onDone: (S
             OutlinedTextField(
                 name, { name = it }, singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextMain, unfocusedTextColor = TextMain, focusedBorderColor = Green, cursorColor = Green),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { Nav.textFocused = it.isFocused }
+                modifier = Modifier.fillMaxWidth().typing()
             )
         },
         confirmButton = { TextButton(onClick = { if (name.isNotBlank()) onDone(name.trim()) }) { Text(tr("Guardar"), color = Green, fontWeight = FontWeight.Bold) } },

@@ -167,8 +167,9 @@ object Casting {
         loaded = id; started = false; settle = now() + 1500
         val m = item.mediaMetadata; val play = player?.playWhenReady == true
         scope?.launch(Dispatchers.IO) {
-            val mime = a.mime(id)
-            if (loaded == id && link === l) l.load(id, base + a.path(id), mime, m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(), hiResThumbnail(m.artworkUri?.toString().orEmpty()), atMs / 1000.0, play)
+            val fm = com.example.mussicbrave.Stations.known(id)
+            val mime = if (fm == null) a.mime(id) else if (fm.hls) "application/x-mpegURL" else "audio/mpeg"
+            if (loaded == id && link === l) l.load(id, fm?.url ?: (base + a.path(id)), mime, m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(), hiResThumbnail(m.artworkUri?.toString().orEmpty()), atMs / 1000.0, play)
         }
     }
 

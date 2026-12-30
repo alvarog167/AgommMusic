@@ -214,7 +214,7 @@ object AccountSync {
         wipeExtras()
     }
 
-    private fun wipeExtras() = Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED, Extras.PIN, Extras.COVER)
+    private fun wipeExtras() = Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED, Extras.PIN, Extras.COVER, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION).also { Trash.clear() }
 
     /** Lo que hay ahora en el móvil, en el formato de la cuenta. */
     private fun localLibrary(c: Context, db: PlaylistDatabaseHelper): JSONObject {
@@ -347,14 +347,14 @@ object AccountSync {
         shared = sh
         // Lo hecho aquí que aún no ha llegado al servidor (se mandará en la próxima vuelta)
         val still = synchronized(lock) { JSONArray(pending.toString()) }
-        for (i in 0 until still.length()) still.optJSONObject(i)?.takeIf { it.optString("type") != "merge" }?.let { applyOp(c, db, it) }
+        for (i in 0 until still.length()) still.optJSONObject(i)?.takeIf { it.optString("type") != "merge" }?.let { applyOp(c, db, it, again = true) }
         // Y lo que llegó del PC por la red de casa y el PC aún no ha subido a la cuenta
         val fromPc = lanIn(c)
-        for (i in 0 until fromPc.length()) fromPc.optJSONObject(i)?.let { applyOp(c, db, it) }
+        for (i in 0 until fromPc.length()) fromPc.optJSONObject(i)?.let { applyOp(c, db, it, again = true) }
     }
 
     /** Aplica un cambio que llega de otro dispositivo. Devuelve true si hay que pedir la biblioteca entera. */
-    private fun applyOp(c: Context, db: PlaylistDatabaseHelper, op: JSONObject): Boolean {
+    private fun applyOp(c: Context, db: PlaylistDatabaseHelper, op: JSONObject, /** Ya se aplicó una vez. */ again: Boolean = false): Boolean {
         runCatching {
             val uid = op.optString("pl")
             val pid = if (uid.isNotBlank()) db.localIdOf(uid) else null
@@ -362,7 +362,7 @@ object AccountSync {
                 "refresh" -> return true
                 "create" -> if (pid == null && uid.isNotBlank()) db.createFromCloud(uid, op.optString("name").ifBlank { "Playlist" })
                 "rename" -> if (pid != null) db.renamePlaylist(pid, op.optString("name").ifBlank { "Playlist" })
-                "delete" -> if (pid != null) db.deletePlaylist(pid)
+                "delete" -> if (pid != null) { if (!again) db.toTrash(pid); db.deletePlaylist(pid) }
                 "add" -> if (pid != null) {
                     val have = db.getSongsForPlaylist(pid).map { it.id }.toHashSet()
                     val add = (songs(op.optJSONArray("songs")) + listOfNotNull(song(op.optJSONObject("song")))).filter { have.add(it.id) }
@@ -537,7 +537,7 @@ object AccountSync {
         c.getSharedPreferences("followed_artists", Context.MODE_PRIVATE).edit().putString("artists", arr.toString()).commit()
         // Encima, lo de aquí que el PC aún no tiene (lo entregado y lo del PC ya viene dentro)
         val still = synchronized(lock) { JSONArray(pending.toString()) }
-        for (i in 0 until still.length()) still.optJSONObject(i)?.takeIf { it.optString("type") != "merge" && !it.has("h") }?.let { applyOp(c, db, it) }
+        for (i in 0 until still.length()) still.optJSONObject(i)?.takeIf { it.optString("type") != "merge" && !it.has("h") }?.let { applyOp(c, db, it, again = true) }
     }
 
     // ------------------------------------------------------------------ Playlists compartidas
@@ -647,7 +647,7 @@ object AccountSync {
             c.getSharedPreferences("followed_artists", Context.MODE_PRIVATE).edit().putString("artists", "[]").commit()
             Extras.sync()
             Podcasts.clear()
-            Extras.forget()
+            Extras.forget(); Trash.clear()
             synchronized(lock) { pending = JSONArray(); savePending(c) }
             prefs(c).edit().remove("merged").remove("since").remove("psince").remove("last").remove("shared")
                 .remove("lan_ack").remove("lan_in").remove("lan_ok").apply()

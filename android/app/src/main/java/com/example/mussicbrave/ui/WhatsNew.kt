@@ -39,14 +39,30 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 38
+    const val VERSION = 39
     /** Cuántas de [items], desde la primera, son de esta versión. Las demás salen al pedirlas. */
-    const val FRESH = 6
+    const val FRESH = 16
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+        Ico.Radio to tr("Radio en directo: miles de emisoras. Si dicen qué canción suena, guárdala con un toque. También en el coche, por voz y como despertador"),
+        Ico.List to tr("Capítulos en los pódcasts y las sesiones largas: mira de qué va cada parte y salta a la que quieras"),
+        Ico.Home to tr("Inicio, a tu gusto: tus emisoras y los episodios a medias, y elige qué filas salen. Y en cada pódcast, salta la intro o empieza por el primero"),
+        Ico.Discover to tr("Descubre deslizando: suena el estribillo de una canción nueva detrás de otra y te quedas con las que te gusten. Está en Inicio"),
+        Ico.Quiz to tr("Juega a «Adivina la canción» con tu música o con una de tus playlists, y reta a un amigo a superarte"),
+        Ico.Chorus to tr("Solo los estribillos: repasa una playlist entera en unos minutos. Está en el menú de la playlist"),
+        Ico.Speed to tr("Practicar una canción: más lenta o más rápida, repitiendo un trozo, con la voz bajada o en otro tono para cantarla tú. Y recórtala para que suene siempre solo lo que quieres"),
+        Ico.Bookmark to tr("Guarda tus momentos favoritos de una canción, y comparte un enlace que empiece justo en ese segundo"),
+        Ico.Insights to tr("Tu historia con cada canción: cuántas veces, desde cuándo y tu mejor mes con ella. Y apunta una nota: dónde la oíste, a quién te recuerda…"),
+        Ico.Lyrics to tr("La letra, a tu gusto: más grande o más pequeña, ajústala si va adelantada, lee cómo se pronuncia y tenla flotando fuera de la app o en la notificación"),
+        Ico.Search to tr("¿No te acuerdas del título? Escribe un trozo de la letra y encuentra tu canción"),
+        Ico.LibraryMusic to tr("En el menú de cada canción: otras versiones, quién la hizo, su disco y descansar de ella un mes"),
+        Ico.PhoneAndroid to tr("Pon el estribillo de una canción, o el trozo que tú elijas, de tono de llamada"),
+        Ico.Headphones to tr("Con un solo auricular, activa el sonido en mono. Y si se desconectan los cascos o el coche, la música puede seguir sola al volver"),
+        Ico.Bedtime to tr("El temporizador también para a una hora o al acabar unas canciones, y el aleatorio ya no repite artista ni lo que acabas de oír"),
+        Ico.Delete to tr("¿Has borrado una playlist sin querer? Está un mes en «Eliminadas hace poco». Y si pones otra cosa, puedes volver a lo que sonaba por donde iba"),
         Ico.Person to tr("Elige tu @usuario y tu nombre visible: así te ven en las Jam, las mezclas y las playlists que compartes. Está en Ajustes → Tu cuenta"),
         Ico.Lock to tr("Entra en tu cuenta con el correo o con tu @usuario. El correo no lo ve nadie"),
         Ico.Group to tr("Llega Amigos: encuéntralos por su @usuario, mándales canciones y playlists, e invítalos a una Jam. Y si queréis, veis lo que escucha cada uno"),

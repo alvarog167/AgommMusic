@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import com.example.mussicbrave.Practice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -39,7 +40,10 @@ class EdgeSilence(private val player: ExoPlayer, private val scope: CoroutineSco
 
     fun start() {
         player.addListener(listener)
-        job = scope.launch { while (isActive) { apply(); changes.await(next()) } }
+        job = scope.launch {
+            launch { Practice.state.collect { changes.again() } }
+            while (isActive) { apply(); changes.await(next()) }
+        }
     }
 
     fun release() { job?.cancel(); player.removeListener(listener); changes.release() }
@@ -51,7 +55,8 @@ class EdgeSilence(private val player: ExoPlayer, private val scope: CoroutineSco
     }
 
     private fun apply() {
-        val on = enabled && atEdge(player.currentPosition, player.duration)
+        // Repitiendo un trozo se oye tal cual: saltarse el silencio del final acababa en la canción siguiente
+        val on = enabled && !Practice.looping && atEdge(player.currentPosition, player.duration)
         if (player.skipSilenceEnabled != on) player.skipSilenceEnabled = on
     }
 
@@ -86,9 +91,9 @@ class EdgeSilence(private val player: ExoPlayer, private val scope: CoroutineSco
         }
     }
 
-    /** Lo de siempre y, al final, una copia para el asistente: así puede quitar la música de lo que oye. */
+    /** Lo de siempre, la voz más baja si se practica así ([VoiceDown]) y, al final, una copia para el asistente: así puede quitar la música de lo que oye. */
     private class Heard(private val base: AudioProcessorChain) : AudioProcessorChain by base {
-        private val all = base.audioProcessors + TeeAudioProcessor(SoundTap())
+        private val all = base.audioProcessors + VoiceDown() + TeeAudioProcessor(SoundTap())
         override fun getAudioProcessors(): Array<AudioProcessor> = all
     }
 }

@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import com.agomm.music.LibraryStore
 import com.agomm.music.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -82,6 +84,64 @@ fun ArtistScreen(channelId: String, fallbackName: String) {
     }
 }
 
+/** «Tú y Queen»: lo tuyo de ese artista. Se rehace al cambiar tu biblioteca. */
+@Composable
+private fun fanOf(name: String): com.agomm.music.Fan.With? {
+    val mine = LibraryStore.liked.size + LibraryStore.playlists.sumOf { it.songs.size }
+    return produceState<com.agomm.music.Fan.With?>(null, name, mine) {
+        val own = LibraryStore.liked + LibraryStore.playlists.flatMap { it.songs } + com.agomm.music.Downloads.music
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.agomm.music.Fan.of(name, heard(), own, com.agomm.music.Taste::trackKey) }
+    }.value
+}
+
+@Composable
+fun ArtistMineScreen(name: String) {
+    val fan = fanOf(name) ?: return
+    val title = tr("Tú y {0}", name)
+    CollectionScreen(title, fan.songs, liked = false, playlistId = null, curated = com.agomm.music.Curated("mine-$name", title, fan.more() ?: name, fan.songs, "", 0xFF2A4F75, fan.songs.first().thumbnailUrl))
+}
+
+private val findScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
+/** «Ir al disco» en el que salió una canción. */
+internal fun openAlbumOf(song: com.agomm.music.Song) {
+    findScope.launch {
+        val about = YouTubeMusic.about(song)
+        if (about == null) Nav.toast(com.agomm.music.YtRest.why() ?: tr("No sé de qué disco es"))
+        else Nav.go(Screen.AlbumView(about.albumId, about.album, YouTubeMusic.albumTracks(about.albumId).firstOrNull()?.song?.thumbnailUrl ?: song.thumbnailUrl, listOfNotNull(com.agomm.music.primaryArtist(song.artist), about.year?.toString()).joinToString(" · ")))
+    }
+}
+
+/** «Otras versiones»: se buscan y, si hay, se abren. */
+internal fun findVersions(song: com.agomm.music.Song) {
+    Nav.toast(tr("Buscando otras versiones…"))
+    findScope.launch {
+        val found = YouTubeMusic.versions(song)
+        if (found.all.isEmpty()) Nav.toast(if (found.failed) com.agomm.music.YtRest.why() ?: tr("Ahora mismo no se puede buscar. Prueba en un rato") else tr("No he encontrado otras versiones")) else Nav.go(Screen.VersionsView(found))
+    }
+}
+
+@Composable
+fun VersionsScreen(found: com.agomm.music.Versions.Found) {
+    val title = com.agomm.music.Versions.base(found.seed)
+    CollectionScreen(title, found.songs, liked = false, playlistId = null, curated = com.agomm.music.Curated("vers-${found.seed.id}", title, found.line(), found.songs, "", 0xFF4A3B6B, found.seed.thumbnailUrl))
+}
+
+@Composable
+private fun FanCard(fan: com.agomm.music.Fan.With) {
+    HoverRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 20.dp), onClick = { Nav.go(Screen.ArtistMine(fan.name)) }) { hovered ->
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlaylistCover(fan.songs, Modifier.size(64.dp), 8.dp)
+            Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                Text(tr("Tú y {0}", fan.name), color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(fan.line(), color = TextSub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fan.more()?.let { Text(it, color = TextSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            if (hovered) HoverIcon(Ico.PlayArrow, tr("Reproducir"), size = 26.dp, tint = Color.White) { Player.play(fan.songs, source = tr("Tú y {0}", fan.name)) }
+        }
+    }
+}
+
 /** Página de un músico: foto grande, populares, lanzamientos, sus pódcasts si tiene y artistas parecidos. */
 @Composable
 private fun MusicianScreen(channelId: String, fallbackName: String, podcasts: com.agomm.music.Podcasts.Channel?) {
@@ -96,6 +156,7 @@ private fun MusicianScreen(channelId: String, fallbackName: String, podcasts: co
         value = YouTubeMusic.artistReleases(channelId)
             ?: if (page != null) YouTubeMusic.searchArtists(fallbackName).firstOrNull { it.name.equals(fallbackName, true) }?.let { YouTubeMusic.artistReleases(it.channelId) } else null
     }
+    val bio by produceState<com.agomm.music.Bio?>(null, releases) { value = releases?.let { YouTubeMusic.bio(it.channelId) }?.takeIf { it.text.isNotEmpty() } }
     // Discografía completa y todas sus canciones (como en YouTube Music)
     val disco by produceState<YouTubeMusic.Discography?>(null, channelId) { value = YouTubeMusic.discography(channelId) }
     val allSongs by produceState<List<Song>?>(null, disco) {
@@ -107,6 +168,7 @@ private fun MusicianScreen(channelId: String, fallbackName: String, podcasts: co
     val name = page?.name?.ifBlank { null } ?: fallbackName
     val top = page?.topSongs.orEmpty()
     val color = animatedCoverColor(page?.image, colorFor(name))
+    val fan = fanOf(name)
     ScrollColumn(Modifier.fillMaxSize()) {
         item {
             Box(Modifier.fillMaxWidth().height(320.dp).background(color)) {
@@ -129,7 +191,7 @@ private fun MusicianScreen(channelId: String, fallbackName: String, podcasts: co
                 GreenPlayButton(56.dp) { if (top.isNotEmpty()) Player.play(top, source = name) }
                 Spacer(Modifier.width(20.dp))
                 HoverIcon(Ico.Shuffle, tr("Aleatorio"), size = 28.dp) {
-                    if (top.isNotEmpty()) Player.play(top, top.indices.random(), source = name, shuffled = true)
+                    if (top.isNotEmpty()) Player.play(top, com.agomm.music.Shuffle.start(top), source = name, shuffled = true)
                 }
                 Spacer(Modifier.width(8.dp))
                 HoverIcon(Ico.Radio, tr("Radio del artista"), size = 26.dp) { top.firstOrNull()?.let { Player.startRadio(it) } }
@@ -141,6 +203,7 @@ private fun MusicianScreen(channelId: String, fallbackName: String, podcasts: co
                 }
             }
         }
+        fan?.takeIf { it.worth }?.let { f -> item(key = "fan") { FanCard(f) } }
         if (page == null) {
             item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) } }
         }
@@ -226,6 +289,14 @@ private fun MusicianScreen(channelId: String, fallbackName: String, podcasts: co
                 }
             }
             item { ShowShelf(shows) }
+        }
+        bio?.let { b ->
+            item {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp).widthIn(max = 820.dp)) {
+                    Text(tr("Sobre {0}", name), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+                    BioView(b, Green) { Legal.open(it) }
+                }
+            }
         }
         if (!r?.similar.isNullOrEmpty()) {
             item { Text(tr("A sus fans también les gusta"), color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp)) }

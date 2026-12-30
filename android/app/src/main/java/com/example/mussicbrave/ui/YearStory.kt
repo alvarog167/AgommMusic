@@ -120,7 +120,7 @@ private fun Story(r: TasteEngine.YearRecap, tale: YearTale, lengths: Map<String,
     val context = LocalContext.current
     val w = remember(tale) { YearWalk(tale, first) }
     val covers by produceState(emptyList<ImageBitmap>(), r) { value = ShareCard.small(context, r.covers) }
-    val sound = rememberYearSound(w, lengths)
+    val sound = rememberYearSound(lengths) { w.paused = it }
     val moves = remember { context.getSharedPreferences(PlaybackService.SETTINGS_PREFS, android.content.Context.MODE_PRIVATE).let { CoverMode.of(it.getString("cover_mode", null), it.getBoolean("living_cover", true)) != CoverMode.OFF } }
     val kit = remember(covers) { YearKit(false, AppFont, SpotifyGreen, es,
         cover = { url, m, shape -> Artwork(hiResThumbnail(url), m, shape, fallbackUrl = url) },
@@ -142,21 +142,21 @@ private fun Story(r: TasteEngine.YearRecap, tale: YearTale, lengths: Map<String,
 }
 
 /** [keepQuiet]: lo que sonaba antes ya no tiene que volver. */
-private class StorySound(val sound: YearSound, val keepQuiet: () -> Unit)
+internal class StorySound(val sound: YearSound, val keepQuiet: () -> Unit)
 
 /** La música de la historia. Lo que estuviera sonando se para al empezar y sigue al salir. En un Jam o en otro altavoz no suena: se oiría en otro sitio. */
 @Suppress("DEPRECATION") // la petición nueva es de Android 8 en adelante
 @Composable
-private fun rememberYearSound(w: YearWalk, lengths: Map<String, Long>): StorySound? {
+internal fun rememberYearSound(lengths: Map<String, Long>, pause: (Boolean) -> Unit): StorySound? {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     if (!remember { !com.example.mussicbrave.Jam.active && !Casting.active }) return null
     val audio = remember { context.getSystemService(android.media.AudioManager::class.java) }
     val held = remember { booleanArrayOf(false, false) } // se ha empezado, y sonaba algo que hay que devolver
     // Una llamada, otra app, o el play de la notificación: se queda en pausa
-    val focus = remember { android.media.AudioManager.OnAudioFocusChangeListener { if (it < 0) { w.paused = true; if (it == android.media.AudioManager.AUDIOFOCUS_LOSS) held[1] = false } } }
+    val focus = remember { android.media.AudioManager.OnAudioFocusChangeListener { if (it < 0) { pause(true); if (it == android.media.AudioManager.AUDIOFOCUS_LOSS) held[1] = false } } }
     val sound = remember {
-        YearSound(scope, false, lengths, { s, start -> exoDeck(context.applicationContext, s, start(lengths[s.id] ?: 0L)) }, { s, ms -> LyricsRepository.lyricsFor(s, ms / 1000f)?.synced.orEmpty().map { it.timeMs to it.text } }) {
+        YearSound(scope, false, lengths, { s, start -> exoDeck(context.applicationContext, s, start(lengths[s.id] ?: 0L)) }, { s, ms -> (if (ms > 0) LyricsRepository.lyricsFor(s, ms / 1000f)?.synced.orEmpty() else LyricsRepository.timed(s)).map { it.timeMs to it.text } }) {
             if (!held[0]) {
                 held[0] = true
                 PlaybackService.live?.let { if (it.playWhenReady && it.mediaItemCount > 0) { held[1] = true; it.pause() } }
@@ -166,7 +166,7 @@ private fun rememberYearSound(w: YearWalk, lengths: Map<String, Long>): StorySou
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(Unit) {
-        val watch = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) w.paused = true else if (e == androidx.lifecycle.Lifecycle.Event.ON_START) w.paused = false }
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) pause(true) else if (e == androidx.lifecycle.Lifecycle.Event.ON_START) pause(false) }
         lifecycle.addObserver(watch)
         onDispose {
             lifecycle.removeObserver(watch)

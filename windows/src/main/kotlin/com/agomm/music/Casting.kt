@@ -90,7 +90,7 @@ object Casting {
             var player: Any? = null; var playing: Boolean? = null; var n = 0
             while (isActive) {
                 val now = Player.playing()
-                if (now != null && now.first !== player) { player = now.first; playing = Player.isPlaying; load(now.second, now.third) }
+                if (now != null && now.first !== player) { player = now.first; playing = Player.isPlaying; load(now.second, now.third, com.agomm.music.Stations.known(now.second)?.url) }
                 else if (Player.isPlaying != playing) { playing = Player.isPlaying; settle = now() + 1500; if (playing == true) link?.play() else link?.pause() }
                 if (++n % 30 == 0) link?.ask()
                 delay(150)
@@ -117,7 +117,7 @@ object Casting {
     private fun load(id: String, file: File, direct: String? = null) {
         val l = link ?: return; val s = server ?: return; val song = Player.current ?: return
         loaded = id; started = false; outside = direct != null; settle = now() + 1500
-        l.load(id, direct ?: (base + s.path(id, file)), "audio/mp4", song.title, song.artist, song.thumbnailUrl.orEmpty().replace("hqdefault", "sddefault"), Player.positionMs / 1000.0, Player.isPlaying)
+        l.load(id, direct ?: (base + s.path(id, file)), com.agomm.music.Stations.known(id)?.let { if (it.hls) "application/x-mpegURL" else "audio/mpeg" } ?: "audio/mp4", song.title, song.artist, song.thumbnailUrl.orEmpty().replace("hqdefault", "sddefault"), Player.positionMs / 1000.0, Player.isPlaying)
         // Si en unos segundos no ha venido a por ella, es que el cortafuegos no le deja: que la coja de internet
         if (direct == null) scope.launch { delay(6_000); if (link === l && loaded == id && !started && !s.asked(id)) fromOutside(id, file) }
     }
@@ -140,7 +140,7 @@ object Casting {
     }
 
     private suspend fun heard(state: String, idle: String, id: String, seconds: Double) {
-        if (!active || id.isNotEmpty() && id != loaded || Player.isLoading) return
+        if (!active || id.isNotEmpty() && id != loaded || Player.isLoading || com.agomm.music.Stations.isOne(loaded)) return // la radio va a su aire
         when (state) {
             "PLAYING" -> {
                 val ms = (seconds * 1000).toLong(); val drift = Player.preciseMs.toLong() - ms

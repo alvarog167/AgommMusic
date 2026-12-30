@@ -66,6 +66,10 @@ object Settings {
     var episodeNotifications by mutableStateOf(prefs.getBoolean("episode_notif", true))
         private set
     fun changeEpisodeNotifications(v: Boolean) { episodeNotifications = v; prefs.putBoolean("episode_notif", v) }
+    /** Avisar de lo que sacan los artistas que sigues. */
+    var discNotifications by mutableStateOf(prefs.getBoolean("disc_notif", true))
+        private set
+    fun changeDiscNotifications(v: Boolean) { discNotifications = v; prefs.putBoolean("disc_notif", v) }
     /** El asistente por voz: apagado hasta que se quiera. */
     var voice by mutableStateOf(prefs.getBoolean("voice", false))
         private set
@@ -227,15 +231,54 @@ object SleepTimer {
         private set
     private var job: Job? = null
 
-    val active get() = endsAt > 0 || endOfSong
+    /** Parar al acabar estas canciones, contando la que suena (0: no). Con una es [endOfSong]. */
+    var songsLeft by mutableStateOf(0)
+        private set
+
+    /** Parar al acabar el capítulo que suena. */
+    var chapter by mutableStateOf(false)
+        private set
+
+    val active get() = endsAt > 0 || endOfSong || songsLeft > 0 || chapter
+
+    /** En el último capítulo, o si no tiene, al acabar el episodio. */
+    fun startChapter() {
+        clear()
+        val id = Player.current?.id
+        fun end() = Chapters.jump(Chapters.ready(id), Player.positionMs, 1)
+        var at = end() ?: return startEndOfSong()
+        chapter = true
+        job = bg.launch {
+            while (true) {
+                delay(300)
+                val now = Player.positionMs
+                if (Player.current?.id != id) { chapter = false; return@launch } // has puesto otra cosa
+                if (now < at - 1000) continue
+                // Si te has saltado partes, vale la que estés oyendo
+                if (now > at + 3_000) { at = end() ?: return@launch startEndOfSong(); continue }
+                Player.fadeOutAndPause(1000)
+                chapter = false
+                SleepPc.musicStopped()
+                return@launch
+            }
+        }
+    }
+
+    fun startSongs(count: Int) { clear(); if (count <= 1) endOfSong = true else songsLeft = count }
+
+    /** Ha acabado una canción y empieza la siguiente. */
+    fun songEnded() { if (songsLeft > 0 && --songsLeft == 1) { songsLeft = 0; endOfSong = true } }
 
     fun start(minutes: Int) {
-        cancel()
+        clear()
         until(System.currentTimeMillis() + minutes * 60_000L)
     }
 
+    /** A una hora. */
+    fun startAt(ms: Long) { clear(); until(ms) }
+
     /** Un rato más del que quedaba. */
-    fun more(minutes: Int) { val end = endsAt; if (end > 0) { cancel(); until(end + minutes * 60_000L) } }
+    fun more(minutes: Int) { val end = endsAt; if (end > 0) { clear(); until(end + minutes * 60_000L) } }
 
     private fun until(end: Long) {
         endsAt = end
@@ -243,26 +286,32 @@ object SleepTimer {
             while (System.currentTimeMillis() < endsAt - 15_000) delay(1000)
             Player.fadeOutAndPause(15_000)
             endsAt = 0
+            SleepPc.musicStopped()
         }
     }
 
     fun startEndOfSong() {
-        cancel()
+        clear()
         endOfSong = true
     }
 
     /** Lo llama el reproductor al terminar una canción: true = hay que parar aquí. */
     fun consumeEndOfSong(): Boolean {
-        if (!endOfSong) return false
+        if (!endOfSong) { songEnded(); return false }
         endOfSong = false
+        SleepPc.musicStopped()
         return true
     }
 
-    fun cancel() {
+    fun cancel() { clear(); SleepPc.wanted = false }
+
+    private fun clear() {
         job?.cancel()
         job = null
         endsAt = 0
         endOfSong = false
+        songsLeft = 0
+        chapter = false
     }
 }
 
@@ -549,7 +598,12 @@ object Chores {
             delay(3 * 60_000L)
             while (true) {
                 runCatching { Podcasts.look(6 * 60 * 60_000L).let { if (it.isNotEmpty()) kotlinx.coroutines.withContext(Dispatchers.Main) { notifyEpisodes(it) } } }
+                runCatching {
+                    val new = NewDiscs.check(Followed.artists.map { it.channelId to it.name }) { id -> YouTubeMusic.artistReleases(id, 6 * 60 * 60_000L)?.let { it.singles + it.albums } }
+                    if (new.isNotEmpty()) kotlinx.coroutines.withContext(Dispatchers.Main) { notifyDiscs(new) }
+                }
                 runCatching { Downloads.cleanDaily() }
+                runCatching { kotlinx.coroutines.withContext(Dispatchers.Main) { Podcasts.over(Player.current?.id).let { if (it.isNotEmpty()) Downloads.remove(it) } } }
                 runCatching { Downloads.keepNew() }
                 delay(60 * 60_000L)
             }
@@ -597,6 +651,10 @@ object PlayLog {
             }
         }.getOrDefault(emptyList())
     }
+
+    /** Desde cuándo se enseña el historial por días: lo de antes de borrarlo no vuelve a salir. */
+    val historySince: Long get() = prefs.getLong("history_since", 0L)
+    fun historyCleared() = prefs.putLong("history_since", System.currentTimeMillis())
 
     /** Todo lo escuchado, en el PC y en el móvil. */
     fun entries(sinceMs: Long = 0): List<Entry> = dedupe((read(file) + read(phoneFile)).filter { it.at >= sinceMs })
@@ -655,6 +713,19 @@ object PlayLog {
 
     /** Escuchas de este PC después de [at] (para subirlas a la cuenta). */
     fun ownAfter(at: Long, max: Int): List<Entry> = read(file).filter { it.at > at }.sortedBy { it.at }.take(max)
+
+    /** De estas (de una copia de seguridad), las que no están aquí. */
+    fun unknown(list: List<Entry>): List<Entry> = synchronized(lock) { val keys = knownKeys(); list.filter { !isKnown(keys, it) } }
+
+    /** Se guardan con las de tus otros aparatos: no se vuelven a subir a la cuenta. */
+    fun keep(list: List<Entry>) {
+        synchronized(lock) {
+            val new = unknown(list).ifEmpty { return }
+            runCatching { phoneFile.appendText(new.joinToString("") { it.song.toJson().put("at", it.at).put("ms", it.listenedMs).put("dur", it.durationMs).toString() + "\n" }) }
+            known = -1L
+        }
+        version++
+    }
 
     /** Escuchas de tus otros dispositivos que llegan de la cuenta ({at, ms, song}). */
     fun addCloudPlays(arr: JSONArray) {

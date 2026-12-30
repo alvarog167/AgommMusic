@@ -76,9 +76,11 @@ fun StatsSheet(
     onSave: (name: String, songs: List<Song>) -> Unit,
     /** Ir a la página de un artista. La canción es una de las suyas. */
     onArtist: (name: String, song: Song) -> Unit,
+    /** El periodo con el que se abre. */
+    start: Int = 1,
     onDismiss: () -> Unit
 ) {
-    var period by remember { mutableIntStateOf(0) } // 0 = 4 semanas, 1 = 6 meses, 2 = todo
+    var period by remember { mutableIntStateOf(start) } // 0 = 7 días, 1 = 4 semanas, 2 = 6 meses, 3 = todo
     val all by produceState<List<PlayEvent>?>(null) { value = withContext(Dispatchers.IO) { db.getPlayEvents(0L, 100_000).filter { !it.skipped } } }
     val years by produceState(emptyList<TasteEngine.YearRecap>(), all) {
         val l = all ?: return@produceState
@@ -87,10 +89,14 @@ fun StatsSheet(
     val data by produceState<Period?>(null, all, period) {
         val l = all ?: return@produceState
         value = withContext(Dispatchers.Default) {
-            val t = System.currentTimeMillis(); val length = when (period) { 0 -> 28L; 1 -> 182L; else -> 0L } * DAY
+            val t = System.currentTimeMillis(); val length = when (period) { 0 -> 7L; 1 -> 28L; 2 -> 182L; else -> 0L } * DAY
             val before = if (length == 0L || l.none { it.timestamp < t - 2 * length }) 0L else l.filter { it.timestamp in (t - 2 * length) until (t - length) }.sumOf { it.listenedMs } / 60_000
             Period(TasteEngine.recapOf(0, if (length == 0L) l else l.filter { it.timestamp >= t - length }), before.toInt())
         }
+    }
+    val feats by produceState(emptyList<com.example.mussicbrave.Feats.Feat>(), all) {
+        val l = all ?: return@produceState
+        value = withContext(Dispatchers.Default) { com.example.mussicbrave.Feats.of(l.map { com.example.mussicbrave.SongStory.Play(it.song, it.timestamp, it.listenedMs) }, com.example.mussicbrave.recommend.Taste::trackKey, { com.example.mussicbrave.recommend.Taste.artistKey(it.artist) }) }
     }
     var year by remember { mutableStateOf<TasteEngine.YearRecap?>(null) }
     year?.let { y -> YearStory(y, all.orEmpty(), onPlay = { songs, i, src -> year = null; onPlay(songs, i, src) }, onDismiss = { year = null }) }
@@ -106,7 +112,7 @@ fun StatsSheet(
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).statusBarsPadding().padding(top = 44.dp).navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(tr("Tu resumen"), color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
             Row(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.28f)).padding(4.dp)) {
-                listOf(tr("4 semanas"), tr("6 meses"), tr("Siempre")).forEachIndexed { i, label ->
+                listOf(tr("7 días"), tr("4 semanas"), tr("6 meses"), tr("Siempre")).forEachIndexed { i, label ->
                     Text(label, color = if (period == i) Color.Black else Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1,
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (period == i) Color.White else Color.Transparent).clickable { period = i }.padding(vertical = 9.dp))
                 }
@@ -156,7 +162,7 @@ fun StatsSheet(
                 }
             }
             if (d.now.playlist.size > 4) Row(
-                Modifier.padding(top = 10.dp).bounceClick(0.95f) { dismiss { onSave(tr("Mis más escuchadas · {0}", listOf(tr("4 semanas"), tr("6 meses"), tr("siempre"))[period]), d.now.playlist) } }
+                Modifier.padding(top = 10.dp).bounceClick(0.95f) { dismiss { onSave(tr("Mis más escuchadas · {0}", listOf(tr("7 días"), tr("4 semanas"), tr("6 meses"), tr("siempre"))[period]), d.now.playlist) } }
                     .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 18.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -166,6 +172,10 @@ fun StatsSheet(
             Title(tr("Cuándo escuchas"))
             HourDial(d.now.hours.map { it.toLong() }, TasteEngine.dayParts[d.now.moment], SpotifyGreen, AppFont, Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).size(270.dp))
             Text(tr("Eres {0}", momentNames[d.now.moment]), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp))
+            if (feats.any { it.level > 0 }) {
+                Title(tr("Tus logros"))
+                FeatsView(feats, SpotifyGreen, if (bigScreen()) 4 else 2, Modifier.padding(bottom = 24.dp))
+            }
         }
       }
     }
@@ -180,7 +190,7 @@ private fun Minutes(d: Period, period: Int) = Box(Modifier.padding(top = 26.dp).
     val s = d.now.stats
     val n by animateFloatAsState(s.minutes.toFloat(), tween(1100, easing = FastOutSlowInEasing), label = "minutes")
     Column(Modifier.padding(horizontal = 4.dp).padding(bottom = 14.dp)) {
-        Text(listOf(tr("Las últimas 4 semanas"), tr("Los últimos 6 meses"), tr("Desde siempre"))[period], color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(listOf(tr("Los últimos 7 días"), tr("Las últimas 4 semanas"), tr("Los últimos 6 meses"), tr("Desde siempre"))[period], color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         val size = if (s.minutes < 100_000) 84 else 64
         Row {
             Text(nice(n.toInt()), color = Color.White, fontSize = size.sp, lineHeight = (size + 6).sp, letterSpacing = (-2).sp, fontWeight = FontWeight.Black, maxLines = 1, modifier = Modifier.alignByBaseline())

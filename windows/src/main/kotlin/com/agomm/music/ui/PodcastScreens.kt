@@ -61,7 +61,7 @@ fun PodcastsScreen() {
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text(tr("Busca un pódcast"), color = TextSub, fontSize = 15.sp)
-                BasicTextField(query, { query = it }, Modifier.fillMaxWidth().onFocusChanged { Nav.textFocused = it.isFocused }, singleLine = true, textStyle = TextStyle(color = TextMain, fontSize = 15.sp), cursorBrush = SolidColor(Green))
+                BasicTextField(query, { query = it }, Modifier.fillMaxWidth().typing(), singleLine = true, textStyle = TextStyle(color = TextMain, fontSize = 15.sp), cursorBrush = SolidColor(Green))
             }
             if (query.isNotEmpty()) HoverIcon(Ico.Close, tr("Borrar"), size = 18.dp) { query = "" }
         }
@@ -170,6 +170,12 @@ private fun EpisodeCard(e: Episode, label: String, part: Float, onPlay: () -> Un
     Text(label, color = TextSub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
+/** Los episodios a medias de este mes, en fila, para Inicio. */
+@Composable
+internal fun StartedShelf(list: List<Podcasts.Heard>) = Row(Modifier.padding(horizontal = 28.dp).smoothHorizontalScroll(), Arrangement.spacedBy(16.dp)) {
+    list.forEach { h -> EpisodeCard(h.episode, episodeLabel(h.episode, h), h.part) { if (Player.current?.id == h.song.id) Player.toggle() else Player.playEpisode(listOf(h.episode), h.episode, h.show) } }
+}
+
 /** Un episodio en una lista: tocarlo lo pone; a la derecha se descarga y se marca como escuchado. */
 @Composable
 private fun EpisodeRow(e: Episode, show: Podcast?, withShow: Boolean = false, onPlay: () -> Unit) {
@@ -184,7 +190,8 @@ private fun EpisodeRow(e: Episode, show: Podcast?, withShow: Boolean = false, on
                 Text(listOfNotNull(show?.name?.takeIf { withShow }, episodeLabel(e, h)).filter { it.isNotEmpty() }.joinToString(" · "), color = TextSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
             }
             // Siempre el mismo hueco, para que el texto no baile al pasar el ratón
-            Box(Modifier.padding(start = 12.dp).size(34.dp), Alignment.Center) {
+            Box(Modifier.padding(start = 12.dp).size(34.dp), Alignment.Center) { if (hovered) HoverIcon(Ico.List, tr("De qué va"), size = 20.dp) { Nav.about = e.song } }
+            Box(Modifier.size(34.dp), Alignment.Center) {
                 if (e.song.id in Downloads.working) CircularProgressIndicator(Modifier.size(17.dp), color = Green, strokeWidth = 2.dp)
                 else if (saved || hovered) HoverIcon(if (saved) Ico.DownloadForOffline else Ico.Download, if (saved) tr("Quitar descarga") else tr("Descargar"), tint = if (saved) Green else TextSub, size = 20.dp) {
                     if (saved) { Downloads.remove(listOf(e.song)); Nav.toast(tr("Descarga eliminada")) } else { Podcasts.keep(e, show); Downloads.download(listOf(e.song)) }
@@ -217,9 +224,12 @@ fun ShowScreen(podcast: Podcast) {
     val state = rememberLazyListState()
     val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 8 } }
     var stuck by remember(podcast.id) { mutableStateOf(false) }
-    LaunchedEffect(nearEnd, next, stuck) {
+    // «Del primero al último»: hacen falta todos, así que se piden enteros, sin prisa
+    var oldest by remember(podcast.id) { mutableStateOf(false) }
+    LaunchedEffect(nearEnd, next, stuck, oldest) {
         val token = next
-        if (!nearEnd || token == null || stuck) return@LaunchedEffect
+        if (!nearEnd && !oldest || token == null || stuck) return@LaunchedEffect
+        if (oldest) kotlinx.coroutines.delay(500)
         val more = Podcasts.more(page?.show ?: podcast, token)
         if (more == null) { stuck = true; return@LaunchedEffect } // sin conexión
         val known = episodes.map { it.song.id }.toSet()
@@ -227,6 +237,11 @@ fun ShowScreen(podcast: Podcast) {
         next = more.second
     }
     val show = page?.show ?: podcast
+    var find by remember(podcast.id) { mutableStateOf("") }; var unheard by remember(podcast.id) { mutableStateOf(false) }
+    // Con un filtro caben menos en pantalla: se van pidiendo más hasta llenarla o hasta el primero de todos
+    val waiting = oldest && next != null
+    val some = if (find.isBlank() && !unheard) episodes else episodes.filter { (!unheard || Podcasts.heard[it.song.id]?.done != true) && (find.isBlank() || SongList.matches(find, it.song.title)) }
+    val shown = if (waiting) emptyList() else if (oldest) some.asReversed() else some
     ScrollColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -243,6 +258,16 @@ fun ShowScreen(podcast: Podcast) {
                     SmallButton(if (on) tr("Siguiendo") else tr("Seguir"), filled = !on) {
                         if (asArtist) Followed.toggle(RelatedArtist(show.id, show.name, show.cover, tr("Artista")))
                         if (!on || Podcasts.isFollowed(show.id)) Podcasts.toggle(show)
+                    }
+                    if (!show.isChannel && page != null) Box(Modifier.padding(top = 8.dp)) {
+                        var choosing by remember { mutableStateOf(false) }; val skip = Podcasts.intro(show.name)
+                        Row(Modifier.clip(RoundedCornerShape(50)).pointerHoverIcon(PointerIcon.Hand).clickable { choosing = true }.padding(horizontal = 6.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                            Icon(Ico.SkipNext, null, tint = if (skip > 0) Green else TextSub, modifier = Modifier.size(16.dp))
+                            Text(if (skip > 0) tr("Se salta la intro: {0}", introLabel(skip)) else tr("Saltar la intro"), color = if (skip > 0) Green else TextSub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        androidx.compose.material3.DropdownMenu(choosing, { choosing = false }, containerColor = MenuColor, border = MenuEdge) {
+                            Podcasts.introChoices.forEach { n -> androidx.compose.material3.DropdownMenuItem({ Text(if (n == 0) tr("No saltar nada") else introLabel(n), color = if (n == skip) Green else TextMain) }, onClick = { Podcasts.skipIntro(show.name, n); choosing = false }) }
+                        }
                     }
                 }
             }
@@ -261,8 +286,17 @@ fun ShowScreen(podcast: Podcast) {
             item { ShowShelf(page?.shows.orEmpty()) }
             item { Head(tr("Todos los episodios")) }
         }
-        episodes.forEach { e ->
-            item {
+        if (episodes.size > 9) item(key = "find") {
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                SearchPill(find, { find = it }, Modifier.width(320.dp), tr("Buscar un episodio"))
+                PillButton(tr("Por escuchar"), filled = unheard) { unheard = !unheard }
+                if (!show.isChannel) PillButton(tr("Del primero al último"), filled = oldest) { oldest = !oldest }
+            }
+        }
+        if (waiting) item(key = "waiting") { Text(tr("Buscando los primeros · van {0} episodios", episodes.size), color = TextSub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) }
+        if (page != null && episodes.isNotEmpty() && shown.isEmpty() && next == null) item { Text(if (find.isBlank()) tr("Los has escuchado todos") else tr("Ningún episodio se llama así"), color = TextSub, modifier = Modifier.padding(24.dp)) }
+        shown.forEach { e ->
+            item(key = e.song.id) {
                 EpisodeRow(e, show) { Player.playEpisode(episodes, e, show) }
             }
         }

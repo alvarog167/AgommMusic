@@ -64,9 +64,14 @@ object Ico {
     val PlaylistPlay by ico("#M4 4.2v5.6a.5 .5 0 0 0 .76 .43l4.5 -2.8a.5 .5 0 0 0 0 -.86l-4.5 -2.8a.5 .5 0 0 0 -.76 .43Z", "M13.4 7H20M4 13.6h16M4 18.8h16")
     val PlaylistAdd by ico("M4 6.5h13M4 12h8M4 17.5h6M17 12.6v8M13 16.6h8")
     val Lyrics by ico("M7.5 4.3h9a4 4 0 0 1 4 4v4.6a4 4 0 0 1 -4 4h-4.6l-3.7 3a.7 .7 0 0 1 -1.2 -.5v-2.5a4 4 0 0 1 -4 -4V8.3a4 4 0 0 1 4 -4Z", "M8.2 10.6h7.6")
+    /** Cómo se lee: una letra y su sonido. */
+    val Pronounce by ico("M3.4 18L8.2 6L13 18M5.1 14H11.3", "M16.2 9.4A4.2 4.2 0 0 1 16.2 14.6", "M18.8 7.2A7.6 7.6 0 0 1 18.8 16.8")
+    /** Un monitor con un renglón: la letra en el escritorio. */
+    val DeskLyrics by ico("M5.2 4.6H18.8A2 2 0 0 1 20.8 6.6V14.6A2 2 0 0 1 18.8 16.6H5.2A2 2 0 0 1 3.2 14.6V6.6A2 2 0 0 1 5.2 4.6Z", "M7.2 12.6H16.8M9.4 9.6H14.6", "M8.6 20H15.4")
     val Translate by ico("M3.6 6.2h9.2M8.2 4v2.2M11 6.2c-.9 3.7 -3.4 6.6 -6.9 8.1M5.7 8.8c1.2 2.5 3.2 4.3 5.6 5.3M12.3 20l4.1 -9.4L20.5 20M13.7 17h5.5")
     val Cast by ico("M3.6 9V8.2A3.2 3.2 0 0 1 6.8 5h10.4a3.2 3.2 0 0 1 3.2 3.2v7.6a3.2 3.2 0 0 1 -3.2 3.2h-2.6M3.6 12.4a6.6 6.6 0 0 1 6.6 6.6M3.6 15.7a3.3 3.3 0 0 1 3.3 3.3")
     val Bluetooth by ico("M7.4 8L16.6 16L12 20V4L16.6 8L7.4 16")
+    val Headphones by ico("M4.4 15.4V12.4a7.6 7.6 0 0 1 15.2 0V15.4", box(4.4, 13.4, 3.8, 6.6, 1.7), box(15.8, 13.4, 3.8, 6.6, 1.7))
     val Mic by ico("M12 3.4a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3Z", "M5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3.2")
     val Radio by ico("#" + dot(12.0, 12.0, 1.7), "M8.2 15.8a5.4 5.4 0 0 1 0 -7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.3 18.7a9.5 9.5 0 0 1 0 -13.4M18.7 5.3a9.5 9.5 0 0 1 0 13.4")
     val OndemandVideo by ico(box(3.2, 4.8, 17.6, 12.8, 4.0), "#M10.5 8.6v5a.4 .4 0 0 0 .6 .35l4.1 -2.5a.4 .4 0 0 0 0 -.7l-4.1 -2.5a.4 .4 0 0 0 -.6 .35Z")
@@ -85,8 +90,16 @@ object Ico {
     val SearchOff by ico(dot(10.8, 10.8, 6.6), "M15.8 15.8l4.6 4.6M9 9l3.6 3.6M12.6 9L9 12.6")
     val LibraryMusic by ico("M4.4 4.8v14.4M8.6 4.8v14.4", "M12.7 5.9l2.7 -.75a1.1 1.1 0 0 1 1.35 .76l3.1 11.3a1.1 1.1 0 0 1 -.77 1.35l-2.7 .75a1.1 1.1 0 0 1 -1.35 -.76L11.93 7.25A1.1 1.1 0 0 1 12.7 5.9Z")
     val Album by ico(ring, dot(12.0, 12.0, 2.6))
+    val Discover by ico(ring, "M15.3 8.7l-2.1 4.5l-4.5 2.1l2.1 -4.5Z")
     val History by ico("M4 4.8v4.4h4.4M4.4 9.1A8.4 8.4 0 1 1 3.7 13.4M12 7.8v4.5l3.1 1.8")
     val Restore by History.let { lazyOf(it) }
+    val Bookmark by ico("M7.2 4.4h9.6a1.4 1.4 0 0 1 1.4 1.4V20l-6.2-4.4L5.8 20V5.8a1.4 1.4 0 0 1 1.4-1.4Z")
+    /** Un trozo de canción: una nota entre corchetes. */
+    val Chorus by ico("M7.2 4.4H5.6C4.7 4.4 4 5.1 4 6V18C4 18.9 4.7 19.6 5.6 19.6H7.2", "M16.8 4.4H18.4C19.3 4.4 20 5.1 20 6V18C20 18.9 19.3 19.6 18.4 19.6H16.8", "M13.2 14.6V7.8L15.6 9.2", "M13.2 14.6A1.9 1.9 0 1 1 9.4 14.6A1.9 1.9 0 1 1 13.2 14.6")
+    /** Un bocadillo con una interrogación. */
+    val Quiz by ico("M12 3.6c4.9 0 8.6 3.3 8.6 7.7S16.9 19 12 19c-.8 0-1.6-.1-2.4-.3L5.4 20.6l.6-3.6c-1.6-1.4-2.6-3.4-2.6-5.7 0-4.4 3.7-7.7 8.6-7.7Z", "M9.9 9.4c.2-1.2 1.1-1.9 2.2-1.9 1.2 0 2.1.8 2.1 1.9 0 1.6-2.1 1.7-2.1 3.2", "=M12.1 15.2v.01")
+    val Cut by ico("M8.6 8.4 19.6 17M8.6 15.6 19.6 7", dot(6.6, 6.8, 2.5), dot(6.6, 17.2, 2.5))
+    val Speed by ico("M5.2 18.2a9 9 0 1 1 13.6 0M12 13.6l4-5")
     val Insights by ico("M4.4 20h15.2", "=M7 15.8v-3.6M12 15.8V5.4M17 15.8V9.2")
     val Settings by ico("M4 7.2h8.4M18.8 7.2H20M4 16.8h1.2M11.6 16.8H20", dot(15.6, 7.2, 2.8), dot(8.4, 16.8, 2.8))
     val Tune by Settings.let { lazyOf(it) }
@@ -167,6 +180,7 @@ object Ico {
     val ArrowDownward by ico("M12 4.4v14.8M5.6 13l6.4 6.4l6.4 -6.4")
     val KeyboardArrowRight by ico("M9.2 5.4l6.6 6.6l-6.6 6.6")
     val KeyboardArrowLeft by ico("M14.8 5.4L8.2 12l6.6 6.6")
+    val Globe by ico("M12 3.2a8.8 8.8 0 1 0 0 17.6a8.8 8.8 0 1 0 0 -17.6ZM3.4 12h17.2M12 3.2c2.6 2.4 3.9 5.3 3.9 8.8s-1.3 6.4 -3.9 8.8c-2.6 -2.4 -3.9 -5.3 -3.9 -8.8s1.3 -6.4 3.9 -8.8Z")
     val KeyboardArrowDown by ico("M5.4 9l6.6 6.6L18.6 9")
     val ChevronRight by KeyboardArrowRight.let { lazyOf(it) }
     val Refresh by Autorenew.let { lazyOf(it) }

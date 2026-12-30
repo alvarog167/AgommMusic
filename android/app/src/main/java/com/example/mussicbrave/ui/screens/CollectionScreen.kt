@@ -1,5 +1,8 @@
 package com.example.mussicbrave.ui.screens
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import com.example.mussicbrave.tr
 import com.example.mussicbrave.ui.components.Ico
 import androidx.compose.animation.AnimatedVisibility
@@ -65,6 +68,12 @@ import com.example.mussicbrave.MusicCollection
 import com.example.mussicbrave.songsLabel
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.SongList
+import com.example.mussicbrave.SongStory
+import com.example.mussicbrave.ui.heard
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.mussicbrave.ui.components.PickBar
 import com.example.mussicbrave.YouTubeRepository
 import com.example.mussicbrave.ui.AppActions
@@ -127,7 +136,7 @@ fun CollectionScreen(
             }
             loaded
         }
-        MusicCollection.Podcasts, is MusicCollection.Show, is MusicCollection.Folder -> emptyList() // tienen su propia pantalla
+        MusicCollection.Moments, MusicCollection.Trash, MusicCollection.Podcasts, MusicCollection.Live, is MusicCollection.Show, is MusicCollection.Folder -> emptyList() // tienen su propia pantalla
     }
 
     val fallbackColor = when (collection) {
@@ -166,7 +175,7 @@ fun CollectionScreen(
         is MusicCollection.Curated -> collection.subtitle
         is MusicCollection.Artist -> collection.name
         is MusicCollection.ArtistAllSongs -> tr("Todas las canciones de {0}, de la más nueva a la más antigua.", collection.name)
-        MusicCollection.Podcasts, is MusicCollection.Show, is MusicCollection.Folder -> ""
+        MusicCollection.Moments, MusicCollection.Trash, MusicCollection.Podcasts, MusicCollection.Live, is MusicCollection.Show, is MusicCollection.Folder -> ""
     }
 
     val listState = rememberLazyListState()
@@ -183,12 +192,14 @@ fun CollectionScreen(
         songs?.any { it.id == controller.currentSong?.id } == true
     // "Canciones recomendadas" de tus playlists: cada "Actualizar" pide otra tanda
     var suggestionPage by rememberSaveable(collection.key) { mutableIntStateOf(0) }
+    val seenSuggestions = remember(collection.key) { HashSet<String>() }
     var addedSuggestions by remember(collection.key) { mutableStateOf(emptySet<String>()) }
     val rawSuggestions by produceState<List<Song>?>(null, collection.key, suggestionPage, songs.isNullOrEmpty()) {
         value = null
         val list = songs
         value = if (collection is MusicCollection.UserPlaylist && !list.isNullOrEmpty()) {
-            com.example.mussicbrave.recommend.TasteEngine.playlistSuggestions(context, library.db, list, suggestionPage)
+            com.example.mussicbrave.recommend.TasteEngine.playlistSuggestions(context, library.db, list, suggestionPage, seenSuggestions, repeat = true)
+                .also { seenSuggestions.addAll(it.map(Song::id)) }
         } else emptyList()
     }
     // Las que acabas de añadir desaparecen de la lista (ya están en la playlist)
@@ -214,7 +225,24 @@ fun CollectionScreen(
     val mine = collection is MusicCollection.UserPlaylist || collection is MusicCollection.Liked || collection is MusicCollection.Downloads
     var chosenSort by rememberSaveable(collection.key) { mutableIntStateOf(if (mine) sortPrefs.getInt(collection.key, 0) else 0) }
     val sortMode = if ((songs?.size ?: 0) >= 6) chosenSort else 0
-    val shownSongs: List<Song>? = remember(songs, filterText, sortMode) { songs?.let { SongList.sort(SongList.search(it, filterText), sortMode) } }
+    /** Lo que se ha escuchado cada una: solo se cuenta si se ordena por eso. */
+    val heard by produceState(emptyMap<String, SongStory.Tally>(), songs, SongList.counts(sortMode)) {
+        val all = songs.orEmpty()
+        if (SongList.counts(sortMode)) value = withContext(Dispatchers.IO) { SongStory.tally(all, library.db.heard(), com.example.mussicbrave.recommend.Taste::trackKey) }
+    }
+    val lengths by com.example.mussicbrave.Lengths.changed.collectAsState()
+    val plainSongs: List<Song>? = remember(songs, filterText, sortMode, heard, if (SongList.timed(sortMode)) lengths else 0) { songs?.let { SongList.sort(SongList.search(it, filterText), sortMode, heard) } }
+
+    // El historial va por días (ordenado por título o artista, es una lista normal)
+    val days by produceState(emptyList<SongStory.Day>(), library.history, collection.key) {
+        if (collection == MusicCollection.History) value = withContext(Dispatchers.IO) { if (library.history.isEmpty()) emptyList() else SongStory.days(library.db.heard(library.db.historySince, 6_000)) }
+    }
+    val timeline = remember(days, filterText, sortMode) {
+        if (sortMode != 0) emptyList() else days.mapNotNull { d -> SongList.search(d.songs, filterText).takeIf { it.isNotEmpty() }?.let { d to it } }
+    }
+    val shownSongs: List<Song>? = if (days.isEmpty() || sortMode != 0) plainSongs else remember(timeline) { timeline.flatMap { it.second } }
+    /** Por cada fila del historial, su día. */
+    val dayOf = remember(timeline) { timeline.flatMap { (d, l) -> l.map { d } } }
 
     // Elegir varias
     val pick = library.pick
@@ -226,7 +254,8 @@ fun CollectionScreen(
         val list = shownSongs.orEmpty().ifEmpty { songs.orEmpty() } // en el orden en que se ve
         when {
             isThisSource -> controller.togglePlayPause()
-            list.isNotEmpty() -> actions.play(list, if (controller.shuffle) list.indices.random() else 0, collection.title)
+            list.isNotEmpty() && collection == MusicCollection.History -> list.distinctBy { it.id }.take(200).let { actions.play(it, if (controller.shuffle) it.indices.random() else 0, collection.title) }
+            list.isNotEmpty() -> actions.play(list, if (controller.shuffle) com.example.mussicbrave.Shuffle.start(list) else 0, collection.title)
         }
     }
 
@@ -277,7 +306,7 @@ fun CollectionScreen(
                             )
                             is MusicCollection.Radio -> RadioCover(collection.seed, coverModifier.clip(coverShape))
                             is MusicCollection.ArtistAllSongs -> Artwork(collection.avatarUrl, coverModifier, CircleShape)
-                            MusicCollection.Podcasts, is MusicCollection.Show, is MusicCollection.Folder -> Unit
+                            MusicCollection.Moments, MusicCollection.Trash, MusicCollection.Podcasts, MusicCollection.Live, is MusicCollection.Show, is MusicCollection.Folder -> Unit
                         }
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
@@ -285,7 +314,7 @@ fun CollectionScreen(
                                 when (collection) {
                                     MusicCollection.Downloads -> tr("Sin conexión")
                                     MusicCollection.History -> tr("Historial")
-                                    is MusicCollection.Mix, is MusicCollection.Curated -> tr("Hecho para ti")
+                                    is MusicCollection.Mix, is MusicCollection.Curated -> if (collection.key.startsWith("mine-")) tr("De tu biblioteca") else if (collection.key.startsWith("vers-")) tr("Otras versiones") else if (collection.key.startsWith("album-")) tr("Álbum") else tr("Hecho para ti")
                                     is MusicCollection.Radio -> "Radio"
                                     is MusicCollection.Artist, is MusicCollection.ArtistAllSongs -> tr("Artista")
                                     else -> "Playlist"
@@ -306,10 +335,13 @@ fun CollectionScreen(
 
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Spacer(Modifier.height(14.dp))
+                        LaunchedEffect(songs) { songs?.let { delay(600); com.example.mussicbrave.Lengths.learn(it) } }
+                        val size = remember(songs, lengths) { songs?.let(com.example.mussicbrave.Lengths::label) }
                         Text(
-                            listOfNotNull(subtitle.takeIf { it.isNotBlank() }, songs?.let { songsLabel(it.size) }).joinToString(" · "),
+                            listOfNotNull(subtitle.takeIf { it.isNotBlank() }, size).joinToString(" · "),
                             color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
+                        (collection as? MusicCollection.UserPlaylist)?.let { com.example.mussicbrave.Notes.ofList(library.uids[it.id]) }?.let { Text(it, color = SpotifyTextSecondary, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp)) }
                         Spacer(Modifier.height(6.dp))
 
                         // Acciones
@@ -348,6 +380,11 @@ fun CollectionScreen(
                                     onRemove = { keepId?.let(com.example.mussicbrave.KeepNew::stop); actions.removeDownload(songs) }
                                 )
                             }
+                            if ((songs?.size ?: 0) > 1 && collection !is MusicCollection.Downloads && collection !is MusicCollection.UserPlaylist && collection !is MusicCollection.Liked) {
+                                IconButton(onClick = { actions.playBest(shownSongs.orEmpty().ifEmpty { songs.orEmpty() }, collection.title) }) {
+                                    Icon(Ico.Chorus, tr("Escuchar solo los estribillos"), tint = SpotifyTextSecondary, modifier = Modifier.size(26.dp))
+                                }
+                            }
                             if (collection is MusicCollection.Downloads) {
                                 val fctx = androidx.compose.ui.platform.LocalContext.current
                                 IconButton(onClick = {
@@ -379,7 +416,7 @@ fun CollectionScreen(
                                 IconButton(onClick = { more = true }) { Icon(Ico.MoreHoriz, tr("Opciones"), tint = SpotifyTextSecondary) }
                                 if (more) com.example.mussicbrave.ui.LikedOptionsSheet(keepId in com.example.mussicbrave.KeepNew.on, { on ->
                                     com.example.mussicbrave.ui.keepList(com.example.mussicbrave.KeepNew.LIKED, library.liked, on) { actions.notify(it, null) }
-                                }) { more = false }
+                                }, { actions.playBest(library.liked, collection.title) }, { actions.openQuiz(com.example.mussicbrave.Quiz.From(collection.title, library.liked)) }.takeIf { com.example.mussicbrave.Quiz.enough(library.liked) }, { if (library.liked.isNotEmpty()) actions.openNumbers(collection.title, library.liked) }) { more = false }
                             }
                             if (collection is MusicCollection.UserPlaylist) {
                                 IconButton(onClick = {
@@ -459,6 +496,12 @@ fun CollectionScreen(
                                     chosenSort = mode
                                     if (mine) sortPrefs.edit().apply { if (mode == 0) remove(collection.key) else putInt(collection.key, mode) }.apply()
                                 },
+                                onKeep = (collection as? MusicCollection.UserPlaylist)?.let { list -> {
+                                    val before = songs; val mode = sortMode
+                                    fun put(order: List<Song>, sort: Int) { library.reorderPlaylist(list.id, order); chosenSort = sort; sortPrefs.edit().apply { if (sort == 0) remove(collection.key) else putInt(collection.key, sort) }.apply() }
+                                    put(SongList.sort(songs, mode, heard), 0)
+                                    actions.notify(tr("La playlist se queda en este orden")) { put(before, mode) }
+                                } },
                                 // En «Tus me gusta» lo último ya va delante
                                 reversedLabel = when (collection) {
                                     is MusicCollection.UserPlaylist -> tr("Añadidas recientemente")
@@ -482,15 +525,26 @@ fun CollectionScreen(
                         }
                     }
                     itemsIndexed(list, key = { i, s -> "$i-${s.id}" }) { index, song ->
+                    val day = dayOf.getOrNull(index)
+                    if (day != null && dayOf.getOrNull(index - 1) !== day) Text(
+                        SongStory.name(day.date), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (index == 0) 10.dp else 26.dp, bottom = 6.dp).semantics { heading() }
+                    )
                     SongRow(
                         song = song,
                         isCurrent = controller.currentSong?.id == song.id,
                         isPlaying = controller.isPlaying,
                         isLiked = library.isLiked(song.id),
-                        onClick = { if (picking) pick.toggle(collection.key, song.id) else actions.play(list, index, collection.title) },
+                        onClick = {
+                            if (picking) pick.toggle(collection.key, song.id)
+                            // En el historial suena desde ahí hacia atrás en el tiempo, sin repetir
+                            else if (day != null) actions.play(list.drop(index).distinctBy { it.id }.take(200), 0, collection.title)
+                            else actions.play(list, index, collection.title)
+                        },
                         onMore = { actions.showSongOptions(song, collection) },
                         modifier = Modifier.animateItem().staggeredEnter(index),
-                        number = index + 1,
+                        subtitle = day?.times?.get(song.id)?.let { (at, n) -> "%d:%02d · ".format(at.hour, at.minute) + (if (n > 1) tr("{0} veces", n) + " · " else "") + song.artist } ?: (if (SongList.timed(sortMode)) com.example.mussicbrave.Lengths.clock(song.id) else SongStory.note(heard[song.id], sortMode))?.let { it + " · " + song.artist } ?: song.artist,
+                        number = if (day != null) null else index + 1,
                         picked = if (picking) song.id in pick.ids else null,
                         onRemove = (collection as? MusicCollection.UserPlaylist)?.let { pl -> { actions.removeFromPlaylist(pl, song) } }
                     )
@@ -538,7 +592,7 @@ fun CollectionScreen(
         }
 
         PickBar(
-            collection, SongList.sort(songs.orEmpty(), sortMode).filter { it.id in pick.ids }.distinctBy { it.id },
+            collection, SongList.sort(songs.orEmpty(), sortMode, heard).filter { it.id in pick.ids }.distinctBy { it.id },
             shownSongs.orEmpty().map { it.id }.distinct(), library, actions, Modifier.align(Alignment.BottomCenter)
         )
 
@@ -634,7 +688,7 @@ private fun EmptyCollection(collection: MusicCollection, actions: AppActions) {
             is MusicCollection.ArtistAllSongs ->
                 tr("No se ha podido cargar") to tr("Comprueba tu conexión e inténtalo de nuevo.")
             is MusicCollection.Curated -> tr("Aún no hay recomendaciones") to tr("Escucha algo de música y vuelve en un rato.")
-            MusicCollection.Podcasts, is MusicCollection.Show, is MusicCollection.Folder -> "" to ""
+            MusicCollection.Moments, MusicCollection.Trash, MusicCollection.Podcasts, MusicCollection.Live, is MusicCollection.Show, is MusicCollection.Folder -> "" to ""
         }
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
         Text(text, color = SpotifyTextSecondary, textAlign = TextAlign.Center)
@@ -682,60 +736,79 @@ fun RadioCover(seed: Song, modifier: Modifier = Modifier) {
     }
 }
 
+/** El hueco redondo para escribir y buscar, el mismo en las listas y en la cola. */
+@Composable
+internal fun SearchPill(text: String, onTextChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = tr("Buscar en la lista")) {
+    Row(
+        modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Ico.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        BasicTextField(
+            value = text,
+            onValueChange = onTextChange,
+            singleLine = true,
+            textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+            cursorBrush = SolidColor(SpotifyGreen),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (text.isEmpty()) Text(hint, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    inner()
+                }
+            }
+        )
+        if (text.isNotEmpty()) {
+            Icon(
+                Ico.Close, tr("Borrar"), tint = SpotifyTextSecondary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .clickable { onTextChange("") }
+            )
+        }
+    }
+}
+
 /** Campo para buscar dentro de la lista y botón para cambiar el orden. */
 @Composable
-private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: Int, onSortChange: (Int) -> Unit, reversedLabel: String?) {
-    val sortLabels = listOfNotNull(tr("Orden de la lista"), tr("Título"), tr("Artista"), reversedLabel)
+private fun FilterBar(text: String, onTextChange: (String) -> Unit, sortMode: Int, onSortChange: (Int) -> Unit, reversedLabel: String?, /** Dejar la lista así para siempre, no solo en esta pantalla. */ onKeep: (() -> Unit)? = null) {
+    val sortLabels = listOfNotNull(
+        SongList.OWN to tr("Orden de la lista"), SongList.TITLE to tr("Título"), SongList.ARTIST to tr("Artista"), reversedLabel?.let { SongList.REVERSED to it },
+        SongList.MOST to tr("Más escuchadas"), SongList.RUSTY to tr("Olvidadas"),
+        SongList.SHORT to tr("Las más cortas"), SongList.LONG to tr("Las más largas")
+    )
+    var choosing by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            Modifier
-                .weight(1f)
-                .height(36.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.08f))
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Ico.Search, null, tint = SpotifyTextSecondary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            BasicTextField(
-                value = text,
-                onValueChange = onTextChange,
-                singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-                cursorBrush = SolidColor(SpotifyGreen),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (text.isEmpty()) Text(tr("Buscar en la lista"), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        inner()
-                    }
-                }
-            )
-            if (text.isNotEmpty()) {
-                Icon(
-                    Ico.Close, tr("Borrar"), tint = SpotifyTextSecondary,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable { onTextChange("") }
-                )
-            }
-        }
+        SearchPill(text, onTextChange, Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .height(36.dp)
                 .clip(RoundedCornerShape(50))
-                .clickable { onSortChange((sortMode + 1) % sortLabels.size) }
+                .clickable(onClickLabel = tr("Cambiar el orden")) { choosing = true }
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(sortLabels[sortMode], color = SpotifyTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(sortLabels.firstOrNull { it.first == sortMode }?.second ?: sortLabels[0].second, color = SpotifyTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            androidx.compose.material3.DropdownMenu(choosing, { choosing = false }, containerColor = com.example.mussicbrave.ui.theme.DialogColor) {
+                sortLabels.forEach { (mode, label) ->
+                    androidx.compose.material3.DropdownMenuItem({ Text(label, color = if (mode == sortMode) SpotifyGreen else Color.White) }, { choosing = false; onSortChange(mode) })
+                }
+                if (onKeep != null && sortMode != SongList.OWN) {
+                    androidx.compose.material3.HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                    androidx.compose.material3.DropdownMenuItem({ Text(tr("Dejar la playlist en este orden"), color = Color.White) }, { choosing = false; onKeep() }, leadingIcon = { Icon(Ico.Check, null, tint = SpotifyTextSecondary, modifier = Modifier.size(18.dp)) })
+                }
+            }
         }
     }
 }

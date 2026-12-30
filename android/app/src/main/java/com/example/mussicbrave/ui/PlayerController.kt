@@ -1,5 +1,6 @@
 package com.example.mussicbrave.ui
 
+import com.example.mussicbrave.playback.onlyBest
 import com.example.mussicbrave.tr
 import android.os.Bundle
 import androidx.compose.runtime.getValue
@@ -93,6 +94,11 @@ class PlayerController(
         settings?.edit()?.putInt(KEY_GEMINI, value)?.apply()
     }
 
+    /** Lo mismo por los dos lados, para un solo auricular. */
+    var mono by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_MONO, false) ?: false)
+        private set
+    fun updateMono(value: Boolean) { mono = value; settings?.edit()?.putBoolean(PlaybackService.KEY_MONO, value)?.apply() }
+
     /** Sin el silencio del principio y del final (activado por defecto). */
     var skipSilence by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_SKIP_SILENCE, true) ?: true)
         private set
@@ -100,6 +106,24 @@ class PlayerController(
     fun updateSkipSilence(value: Boolean) {
         skipSilence = value
         settings?.edit()?.putBoolean(PlaybackService.KEY_SKIP_SILENCE, value)?.apply()
+    }
+
+    /** El verso que suena, en la notificación. */
+    var lyricsOutside by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_LYRICS_OUTSIDE, false) ?: false)
+        private set
+
+    fun updateLyricsOutside(value: Boolean) {
+        lyricsOutside = value
+        settings?.edit()?.putBoolean(PlaybackService.KEY_LYRICS_OUTSIDE, value)?.apply()
+    }
+
+    /** Seguir sola al volver a conectar los cascos o el coche. */
+    var backOn by mutableStateOf(settings?.getBoolean(PlaybackService.KEY_BACK_ON, false) ?: false)
+        private set
+
+    fun updateBackOn(value: Boolean) {
+        backOn = value
+        settings?.edit()?.putBoolean(PlaybackService.KEY_BACK_ON, value)?.apply()
     }
 
     /** La portada en movimiento, a elegir en Ajustes → Apariencia. Quien la tenía quitada sigue sin ella. */
@@ -257,6 +281,7 @@ class PlayerController(
             PlaybackService.KEY_MOBILE_QUALITY -> mobileQuality = s.getInt(key, -1)
             PlaybackService.KEY_LEVEL_VOLUME -> levelVolume = s.getBoolean(key, true)
             PlaybackService.KEY_SKIP_SILENCE -> skipSilence = s.getBoolean(key, true)
+            PlaybackService.KEY_MONO -> mono = s.getBoolean(key, false)
             PlaybackService.KEY_AUTOPLAY -> autoplayState = s.getBoolean(key, true)
             KEY_COVER -> coverMode = CoverMode.of(s.getString(key, null), true)
         }
@@ -338,7 +363,8 @@ class PlayerController(
 
     private fun syncDuration() {
         val d = player.duration
-        duration = if (d == C.TIME_UNSET || d <= 0) 0f else d / 1000f
+        duration = if (d == C.TIME_UNSET || d <= 0 || com.example.mussicbrave.Stations.isOne(player.currentMediaItem?.mediaId)) 0f else d / 1000f
+        if (duration > 0) player.currentMediaItem?.takeIf { it.clip == null }?.let { com.example.mussicbrave.Lengths.note(it.mediaId, d) }
     }
 
     // ------------------------------------------------------------------ Acciones
@@ -347,15 +373,34 @@ class PlayerController(
     private val queuedByHand = HashSet<String>()
     var onQueueLost: ((List<Song>) -> Unit)? = null
 
-    fun playFrom(songs: List<Song>, index: Int, sourceName: String, startMs: Long = 0L) {
+    /** «Solo los estribillos» de [songs]. Se espera un poco a saber dónde está el primero, para empezar ya por él. */
+    fun playBest(songs: List<Song>, sourceName: String) {
+        if (songs.isEmpty()) return
+        val before = player.currentMediaItem
+        scope?.launch {
+            kotlinx.coroutines.withTimeoutOrNull(2_500) { com.example.mussicbrave.Best.find(songs[0]) }
+            if (player.currentMediaItem?.mediaId != before?.mediaId) return@launch // mientras tanto ha puesto otra cosa
+            com.example.mussicbrave.Best.start(songs)
+            playFrom(songs, 0, sourceName, com.example.mussicbrave.Best.cut(songs[0].id, 0)?.from ?: 0L, best = true)
+        }
+    }
+
+    fun playFrom(songs: List<Song>, index: Int, sourceName: String, startMs: Long = 0L, best: Boolean = false) {
         if (songs.isEmpty() || index !in songs.indices) return
+        val fm = com.example.mussicbrave.Stations
+        if (fm.isOne(songs[index].id) && fm.known(songs[index].id) == null) {
+            scope?.launch { if (fm.find(songs[index].id) != null) songs.filter { fm.known(it.id) != null }.let { all -> playFrom(all, all.indexOf(songs[index]), sourceName) } }
+            return
+        }
         val lost = if (queuedByHand.isEmpty() || com.example.mussicbrave.Jam.active) emptyList()
         else songs.mapTo(HashSet()) { it.id }.let { new -> upcoming().filter { it.id in queuedByHand && it.id !in new }.distinctBy { it.id } }
         queuedByHand.clear()
         direction = 1
+        com.example.mussicbrave.playback.LastQueue.leaving(songs, source)
         source = sourceName
         store.saveSource(sourceName)
-        player.setMediaItems(songs.map { it.toMediaItem() }, index, startMs.coerceAtLeast(0L))
+        if (!best) com.example.mussicbrave.Best.stop()
+        player.setMediaItems(songs.map { s -> s.toMediaItem().let { if (best) it.onlyBest() else it } }, index, if (com.example.mussicbrave.Stations.isOne(songs[index].id)) C.TIME_UNSET else startMs.coerceAtLeast(0L))
         player.prepare()
         player.play()
         // Lista nueva: si el aleatorio inteligente está activo, le busca sus recomendaciones
@@ -446,11 +491,21 @@ class PlayerController(
         return { if (currentSong?.id == now) CarQueue.add(songs) }
     }
 
+    /** Vuelve a lo que sonaba antes de poner esto, por donde iba. */
+    fun playBefore() {
+        val w = com.example.mussicbrave.playback.LastQueue.back(source) ?: return
+        queuedByHand.clear()
+        direction = 1
+        source = w.source
+        store.saveSource(w.source)
+        smartIds = emptySet()
+    }
+
     /** Reproduce una lista en orden aleatorio. */
     fun playShuffled(songs: List<Song>, sourceName: String) {
         if (songs.isEmpty()) return
         player.shuffleModeEnabled = true
-        playFrom(songs, songs.indices.random(), sourceName)
+        playFrom(songs, com.example.mussicbrave.Shuffle.start(songs), sourceName)
     }
 
     /** Pone un episodio y, detrás, los que salieron después. Sigue por donde lo dejaste. */
@@ -459,6 +514,18 @@ class PlayerController(
         com.example.mussicbrave.Podcasts.know(queue, show)
         player.shuffleModeEnabled = false
         playFrom(queue.map { it.song }, 0, show?.name ?: tr("Pódcasts"), com.example.mussicbrave.Podcasts.resumeAt(chosen.song.id))
+    }
+
+    /** Pone una emisora; las demás de la lista quedan detrás: «siguiente» es cambiar de emisora. false: en un Jam no se puede. */
+    fun playStation(list: List<com.example.mussicbrave.Station>, chosen: com.example.mussicbrave.Station): Boolean {
+        if (com.example.mussicbrave.Jam.active) return false
+        val at = list.indexOf(chosen); val queue = if (at < 0) listOf(chosen) else list.drop((at - 20).coerceAtLeast(0)).take(60)
+        com.example.mussicbrave.Stations.know(queue)
+        player.shuffleModeEnabled = false
+        player.repeatMode = Player.REPEAT_MODE_OFF
+        if (smartShuffle) disableSmartShuffle()
+        playFrom(queue.map { it.song }, queue.indexOf(chosen), tr("Radio en directo"))
+        return true
     }
 
     val speed: Float get() = player.playbackParameters.speed

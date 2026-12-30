@@ -169,6 +169,13 @@ fun assistantIdeas() = listOf(
     Ico.PushPin to tr("«Fija la playlist Verano» o «10 minutos más»"), Ico.Bedtime to tr("«Apágate en media hora» o «al acabar la canción»"), Ico.Alarm to tr("«Despiértame a las ocho con Quevedo»"),
     Ico.Search to tr("«¿Qué suena?», «¿de qué disco es?» o «¿cuánto le queda?»"), Ico.Insights to tr("«¿Cuál es mi canción más escuchada?»"), Ico.Lyrics to tr("«Enséñame la letra» o «abre la cola»"),
     Ico.Person to tr("«¿Quién es este artista?» o «sigue a este artista»"), Ico.PlaylistPlay to tr("«¿Cuáles son las próximas canciones?»"), Ico.LibraryMusic to tr("«¿En qué playlist está esta canción?»"),
+    Ico.Radio to tr("«Pon la radio Los 40» o «guarda esta emisora»"),
+    Ico.Album to tr("«Ponla en directo» o «otras versiones de esta canción»"),
+    Ico.Bookmark to tr("«Guarda este momento» o «enséñame mis momentos»"), Ico.Speed to tr("«Más lenta» o «repite los últimos 20 segundos»"),
+    Ico.Chorus to tr("«Solo los estribillos» o «ve al estribillo»"), Ico.Discover to tr("«Quiero descubrir música nueva» o «sorpréndeme»"),
+    Ico.Edit to tr("«Apunta que me recuerda a Ana» o «lee mi nota»"), Ico.Snooze to tr("«Dame un descanso de esta canción»"), Ico.History to tr("«Pon lo que escuchaba hace un año»"),
+    Ico.Person to tr("«¿Quién la ha escrito?» o «¿quién la ha producido?»"), Ico.Mic to tr("«Modo karaoke» o «sube el tono»"),
+    Ico.Lyrics to tr("«Pon la letra flotante»"),
     Ico.Mic to tr("«Sigue con el pódcast»"), Ico.Download to tr("«Descarga esta canción»"), Ico.Share to tr("«Comparte esta canción»"),
     Ico.Palette to tr("«Pon la app en azul»"), Ico.Tune to tr("«Quita el fundido» o «activa la sesión privada»"), Ico.Restore to tr("«Deshaz eso»"), Ico.AutoAwesome to tr("«Cuéntame un chiste»")
 )

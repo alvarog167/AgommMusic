@@ -76,6 +76,8 @@ object Podcasts {
         heard = o.optJSONArray("heard").objects().associate { h -> h.getString("id") to heard(h) }
         base = o.optDouble("speed", 1.0).toFloat(); speed = base
         rates = o.optJSONObject("rates")?.let { r -> r.keys().asSequence().associateWith { k -> r.optDouble(k, 1.0).toFloat().coerceIn(0.5f, 3f) } }.orEmpty()
+        intros = o.optJSONObject("intros")?.let { r -> r.keys().asSequence().associateWith { k -> r.optInt(k).coerceIn(0, 600) } }.orEmpty()
+        dropSince = o.optLong("drop")
         kept = o.optJSONArray("kept").objects().associate { h -> h.getString("id") to heard(h) }
         fresh = o.optJSONArray("fresh").objects().mapNotNull { x -> runCatching { heard(x).let { h -> Fresh(Episode(h.song, (h.length / 1000).toInt(), x.optString("date")), h.show!!, h.on) } }.getOrNull() }
         seen = o.optJSONObject("seen")?.let { s -> s.keys().asSequence().associateWith { k -> s.optJSONArray(k)?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty() } }.orEmpty()
@@ -105,7 +107,8 @@ object Podcasts {
         ))
     }
 
-    fun isEpisode(id: String?) = id != null && (id in heard || id in kept)
+    /** Lo que suena pero no es música tuya: un episodio o una emisora de radio ([Stations]). */
+    fun isEpisode(id: String?) = id != null && (Stations.isOne(id) || id in heard || id in kept)
     /** El pódcast (o el canal) desde el que se puso un episodio. */
     fun showOf(id: String?): Podcast? = id?.let { (heard[it] ?: kept[it])?.show }
     fun isFollowed(id: String) = followed.any { it.id == id }
@@ -146,6 +149,16 @@ object Podcasts {
     @Synchronized
     fun drop(ids: Collection<String>) { if (ids.any { it in kept }) { kept = kept - ids.toSet(); save() } }
 
+    /** Desde cuándo se borran solos los descargados al acabarlos; 0: no se borran. */
+    private var dropSince by mutableStateOf(0L)
+    val dropsHeard get() = dropSince > 0
+    @Synchronized
+    fun dropHeard(on: Boolean) { dropSince = if (on) System.currentTimeMillis() else 0; save() }
+
+    /** Los descargados que se han acabado de oír desde que se pidió, y que no son [playing]. Si se descarga uno ya oído, se queda hasta que se oiga otra vez. */
+    fun over(playing: String?): List<Song> = if (dropSince == 0L) emptyList() else
+        kept.values.filter { k -> k.song.id != playing && heard[k.song.id]?.let { it.done && it.on > dropSince && it.on > k.on } == true }.map { it.song }
+
     /** Por dónde va. Los últimos 30 s (o el final) lo dan por oído. */
     @Synchronized
     fun tell(id: String, at: Long, length: Long, ended: Boolean = false) {
@@ -166,11 +179,22 @@ object Podcasts {
         save(); Extras.soon()
     }
 
-    /** Desde dónde seguir (unos segundos antes, para coger el hilo); 0 = desde el principio. */
-    fun resumeAt(id: String): Long = heard[id]?.takeIf { !it.done && it.at >= MIN }?.let { (it.at - 3000).coerceAtLeast(0) } ?: 0
+    /** Los segundos del principio que se saltan en cada pódcast (por su nombre): la sintonía y los anuncios de siempre. */
+    private var intros by mutableStateOf<Map<String, Int>>(emptyMap())
+    val introChoices = listOf(0, 15, 30, 45, 60, 90, 120, 180)
+    fun intro(show: String): Int = intros[show.trim()] ?: 0
+    @Synchronized
+    fun skipIntro(show: String, seconds: Int) { intros = if (seconds > 0) intros + (show.trim() to seconds) else intros - show.trim(); save() }
+
+    /** Desde dónde seguir (unos segundos antes, para coger el hilo); si no se ha empezado, detrás de la intro que se salte. 0 = desde el principio. */
+    fun resumeAt(id: String): Long {
+        val h = heard[id] ?: return 0
+        if (!h.done && h.at >= MIN) return (h.at - 3000).coerceAtLeast(0)
+        return (intro(h.song.artist) * 1000L).takeIf { h.length <= 0 || h.length > it * 3 } ?: 0
+    }
 
     @Synchronized
-    fun clear() { followed = emptyList(); heard = emptyMap(); fresh = emptyList(); seen = emptyMap(); rates = emptyMap(); base = 1f; speed = 1f; tuned = null; save() }
+    fun clear() { followed = emptyList(); heard = emptyMap(); fresh = emptyList(); seen = emptyMap(); rates = emptyMap(); intros = emptyMap(); base = 1f; speed = 1f; tuned = null; save() }
 
     // ------------------------------------------------------------------ Episodios nuevos
 
@@ -218,9 +242,10 @@ object Podcasts {
 
     private fun save() {
         val f = file ?: return
-        val shows = followed; val all = heard; val v = base; val each = rates; val mine = kept; val new = fresh; val old = seen; val last = looked
+        val shows = followed; val all = heard; val v = base; val each = rates; val skips = intros; val drop = dropSince; val mine = kept; val new = fresh; val old = seen; val last = looked
         disk.execute {
             val o = JSONObject().put("shows", JSONArray(shows.map(::json))).put("speed", v.toDouble()).put("rates", JSONObject().apply { each.forEach { (k, r) -> put(k, r.toDouble()) } })
+                .put("drop", drop).put("intros", JSONObject().apply { skips.forEach { (k, n) -> put(k, n) } })
                 .put("heard", JSONArray(all.values.map(::json))).put("kept", JSONArray(mine.values.map(::json)))
                 .put("fresh", JSONArray(new.map { f -> json(Heard(f.episode.song, f.show, 0, f.episode.seconds * 1000L, false, f.on)).put("date", f.episode.date) }))
                 .put("seen", JSONObject().apply { old.forEach { (k, l) -> put(k, JSONArray(l)) } }).put("looked", last)
@@ -395,12 +420,15 @@ fun newsLabel(l: List<Podcasts.Fresh>): Pair<String, String> =
 fun podcastTopics() = listOf(tr("Humor"), tr("Historia"), tr("Crímenes reales"), tr("Entrevistas"), tr("Fútbol"), tr("Misterio"), tr("Ciencia"), tr("Noticias"), tr("Psicología"), tr("Tecnología"))
 
 /** «1,5×» */
-fun speedLabel(v: Float): String = (if (v % 1f == 0f) v.toInt().toString() else String.format(Lang.locale, "%.1f", v)) + "×"
+/** «0,75×», «1,5×», «2×». */
+fun speedLabel(v: Float): String = String.format(Lang.locale, "%.2f", v).trimEnd('0').trimEnd(',', '.') + "×"
 
 /** «2 h 50 min», «45 min». */
 fun spanLabel(seconds: Int): String = (seconds + 30).let { s -> if (s >= 3600) tr("{0} h {1} min", s / 3600, s % 3600 / 60) else tr("{0} min", (s / 60).coerceAtLeast(1)) }
 
 /** Debajo del título: la fecha y lo que dura, o lo que queda. */
+fun introLabel(seconds: Int): String = if (seconds < 60) tr("{0} segundos", seconds) else if (seconds == 60) tr("1 minuto") else if (seconds % 60 == 0) tr("{0} minutos", seconds / 60) else "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')} min"
+
 fun episodeLabel(e: Episode, h: Podcasts.Heard?): String {
     val long = h?.length?.takeIf { it > 0 }?.let { (it / 1000).toInt() } ?: e.seconds
     val time = when {
@@ -412,5 +440,10 @@ fun episodeLabel(e: Episode, h: Podcasts.Heard?): String {
     return listOf(e.date, time).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
+/** Por dónde seguir con [show], aunque ese episodio sea tan antiguo que no salga en [list]; si no hay ninguno a medias, el último sin oír. */
+fun Podcasts.pending(show: Podcast, list: List<Episode>): Episode? =
+    started.firstNotNullOfOrNull { h -> list.firstOrNull { it.song.id == h.song.id } ?: Episode(h.song, (h.length / 1000).toInt(), "").takeIf { h.show?.id == show.id } }
+        ?: list.firstOrNull { heard[it.song.id]?.done != true } ?: list.firstOrNull()
+
 /** Los que suenan al poner [chosen]: él y los que salieron después, en orden (la lista viene con el último primero). */
-fun episodesFrom(list: List<Episode>, chosen: Episode): List<Episode> = list.subList(0, list.indexOf(chosen).coerceAtLeast(0) + 1).asReversed().take(30).ifEmpty { listOf(chosen) }
+fun episodesFrom(list: List<Episode>, chosen: Episode): List<Episode> = list.subList(0, list.indexOf(chosen) + 1).asReversed().take(30).ifEmpty { listOf(chosen) }

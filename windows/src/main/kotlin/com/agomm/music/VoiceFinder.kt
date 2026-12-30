@@ -27,21 +27,22 @@ object VoiceFinder {
     }
 
     private suspend fun look(a: Ask): Found? = when (a.kind) {
-        Ask.Kind.ANYTHING -> LibraryStore.liked.toList().ifEmpty { LibraryStore.history.toList() }.let { Found(it.shuffled(), tr("Tus me gusta")) }
+        Ask.Kind.ANYTHING -> LibraryStore.liked.toList().ifEmpty { LibraryStore.history.toList() }.let { Found(Shuffle.songs(it), tr("Tus me gusta")) }
         Ask.Kind.LIKED -> Found(LibraryStore.liked.toList(), tr("Tus me gusta"))
         Ask.Kind.DOWNLOADS -> Found(Downloads.music.toList(), tr("Descargas"))
         Ask.Kind.RECENT -> Found(LibraryStore.history.toList(), tr("Recientes"))
         Ask.Kind.DISCOVER, Ask.Kind.RADAR -> Recommender.discovery?.let { Found(it.songs, it.title) }
         Ask.Kind.REPEAT -> Recommender.onRepeat?.let { Found(it.songs, it.title) }
-        Ask.Kind.REWIND -> Recommender.forgotten?.let { Found(it.songs, it.title) }
+        Ask.Kind.REWIND -> (if (a.what == "memory") Recommender.memory else Recommender.forgotten)?.let { Found(it.songs, it.title) }
         Ask.Kind.MIX -> Recommender.mixes.getOrNull((a.what.toIntOrNull() ?: 1) - 1)?.let { Found(it.songs, it.title) }
         Ask.Kind.PLAYLIST -> own(a.what, .6f) ?: YouTubeMusic.mix("playlist ${a.what}")?.let { (name, songs) -> Found(songs, name) }
         Ask.Kind.ALBUM -> album(a) ?: song(a.what)
         Ask.Kind.ARTIST -> artist(a.what, sure = true, last = a.last)
         Ask.Kind.FROM -> if (a.by == Voice.LIKE) near(a.what) else own(a.what, .85f) ?: artist(a.what) ?: mood(a.what)
         Ask.Kind.MOOD -> own(a.what, 1f) ?: mood(a.what)
-        Ask.Kind.PODCAST -> podcast(if (a.what.isEmpty()) Podcasts.started.firstOrNull()?.show ?: Podcasts.followed.firstOrNull() else Podcasts.followed.firstOrNull { close(it.name, a.what) } ?: Podcasts.search(a.what)?.firstOrNull(), a.last)
-        Ask.Kind.SONG -> song(if (a.by == Voice.FILM) (if (Lang.en) "song from the movie " else "canción película ") + a.what else a.what)
+        Ask.Kind.STATION -> Stations.named(a.what, a.first).takeIf { it.isNotEmpty() }?.let { l -> Found(l.map { it.song }, tr("Radio en directo"), ordered = true) } ?: if (a.first || a.what.isEmpty()) null else look(Ask(Ask.Kind.FREE, a.what))
+        Ask.Kind.PODCAST -> (if (a.what.isEmpty() && a.last) fresh() else null) ?: podcast(if (a.what.isEmpty()) Podcasts.started.firstOrNull()?.show ?: Podcasts.followed.firstOrNull() else Podcasts.followed.firstOrNull { close(it.name, a.what) } ?: Podcasts.search(a.what)?.firstOrNull(), a.last)
+        Ask.Kind.SONG -> (if (a.by == Voice.WORDS) LyricFind.said(a.what, withContext(Dispatchers.IO) { heard() })?.let { Found(listOf(it), it.title) } else null) ?: song(if (a.by == Voice.FILM) (if (Lang.en) "song from the movie " else "canción película ") + a.what else a.what)
         Ask.Kind.FREE -> own(a.what, .85f) ?: known(a.what)?.let { songsOf(it.second, it.first) } ?: podcast(Podcasts.followed.firstOrNull { same(it.name, a.what) }) ?: song(a.what)
         else -> null
     }
@@ -146,9 +147,16 @@ object VoiceFinder {
         }
     }
 
+    /** Los que han salido en los pódcasts que sigues y aún no has oído. */
+    private fun fresh(): Found? {
+        val new = Podcasts.news.ifEmpty { return null }
+        new.forEach { Podcasts.know(listOf(it.episode), it.show) }
+        return Found(new.map { it.episode.song }, tr("Episodios nuevos"), ordered = true)
+    }
+
     private suspend fun podcast(show: Podcast?, last: Boolean = false): Found? {
-        val list = show?.let { Podcasts.page(it) }?.episodes?.takeIf { it.isNotEmpty() } ?: return null
-        val chosen = list.first().takeIf { last } ?: Podcasts.started.firstNotNullOfOrNull { h -> list.firstOrNull { it.song.id == h.song.id } } ?: list.firstOrNull { Podcasts.heard[it.song.id]?.done != true } ?: list.first()
+        val list = Podcasts.page(show ?: return null)?.episodes.orEmpty() // sin conexión se puede seguir con el que está a medias
+        val chosen = (if (last) list.firstOrNull() else Podcasts.pending(show, list)) ?: return null
         val queue = episodesFrom(list, chosen); Podcasts.know(queue, show)
         return Found(queue.map { it.song }, show.name, startMs = Podcasts.resumeAt(chosen.song.id), ordered = true)
     }

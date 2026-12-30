@@ -60,7 +60,8 @@ class Crossfade(
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-            if (secondary != null && !handoff && reason == Player.DISCONTINUITY_REASON_SEEK) cancel()
+            // Saltar al final de una canción recortada no lo corta: es que ha acabado
+            if (secondary != null && !handoff && reason == Player.DISCONTINUITY_REASON_SEEK && newPosition.positionMs < main.duration - 100) cancel()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -87,7 +88,17 @@ class Crossfade(
     }
 
     /** Lo que falta para que empiece el fundido. null: no lo hay. */
-    private fun untilFade(): Long? = if (durationMs <= 0) null else if (main.duration == C.TIME_UNSET) 1_000 else (main.duration - main.currentPosition - durationMs + 20).coerceAtLeast(250)
+    private fun untilFade(): Long? = if (span <= 0) null else if (main.duration == C.TIME_UNSET) 1_000 else (end() - main.currentPosition - span + 20).coerceAtLeast(250)
+
+    /** Dónde acaba la que suena: si está recortada, donde se cortó. */
+    private fun end(): Long = cut(main.currentMediaItem)?.to?.takeIf { it in 1 until main.duration && main.currentPosition < it + com.example.mussicbrave.Cuts.PAST } ?: main.duration
+    private fun cut(item: MediaItem?) = item?.takeIf { it.clip == null && com.example.mussicbrave.Jam.room == null }?.cut(if (item === main.currentMediaItem) main.duration.coerceAtLeast(0) else 0)
+    /** Lo que dura el fundido de la que suena: con «Solo los estribillos» siempre hay un poco. */
+    private val span: Long get() {
+        val item = main.currentMediaItem
+        val ms = if (item?.best == true) maxOf(durationMs, com.example.mussicbrave.Best.FADE) else durationMs
+        return if (ms <= 0 || main.duration == C.TIME_UNSET) ms else cut(item)?.let { com.example.mussicbrave.Cuts.fade(ms, it.from, end()) } ?: ms
+    }
 
     private fun tick() {
         val sec = secondary
@@ -99,17 +110,19 @@ class Crossfade(
             finishHandoff(sec)
             return
         }
-        val progress = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / durationMs).coerceIn(0f, 1f)
+        val progress = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / span.coerceAtLeast(1)).coerceIn(0f, 1f)
         main.volume = cos(progress * PI / 2).toFloat()
         sec.volume = sin(progress * PI / 2).toFloat()
     }
 
     private fun maybeBegin() {
-        val fade = durationMs
+        val fade = span
         if (fade <= 0 || Casting.active || !main.isPlaying || main.repeatMode == Player.REPEAT_MODE_ONE) return
+        if (com.example.mussicbrave.Practice.looping) return // se está repitiendo un trozo
+        if (main.pauseAtEndOfMediaItems) return // el temporizador para aquí: la siguiente no tiene que oírse
         val duration = main.duration
         if (duration == C.TIME_UNSET || duration < fade * 2 + 10_000) return // canciones muy cortas: sin fundido
-        val remaining = duration - main.currentPosition
+        val remaining = end() - main.currentPosition
         if (remaining > fade || remaining < 500) return
         val nextIndex = main.nextMediaItemIndex
         if (nextIndex == C.INDEX_UNSET) return
@@ -117,7 +130,7 @@ class Crossfade(
 
         val sec = buildPlayer()
         sec.volume = 0f
-        sec.setMediaItem(next)
+        sec.setMediaItem(next, cut(next)?.from ?: 0)
         sec.prepare()
         sec.play()
         secondary = sec

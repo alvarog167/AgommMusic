@@ -1,5 +1,8 @@
 package com.agomm.music.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import com.agomm.music.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -27,17 +30,29 @@ import kotlin.math.abs
 @Composable
 fun rememberLyrics(song: Song?): State<Lyrics?> {
     val found = rememberOriginal(song)
-    val l = found.value; val on = com.agomm.music.LyricsTranslator.active
-    return produceState(l, l, on) {
-        value = l
-        if (l != null && on && song != null) value = com.agomm.music.LyricsTranslator.add(song.id, l) ?: l.also { Nav.toast(tr("No se ha podido traducir la letra")) }
+    val l = found.value; val on = com.agomm.music.LyricsTranslator.active; val sound = com.agomm.music.LyricsSound.on
+    return produceState(l, l, on, sound) {
+        fun said(x: Lyrics) = if (sound && com.agomm.music.LyricsSound.offered(l)) com.agomm.music.LyricsSound.add(x) else x
+        value = l?.let(::said)
+        if (l != null && on && song != null) value = com.agomm.music.LyricsTranslator.add(song.id, l)?.let(::said) ?: said(l).also { Nav.toast(tr("No se ha podido traducir la letra")) }
     }
 }
 
+/** El botón de «Cómo se pronuncia»: solo sale si la letra no usa nuestro alfabeto. */
 @Composable
-private fun rememberOriginal(song: Song?): State<Lyrics?> =
-    produceState<Lyrics?>(null, song?.id, Player.clip) {
-        value = null
+fun SoundIcon(lyrics: Lyrics?, on: androidx.compose.ui.graphics.Color) {
+    if (!androidx.compose.runtime.remember(lyrics) { com.agomm.music.LyricsSound.offered(lyrics) }) return
+    val sound = com.agomm.music.LyricsSound.on
+    HoverIcon(Ico.Pronounce, if (sound) tr("Quitar la pronunciación") else tr("Cómo se pronuncia"), tint = if (sound) on else on.copy(alpha = 0.6f), size = androidx.compose.ui.unit.Dp(20f)) { com.agomm.music.LyricsSound.turn(!sound) }
+}
+
+@Composable
+private fun rememberOriginal(song: Song?): State<Lyrics?> {
+    val version by LyricsRepository.changed.collectAsState()
+    val shown = remember { arrayOfNulls<String>(1) }
+    return produceState<Lyrics?>(null, song?.id, Player.clip, version) {
+        if (shown[0] != song?.id) value = null // si solo se ha corregido, sin parpadeos
+        shown[0] = song?.id
         if (song == null) return@produceState
         Player.queue.getOrNull(Player.index + 1)?.let { LyricsRepository.prefetch(it) }
         val ofSong = if (Player.clip != null) VideoStreams.known(song.id)?.songSeconds ?: 0 else 0
@@ -55,6 +70,7 @@ private fun rememberOriginal(song: Song?): State<Lyrics?> =
         val exact = LyricsRepository.fit(song, found) { Player.voiceOf(song) }
         value = VideoStreams.known(song.id)?.let { AudioSync.align(exact, song, it) } ?: Lyrics(emptyList(), found.plain.ifBlank { found.synced.joinToString("\n") { it.text } })
     }
+}
 
 /**
  * El compás de la letra: unas 60 veces por segundo y siempre a la misma distancia (cada 4 pasadas en una

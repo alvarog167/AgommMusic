@@ -243,7 +243,8 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
             db.delete(TABLE_LIKED_SONGS, null, null)
             val now = System.currentTimeMillis()
             liked.forEachIndexed { i, s -> setLiked(s, true, now - i) }
-            db.delete(TABLE_HISTORY, null, null)
+            // Borrado en otro aparato
+            if (db.delete(TABLE_HISTORY, null, null) > 0 && history.isEmpty()) historyGone()
             history.reversed().forEachIndexed { i, s ->
                 db.insert(TABLE_HISTORY, null, ContentValues().apply {
                     put(KEY_SONG_ID, s.id); put(KEY_SONG_TITLE, s.title); put(KEY_SONG_ARTIST, s.artist)
@@ -357,10 +358,19 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
         AccountSync.emit { org.json.JSONObject().put("type", "rename").put("pl", uidOf(playlistId)).put("name", name) }
     }
 
+    /** Desde cuándo se enseña el historial por días: lo de antes de borrarlo no vuelve a salir. */
+    private val marks = context.applicationContext?.getSharedPreferences("history", Context.MODE_PRIVATE)
+    val historySince: Long get() = marks?.getLong("since", 0L) ?: 0L
+    private fun historyGone() { marks?.edit()?.putLong("since", System.currentTimeMillis())?.apply() }
+
     fun clearHistory() {
+        historyGone()
         writableDatabase.delete(TABLE_HISTORY, null, null)
         AccountSync.emit { org.json.JSONObject().put("type", "clearhistory") }
     }
+
+    /** Va a borrarse: se guarda un mes por si acaso ([Trash]). */
+    fun toTrash(playlistId: Long) { getAllPlaylists().firstOrNull { it.id == playlistId }?.let { Trash.put(it.name, getSongsForPlaylist(playlistId)) } }
 
     fun deletePlaylist(playlistId: Long) {
         val db = writableDatabase

@@ -56,7 +56,7 @@ object NativeAlarmMix {
     fun baseName(title: String) = ("AgommMusic · " + title).replace(Regex("""[\\/:*?"<>|]"""), "").take(60)
 
     /** Resultado de juntar: extensión y tipo del archivo final. */
-    private data class Mixed(val ext: String, val mime: String)
+    internal data class Mixed(val ext: String, val mime: String)
 
     /** Canciones actuales de la fuente (leídas de la biblioteca, siempre al día). */
     fun songsOf(context: Context, source: Source): List<Song> {
@@ -130,7 +130,7 @@ object NativeAlarmMix {
      * Mismo camino que la reproducción (descargas → caché → YouTube, sin anuncios), pero por trozos
      * de 1 MB: YouTube frena a velocidad de reproducción las peticiones del archivo entero.
      */
-    private fun downloadTo(context: Context, song: Song, file: File): Boolean = try {
+    internal fun downloadTo(context: Context, song: Song, file: File): Boolean = try {
         val chunk = 1024L * 1024
         var position = 0L
         file.outputStream().use { out ->
@@ -164,7 +164,7 @@ object NativeAlarmMix {
         false
     }
 
-    private fun durationUs(file: File): Long = runCatching {
+    internal fun durationUs(file: File): Long = runCatching {
         val ex = MediaExtractor()
         ex.setDataSource(file.path)
         val d = (0 until ex.trackCount).map { ex.getTrackFormat(it) }
@@ -174,8 +174,8 @@ object NativeAlarmMix {
         d
     }.getOrDefault(0L)
 
-    /** Copia el audio de varias canciones, una tras otra, a un único MP4 (sin recodificar). */
-    private fun remux(files: List<File>, out: File): Mixed? {
+    /** Copia el audio de varias canciones, una tras otra, a un único MP4 (sin recodificar). De cada una, solo de [fromUs] a [toUs]. */
+    internal fun remux(files: List<File>, out: File, fromUs: Long = 0, toUs: Long = Long.MAX_VALUE): Mixed? {
         var muxer: MediaMuxer? = null
         try {
             // El códec de la primera canción decide el contenedor: AAC → .m4a, Opus → .ogg (como los tonos de Android)
@@ -220,16 +220,21 @@ object NativeAlarmMix {
                         continue // formato distinto: no se puede pegar sin recodificar
                     }
                     ex.selectTrack(idx)
+                    if (fromUs > 0) {
+                        ex.seekTo(fromUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                        while (ex.sampleTime in 0 until fromUs) if (!ex.advance()) break
+                    }
+                    val startUs = if (fromUs > 0) ex.sampleTime.coerceAtLeast(0) else 0L
                     var lastUs = 0L
                     while (true) {
                         val size = ex.readSampleData(buffer, 0)
-                        if (size < 0) break
+                        if (size < 0 || ex.sampleTime > toUs) break
                         info.offset = 0
                         info.size = size
-                        info.presentationTimeUs = offsetUs + ex.sampleTime
+                        info.presentationTimeUs = offsetUs + ex.sampleTime - startUs
                         info.flags = if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                         muxer.writeSampleData(track, buffer, info)
-                        lastUs = ex.sampleTime
+                        lastUs = ex.sampleTime - startUs
                         ex.advance()
                     }
                     // Siguiente canción justo detrás (una trama ≈ 20 ms)
@@ -250,14 +255,18 @@ object NativeAlarmMix {
     }
 
     /** Guarda el archivo en Alarms/AgommMusic como sonido de alarma; si ya existía, lo sustituye (misma URI). */
-    private fun saveAsAlarm(context: Context, name: String, title: String, file: File, mime: String): Uri? {
+    private fun saveAsAlarm(context: Context, name: String, title: String, file: File, mime: String): Uri? = save(context, name, title, file, mime, tone = false)
+
+    /** [tone]: de llamada, en Ringtones/AgommMusic, en vez de alarma. */
+    internal fun save(context: Context, name: String, title: String, file: File, mime: String, tone: Boolean): Uri? {
+        val folder = if (tone) "Ringtones/AgommMusic/" else FOLDER
         val resolver = context.contentResolver
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val existing = runCatching {
             resolver.query(
                 collection, arrayOf(MediaStore.Audio.Media._ID),
                 MediaStore.Audio.Media.DISPLAY_NAME + "=? AND " + MediaStore.Audio.Media.RELATIVE_PATH + "=?",
-                arrayOf(name, FOLDER), null
+                arrayOf(name, folder), null
             )?.use { c -> if (c.moveToFirst()) android.content.ContentUris.withAppendedId(collection, c.getLong(0)) else null }
         }.getOrNull()
         val uri = existing ?: resolver.insert(collection, ContentValues().apply {
@@ -265,8 +274,8 @@ object NativeAlarmMix {
             put(MediaStore.Audio.Media.TITLE, title)
             put(MediaStore.Audio.Media.ARTIST, "AgommMusic")
             put(MediaStore.Audio.Media.MIME_TYPE, mime)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, FOLDER)
-            put(MediaStore.Audio.Media.IS_ALARM, 1)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, folder)
+            put(if (tone) MediaStore.Audio.Media.IS_RINGTONE else MediaStore.Audio.Media.IS_ALARM, 1)
             put(MediaStore.Audio.Media.IS_MUSIC, 0)
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }) ?: return null

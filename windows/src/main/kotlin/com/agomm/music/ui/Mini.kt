@@ -53,14 +53,15 @@ fun MiniPlayer(onExpand: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(color, Color(0xFF121212))))) {
         Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimatedContent(song?.thumbnailUrl, transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) }) { url ->
-                Thumb(url, Modifier.size(84.dp), 8.dp)
+                if (com.agomm.music.Stations.isOne(song?.id)) StationLogo(url, Modifier.size(84.dp), 8.dp) else Thumb(url, Modifier.size(84.dp), 8.dp)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(song?.title ?: tr("Nada sonando"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(song?.artist.orEmpty(), color = TextMain.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val dur = Player.durationMs
-                WaveSeekBar(
+                if (com.agomm.music.Stations.isOne(song?.id)) OnAir(Modifier.padding(vertical = 2.dp).fillMaxWidth(), small = true)
+                else WaveSeekBar(
                     if (dur > 0) Player.positionMs.toFloat() / dur else 0f, dur, Player.isPlaying, Modifier.fillMaxWidth(),
                     loading = Player.isLoading && Player.isPlaying, height = 16.dp
                 ) { if (dur > 0) Player.seek((it * dur).toLong()) }

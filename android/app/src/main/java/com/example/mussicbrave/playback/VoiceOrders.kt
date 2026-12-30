@@ -12,6 +12,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.example.mussicbrave.Ask
 import com.example.mussicbrave.Ask.Kind
+import com.example.mussicbrave.Best
+import com.example.mussicbrave.Jam
 import com.example.mussicbrave.Commands
 import com.example.mussicbrave.Hidden
 import com.example.mussicbrave.Lang
@@ -19,8 +21,13 @@ import com.example.mussicbrave.MainActivity
 import com.example.mussicbrave.PcLink
 import com.example.mussicbrave.Playlist
 import com.example.mussicbrave.PlaylistDatabaseHelper
+import com.example.mussicbrave.Moments
+import com.example.mussicbrave.Notes
 import com.example.mussicbrave.Podcasts
+import com.example.mussicbrave.Stations
+import com.example.mussicbrave.Practice
 import com.example.mussicbrave.Song
+import com.example.mussicbrave.Until
 import com.example.mussicbrave.Voice
 import com.example.mussicbrave.YouTubeRepository
 import com.example.mussicbrave.songsLabel
@@ -90,7 +97,7 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
     private var vague = 0
     private val answers = VoiceAnswers(context, db, finder)
     private val player: Player? get() = PlaybackService.live
-    private val song: Song? get() = CarQueue.current()
+    private val song: Song? get() = onAir ?: CarQueue.current()
 
     private var read: Pair<String, List<Voice.Part>>? = null
     /** Todo lo que pide en una frase. */
@@ -182,6 +189,8 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
 
     private suspend fun undo(music: Boolean): Reply {
         val u = (if (music) undoMusic else undo)?.takeIf { SystemClock.elapsedRealtime() - it.first < 30 * 60_000 }
+        // Lo que se haya puesto tocando la pantalla, después de lo último que se le pidió, también se deshace
+        if (music && (u == null || LastQueue.since > u.first + 4_000)) LastQueue.back(PlaybackStore(context).loadSource())?.let { w -> PlaybackStore(context).saveSource(w.source); return Reply(true, show = tr("Suena «{0}»", w.name), settled = true) }
         if (u == null) return if (music && player?.hasPreviousMediaItem() == true) { hands.previous(); hands.resume(); settled } else Reply(false, tr("No hay nada que deshacer"))
         if (undo === u) undo = null
         if (undoMusic === u) undoMusic = null
@@ -205,7 +214,33 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
     private val settled get() = Reply(true, settled = true)
     private fun ask(text: String, yes: suspend () -> Reply): Reply { offer = yes; return Reply(true, text, again = true) }
 
-    private suspend fun act(a: Ask, first: String, said: List<String>): Reply = when (a.kind) {
+    /** La canción que dice la radio, mientras se cumple algo sobre ella. */
+    private var onAir: Song? = null
+
+    private suspend fun act(a: Ask, first: String, said: List<String>): Reply {
+        val s = song?.takeIf { Stations.isOne(it.id) }
+        if (a.kind == Kind.LIKE && a.what == "station") {
+            if (s == null) return nothing
+            return if (Stations.isMine(s.id)) Reply(true, tr("Ya estaba en tus emisoras")) else { Stations.toggle(s.id); Reply(true, tr("Guardada en tus emisoras")) }
+        }
+        if (s != null && (a.kind in LIVE || a.kind == Kind.TIMER && a.what in setOf("end", "songs", "chapter"))) return Reply(false, tr("La radio es en directo: eso no se puede"))
+        val about = s != null && when (a.kind) {
+            Kind.LIKE, Kind.UNLIKE, Kind.SAME, Kind.RADIO -> true
+            Kind.WHAT -> a.what in ABOUT
+            Kind.ADD, Kind.FOLLOW -> a.by.isEmpty() && (a.kind == Kind.ADD || a.what.isEmpty())
+            Kind.DOWNLOAD -> a.what.isEmpty()
+            else -> false
+        }
+        if (!about) return fulfil(a, first, said)
+        // Con la radio, «me gusta» o «añádela» es a la canción que está sonando en ella
+        val heard = Stations.now ?: return Reply(false, tr("Esta emisora no dice qué canción suena"))
+        if (a.kind == Kind.WHAT && a.what == "prev") return Stations.aired.filter { it.station == heard.station }.getOrNull(1)?.let { Reply(true, tr("Antes ha sonado «{0}», de {1}", it.title, it.artist)) } ?: Reply(true, tr("No me consta que haya sonado nada antes"))
+        val track = (if (a.kind == Kind.WHAT && a.what in setOf("", "who")) s!!.copy(title = heard.title, artist = heard.artist) else Stations.track(heard)) ?: return Reply(false, tr("No encuentro «{0}» para guardarla", heard.text))
+        onAir = track
+        return try { fulfil(a, first, said) } finally { onAir = null }
+    }
+
+    private suspend fun fulfil(a: Ask, first: String, said: List<String>): Reply = when (a.kind) {
         Kind.PAUSE -> { hands.pause(); settled }
         Kind.RESUME -> if ((player?.mediaItemCount ?: 0) == 0) goOn() else { hands.resume(); settled }
         Kind.NEXT -> if ((player?.mediaItemCount ?: 0) == 0) nothing else if (player?.hasNextMediaItem() == false) Reply(false, tr("No hay nada más en la cola")) else { hands.next(); hands.resume(); settled }
@@ -215,7 +250,11 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         Kind.VOLUME -> volume(a)
         Kind.LIKE -> like(first, said)
         Kind.UNLIKE -> song?.let { s -> if (db.isSongLiked(s.id)) undoable { mark(s, true); Reply(true, tr("Añadida a Tus me gusta")) }; mark(s, false); Reply(true, tr("Eliminada de Tus me gusta")) } ?: nothing
-        Kind.HIDE -> song?.let { s ->
+        Kind.HIDE -> if (a.what == "rest") song?.takeIf { !Podcasts.isEpisode(it.id) }?.let { s ->
+            val until = Hidden.rest(s); hands.next(); hands.resume()
+            undoable { Hidden.show(Hidden.Entry(false, s.id, s.title, s.thumbnailUrl, 0)); Reply(true, tr("Vale, como estaba")) }
+            Reply(true, show = com.example.mussicbrave.restLabel(until), settled = true)
+        } ?: nothing else song?.let { s ->
             val had = db.isSongLiked(s.id)
             Hidden.hide(s); mark(s, false); hands.next(); hands.resume()
             undoable { Hidden.show(Hidden.Entry(false, s.id, s.title, s.thumbnailUrl, 0)); mark(s, had); Reply(true, tr("Vale, como estaba")) }
@@ -229,7 +268,9 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
             if (gone.isEmpty()) Reply(true, tr("No hay nada más en la cola")) else { undoable { CarQueue.add(gone); Reply(true, tr("Vale, como estaba")) }; Reply(true, tr("Cola vaciada")) }
         }
         Kind.SHUFFLE -> shuffle(a.n == 1)
-        Kind.LOOP -> player?.takeIf { it.mediaItemCount > 0 }?.let { p ->
+        Kind.MOMENT -> moment(a, first)
+        Kind.LOOP -> if (a.what == "piece") piece(a.n) else if (a.what == "chorus") choruses(a.by) else if (a.what == "hook") hook() else if (a.what == "whole") { Best.stop(); Reply(true, tr("Desde ahora suenan enteras")) } else player?.takeIf { it.mediaItemCount > 0 }?.let { p ->
+            if (a.what == "off") song?.let { Practice.unloop(it.id) }
             val old = p.repeatMode; undoable { player?.repeatMode = old; Reply(true, tr("Vale, como estaba")) }
             p.repeatMode = when (a.what) { "one" -> Player.REPEAT_MODE_ONE; "all" -> Player.REPEAT_MODE_ALL; else -> Player.REPEAT_MODE_OFF }
             Reply(true, when (a.what) { "one" -> tr("Se repite esta canción"); "all" -> tr("Se repite toda la cola"); else -> tr("Ya no se repite") })
@@ -239,7 +280,7 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         Kind.WHAT -> when (a.what) {
             "again" -> Reply(true, last.ifEmpty { tr("No he dicho nada") })
             "bio" -> bio(a.by, first)
-            else -> answers.to(a)?.let { Reply(true, it) } ?: nothing
+            else -> answers.also { it.onAir = onAir }.to(a)?.let { Reply(true, it) } ?: nothing
         }
         Kind.UNDO -> undo(a.what == "play")
         Kind.SET -> set(a)
@@ -249,20 +290,20 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         Kind.RENAME -> rename(a, first)
         Kind.TALK -> chat(a.what)
         Kind.RESTART -> seek { 0 }
-        Kind.SEEK -> seek { now -> when (a.what) { "+" -> now + a.n * 1000L; "-" -> now - a.n * 1000L; else -> a.n * 1000L } }
-        Kind.SPEED -> player?.let { p ->
+        Kind.SEEK -> if (a.what == "chapter") chapter(a.n) ?: act(Ask(if (a.n > 0) Kind.NEXT else Kind.PREVIOUS), first, said) else seek { now -> when (a.what) { "+" -> now + a.n * 1000L; "-" -> now - a.n * 1000L; else -> a.n * 1000L } }
+        Kind.SPEED -> if (a.what == "voice") sing(a.n == 1) else if (a.what == "tone") key(a.n) else player?.let { p ->
             val v = (when (a.what) { "+" -> p.playbackParameters.speed + a.n / 100f; "-" -> p.playbackParameters.speed - a.n / 100f; else -> a.n / 100f }).coerceIn(.5f, 3f)
             val old = p.playbackParameters.speed; val talk = Podcasts.isEpisode(song?.id)
-            undoable { if (talk) Podcasts.changeSpeed(old); player?.setPlaybackSpeed(old); Reply(true, tr("Vale, como estaba")) }
-            if (talk) Podcasts.changeSpeed(v)
+            undoable { if (talk) Podcasts.changeSpeed(old) else song?.let { Practice.speed(it.id, old) }; player?.setPlaybackSpeed(old); Reply(true, tr("Vale, como estaba")) }
+            if (talk) Podcasts.changeSpeed(v) else song?.let { Practice.speed(it.id, v) }
             p.setPlaybackSpeed(v); Reply(true, show = tr("Velocidad {0}", "%.2f".format(Lang.locale, v).trimEnd('0').trimEnd(',', '.')))
         } ?: nothing
         Kind.EQ -> tones[a.what].let { t ->
             val old = AppEqualizer.state.value
             undoable { if (old.enabled && old.preset in AppEqualizer.PRESETS) AppEqualizer.setPreset(old.preset) else AppEqualizer.setEnabled(old.enabled); Reply(true, tr("Vale, como estaba")) }
             if (t == null) AppEqualizer.setEnabled(false) else AppEqualizer.setPreset(t); Reply(true, show = if (t == null) tr("Ecualizador quitado") else tr("Ecualizador") + ": " + tr(t)) }
-        Kind.RADIO -> if (song == null) nothing else before().let { b -> if (CarQueue.radio(context, db)) { if (b != null) undoable(true) { back(b) }; hands.resume(); Reply(true, show = tr("Ahora vienen canciones parecidas"), settled = true) } else Reply(false, tr("No he encontrado canciones parecidas")) }
-        Kind.SAME -> song?.let { s -> same(s, a.what == "album") } ?: nothing
+        Kind.RADIO -> if (song == null) nothing else if (onAir != null) song!!.let { s -> com.example.mussicbrave.recommend.YouTubeMusic.radio(s.id).map { it.song }.takeIf { it.isNotEmpty() }?.let { start(VoiceFinder.Found(it, tr("Parecidas a {0}", s.title))) } ?: Reply(false, tr("No he encontrado canciones parecidas")) } else before().let { b -> if (CarQueue.radio(context, db)) { if (b != null) undoable(true) { back(b) }; hands.resume(); Reply(true, show = tr("Ahora vienen canciones parecidas"), settled = true) } else Reply(false, tr("No he encontrado canciones parecidas")) }
+        Kind.SAME -> song?.let { s -> if (a.what == "version") version(s, a.by) else same(s, a.what == "album") } ?: nothing
         Kind.OTHER -> other(a)
         Kind.DOWNLOAD -> download(a)
         Kind.OPEN -> open(a)
@@ -282,6 +323,11 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
 
     /** Abre una pantalla de la app. Con la app escondida, Android solo deja si puede ponerse encima de otras. */
     private fun open(a: Ask): Reply {
+        if (a.what == "desk") { // en el móvil, la letra flotante
+            if (!com.example.mussicbrave.ui.AssistantWindow.allowed(context)) return Reply(false, tr("Enciende la letra flotante en Ajustes: Android tiene que darme permiso"))
+            val on = a.by != "off"; com.example.mussicbrave.ui.FloatLyrics.turn(on)
+            return Reply(true, if (on) tr("Letra flotante puesta") else tr("Letra flotante quitada"))
+        }
         if (!Assistant.visible && !Settings.canDrawOverlays(context)) return Reply(false, tr("Abre la app y te lo enseño"))
         val link = AppShortcuts.OPEN + a.what + if (a.by.isEmpty()) "" else "?q=" + Uri.encode(a.by)
         return if (runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) Reply(true) else Reply(false, tr("Abre la app y te lo enseño"))
@@ -291,6 +337,7 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
 
     private suspend fun play(a: Ask, first: String, said: List<String>): Reply {
         if (a.kind == Kind.PODCAST && a.what.isEmpty() && Podcasts.started.isEmpty() && Podcasts.followed.isEmpty()) { waiting = a; return Reply(true, tr("¿Qué pódcast quieres?"), again = true) }
+        if (a.kind == Kind.STATION && a.what.isEmpty() && Stations.mine.isEmpty() && Stations.recent.isEmpty()) { waiting = a; return Reply(true, tr("¿Qué emisora quieres?"), again = true) }
         // Una frase larga que no pide nada es de una conversación: ni se busca. Y un nombre a secas tiene que parecerse a lo que sale
         val bare = a.kind == Kind.FREE && !asks(first)
         if (bare && first.split(' ').size > 7) return lost
@@ -336,7 +383,15 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         if (f.style.isEmpty() || f.style != style) refused = emptySet()
         chosen = f.songs.first().id; asked = what; more = f.more; style = f.style; refused = refused + f.name
         val one = f.songs.singleOrNull()
-        return Reply(true, show = if (one == null) tr("Suena «{0}»", f.name) else tr("Suena «{0}», de {1}", title(one), one.artist), settled = true)
+        return Reply(true, show = if (Stations.isOne(f.songs[0].id)) tr("Suena «{0}»", f.songs[0].title) else if (one == null) tr("Suena «{0}»", f.name) else tr("Suena «{0}», de {1}", title(one), one.artist), settled = true)
+    }
+
+    /** Otra versión de la que suena: en directo, acústica… */
+    private suspend fun version(s: Song, kind: String): Reply {
+        hands.busy(tr("Buscando otras versiones…"))
+        val f = com.example.mussicbrave.recommend.YouTubeMusic.versions(s); val songs = f.only(kind)
+        if (songs.isEmpty()) return Reply(false, if (f.failed) com.example.mussicbrave.YtRest.why() ?: tr("Ahora mismo no se puede buscar. Prueba en un rato") else if (kind.isEmpty()) tr("No he encontrado otras versiones") else tr("No he encontrado esa versión"))
+        return start(VoiceFinder.Found(songs, tr("Otras versiones de {0}", com.example.mussicbrave.Versions.base(s))))
     }
 
     /** Lo que hay alrededor de la que suena: su disco o más de quien la canta. */
@@ -487,8 +542,8 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         if (list == null) return if (a.what.isEmpty()) { waiting = a; Reply(true, tr("¿Qué playlist?"), again = true) } else unknown(a.what)
         return ask(tr("¿Borro la playlist «{0}»? Tiene {1}", list.name, songsLabel(list.songsCount))) {
             val songs = db.getSongsForPlaylist(list.id)
-            db.deletePlaylist(list.id); PlaybackEvents.notifyLibraryChanged()
-            undoable { db.addSongsToPlaylist(db.createPlaylist(list.name), songs); PlaybackEvents.notifyLibraryChanged(); Reply(true, tr("Creada la playlist «{0}»", list.name)) }
+            db.toTrash(list.id); db.deletePlaylist(list.id); PlaybackEvents.notifyLibraryChanged()
+            undoable { com.example.mussicbrave.Trash.back(list.name, songs); db.addSongsToPlaylist(db.createPlaylist(list.name), songs); PlaybackEvents.notifyLibraryChanged(); Reply(true, tr("Creada la playlist «{0}»", list.name)) }
             Reply(true, tr("Playlist borrada"))
         }
     }
@@ -589,6 +644,13 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
 
     private fun title(s: Song) = VoiceAnswers.title(s)
 
+    /** null: lo que suena no tiene partes, o no quedan más. */
+    private suspend fun chapter(by: Int): Reply? {
+        val p = player ?: return null; val id = p.currentMediaItem?.mediaId ?: return null
+        val at = com.example.mussicbrave.Chapters.jump(com.example.mussicbrave.Chapters.of(id, p.duration.takeIf { it != C.TIME_UNSET } ?: 0), p.currentPosition, by) ?: return null
+        return seek { at }
+    }
+
     private fun seek(to: (Long) -> Long): Reply {
         val p = player?.takeIf { it.mediaItemCount > 0 } ?: return nothing
         val end = if (p.duration == C.TIME_UNSET) Long.MAX_VALUE else (p.duration - 1000).coerceAtLeast(0)
@@ -598,22 +660,109 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
 
     // ------------------------------------------------------------------ A su hora
 
+    /** Guarda el segundo por el que va, o pone uno guardado. */
+    private suspend fun moment(a: Ask, first: String): Reply {
+        if (a.what == "note" || a.what == "unnote" || a.what == "read") {
+            val s = song?.takeIf { !Podcasts.isEpisode(it.id) } ?: return nothing; val was = Notes.of(s.id)
+            if (a.what == "read") return Reply(true, was ?: tr("No has apuntado nada de esta canción"))
+            if (a.what == "unnote" && was == null) return Reply(true, tr("No has apuntado nada de esta canción"))
+            // Lo que ya había apuntado no se pierde
+            val now = if (a.what == "unnote") "" else listOfNotNull(was, Voice.written(first, a.by).replaceFirstChar(Char::uppercase)).joinToString(". ")
+            if (now.length > Notes.MAX) return Reply(false, tr("Ya no cabe más en la nota de esta canción"))
+            Notes.set(s.id, now)
+            undoable { Notes.set(s.id, was.orEmpty()); Reply(true, tr("Vale, como estaba")) }
+            return Reply(true, if (now.isEmpty()) tr("Nota quitada") else tr("Apuntado"))
+        }
+        if (a.what == "save") {
+            val s = song?.takeIf { !Podcasts.isEpisode(it.id) } ?: return nothing; val at = player?.currentPosition ?: return nothing
+            val m = Moments.add(s, at) ?: return Reply(true, tr("Ese momento ya lo tenías"))
+            undoable { Moments.remove(m); Reply(true, tr("Momento quitado")) }
+            return Reply(true, tr("Momento guardado"))
+        }
+        val all = Moments.all()
+        val m = (if (a.by.isEmpty()) all.firstOrNull() else finder.among(all.map { it.song }, a.by)?.let { s -> all.first { it.song.id == s.id } }) ?: return Reply(true, if (all.isEmpty()) tr("Todavía no has guardado ningún momento") else tr("No tienes ningún momento de «{0}»", Voice.written(heard, a.by)))
+        if (song?.id == m.song.id) player?.seekTo(m.ms) else hands.play(VoiceFinder.Found(listOf(m.song), tr("Tus momentos"), m.ms))
+        hands.resume()
+        return Reply(true, show = tr("Suena «{0}»", title(m.song)), settled = true)
+    }
+
+    /** La voz de quien canta, bajada o como siempre. */
+    private fun sing(on: Boolean): Reply {
+        val s = song?.takeIf { !Podcasts.isEpisode(it.id) } ?: return nothing
+        if (Casting.active) return Reply(true, tr("Al enviarla a otro aparato no se le puede bajar la voz"))
+        val old = Practice.state.value?.takeIf { it.songId == s.id }?.quiet == true
+        if (old != on) { Practice.quiet(s.id, on); undoable { Practice.quiet(s.id, old); Reply(true, tr("Vale, como estaba")) } }
+        return Reply(true, if (on) tr("Toda tuya: le he bajado la voz") else tr("Vuelve la voz"))
+    }
+
+    /** El tono de la que suena: un semitono más ([by] 1), uno menos (-1) o el suyo (0). */
+    private fun key(by: Int): Reply {
+        val s = song?.takeIf { !Podcasts.isEpisode(it.id) } ?: return nothing
+        if (Casting.active) return Reply(true, tr("Al enviarla a otro aparato no se le puede cambiar el tono"))
+        val old = Practice.state.value?.takeIf { it.songId == s.id }?.tone ?: 0
+        Practice.tone(s.id, if (by == 0) 0 else old + by)
+        val now = Practice.state.value?.tone ?: 0
+        if (now != old) undoable { Practice.tone(s.id, old); Reply(true, tr("Vale, como estaba")) }
+        return Reply(true, show = if (now == 0) tr("En su tono") else if (now > 0) tr("Tono +{0}", now) else tr("Tono −{0}", -now))
+    }
+
+    /** Repite los últimos [seconds] de la que suena. */
+    private fun piece(seconds: Int): Reply {
+        val s = song?.takeIf { !Podcasts.isEpisode(it.id) } ?: return nothing; val at = player?.currentPosition ?: return nothing
+        undoable { Practice.unloop(s.id); Reply(true, tr("Ya no se repite")) }
+        Practice.loop(s.id, at - seconds * 1000L, at)
+        return Reply(true, show = tr("Se repite este trozo"), settled = true)
+    }
+
+    /** Al estribillo de la que suena. */
+    private suspend fun hook(): Reply {
+        val s = song?.takeIf { !Podcasts.isEpisode(it.id) } ?: return nothing; val p = player ?: return nothing; val was = p.currentPosition
+        val at = Best.where(s, p.duration.coerceAtLeast(0))
+        if (song?.id != s.id) return Reply(true)
+        undoable { if (song?.id == s.id) player?.seekTo(was); Reply(true, tr("Vale, como estaba")) }
+        p.seekTo(at); p.play()
+        return Reply(true, show = tr("Por el estribillo"), settled = true)
+    }
+
+    /** «Solo los estribillos» de una playlist tuya, de tus me gusta o, sin decir cuál, de lo que está sonando. */
+    private suspend fun choruses(what: String): Reply {
+        if (Jam.active || Casting.active) return Reply(false, tr("En un Jam o en otro altavoz las canciones suenan enteras"))
+        val store = PlaybackStore(context); val list = if (what.isEmpty() || what == "@likes") null else finder.playlist(what) ?: return unknown(what)
+        val songs = (if (list != null) withContext(Dispatchers.IO) { db.getSongsForPlaylist(list.id) } else if (what == "@likes") withContext(Dispatchers.IO) { db.getLikedSongs() } else CarQueue.all().drop(player?.currentMediaItemIndex?.coerceAtLeast(0) ?: 0)).filter { !Podcasts.isEpisode(it.id) }
+        if (songs.isEmpty()) return if (what.isEmpty()) nothing else Reply(false, tr("La playlist está vacía"))
+        val p = player ?: return nothing; val name = list?.name ?: if (what == "@likes") tr("Tus me gusta") else store.loadSource()
+        kotlinx.coroutines.withTimeoutOrNull(2_500) { Best.find(songs[0]) }
+        LastQueue.leaving(songs, store.loadSource()); store.saveSource(name)
+        undoable(music = true) { Best.stop(); LastQueue.back(PlaybackStore(context).loadSource())?.let { store.saveSource(it.source) }; Reply(true, tr("Vale, como estaba")) }
+        Best.start(songs); p.setMediaItems(songs.map { it.toMediaItem().onlyBest() }, 0, Best.cut(songs[0].id, 0)?.from ?: 0); p.prepare(); p.play()
+        return Reply(true, tr("Suena solo el estribillo de cada canción"))
+    }
+
     private fun undoTimer() = SleepTimer.state.value.let { old ->
         undoable {
-            when (old) { is SleepTimer.State.At -> SleepTimer.setMinutes(((old.endsAtMs - System.currentTimeMillis()) / 60_000).toInt().coerceAtLeast(1)); SleepTimer.State.EndOfSong -> SleepTimer.setEndOfSong(); SleepTimer.State.Off -> SleepTimer.cancel() }
+            when (old) { is SleepTimer.State.At -> SleepTimer.setAt(maxOf(old.endsAtMs, System.currentTimeMillis() + 60_000)); SleepTimer.State.EndOfSong -> SleepTimer.setEndOfSong(); is SleepTimer.State.Songs -> SleepTimer.setSongs(old.left); is SleepTimer.State.Chapter -> SleepTimer.setChapter(old.songId, player?.currentPosition ?: 0); SleepTimer.State.Off -> SleepTimer.cancel() }
             Reply(true, if (old == SleepTimer.State.Off) tr("Temporizador quitado") else tr("Vale, como estaba"))
         }
     }
 
     private suspend fun timer(a: Ask, first: String): Reply = when (a.what) {
         "off" -> { val had = SleepTimer.state.value != SleepTimer.State.Off; if (had) undoTimer(); SleepTimer.cancel(); Reply(true, if (had) tr("Temporizador quitado") else tr("No hay ningún temporizador puesto")) }
+        "songs" -> { undoTimer(); SleepTimer.setSongs(a.n); Reply(true, if (a.n < 2) tr("La música se para al acabar esta canción") else tr("La música se para cuando acaben {0} canciones", a.n)) }
+        "chapter" -> {
+            undoTimer()
+            player?.let { p -> p.currentMediaItem?.mediaId?.let { id -> com.example.mussicbrave.Chapters.of(id, p.duration.takeIf { it != C.TIME_UNSET } ?: 0); SleepTimer.setChapter(id, p.currentPosition) } } ?: SleepTimer.setEndOfSong()
+            Reply(true, if (SleepTimer.state.value is SleepTimer.State.Chapter) tr("Se parará al acabar este capítulo") else tr("Se parará al acabar el episodio"))
+        }
         "end" -> { undoTimer(); SleepTimer.setEndOfSong(); Reply(true, tr("La música se para al acabar esta canción")) }
         "left" -> when (val s = SleepTimer.state.value) {
             is SleepTimer.State.At -> Reply(true, tr("La música se para en {0}", VoiceAnswers.lasts(((s.endsAtMs - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1) * 60)))
             SleepTimer.State.EndOfSong -> Reply(true, tr("La música se para al acabar esta canción"))
+            is SleepTimer.State.Chapter -> Reply(true, tr("Se parará al acabar este capítulo"))
+            is SleepTimer.State.Songs -> Reply(true, tr("La música se para cuando acaben {0} canciones", s.left))
             // «¿Cuánto queda?» sin temporizador es de la canción
             else -> if (Regex("tempori|timer|apag|par[ae]").containsMatchIn(Voice.plain(first))) Reply(true, tr("No hay ningún temporizador puesto")) else answers.to(a.copy(kind = Kind.WHAT))?.let { Reply(true, it) } ?: nothing
         }
+        "at" -> { undoTimer(); val at = Until.next(a.n, a.last); SleepTimer.setAt(at); Reply(true, Until.told(at)) }
         "ask" -> { waiting = a; Reply(true, tr("¿De cuánto tiempo?"), again = true) }
         "more" -> {
             val left = ((SleepTimer.state.value as? SleepTimer.State.At)?.endsAtMs ?: System.currentTimeMillis()) - System.currentTimeMillis()
@@ -649,7 +798,7 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         val days = when (a.what) { "daily" -> (1..7).toSet(); "weekdays" -> (Calendar.MONDAY..Calendar.FRIDAY).toSet(); "weekend" -> setOf(Calendar.SATURDAY, Calendar.SUNDAY); else -> emptySet() }
         val music = if (a.by.isEmpty()) null else finder.find(listOf(a.by)) ?: return missing(a.by)
         val new = MusicAlarm.Alarm(hour = at / 60, minute = at % 60, days = days).let { n ->
-            if (music == null) n else if (music.list != 0L) n.copy(kind = "playlist", playlistId = music.list, title = music.name) else n.copy(kind = "songs", songs = music.songs.take(50), title = music.name)
+            if (music == null) n else if (music.list != 0L) n.copy(kind = "playlist", playlistId = music.list, title = music.name) else if (Stations.isOne(music.songs[0].id)) n.copy(kind = "songs", songs = music.songs.take(1), title = music.songs[0].title) else n.copy(kind = "songs", songs = music.songs.take(50), title = music.name)
         }
         // «Mañana a las 9» dicho a las 8 no es dentro de una hora
         val saved = MusicAlarm.upsert(context, if (!a.first || at <= minute) new else new.copy(dateMs = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis))
@@ -657,7 +806,7 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         undoable { MusicAlarm.delete(context, saved.id); AlarmWidgetUpdater.update(context); Reply(true, tr("Alarma quitada")) }
         val next = MusicAlarm.nextTrigger(saved) ?: return Reply(false, tr("No he podido poner la alarma"))
         val set = when (a.what) { "daily" -> tr("Alarma puesta todos los días a {0}", answers.clock(next)); "weekdays" -> tr("Alarma puesta de lunes a viernes a {0}", answers.clock(next)); "weekend" -> tr("Alarma puesta los fines de semana a {0}", answers.clock(next)); else -> tr("Alarma puesta para {0}", answers.day(next)) }
-        return Reply(true, if (music == null) set else tr("{0}, con «{1}»", set, music.name))
+        return Reply(true, if (music == null) set else tr("{0}, con «{1}»", set, saved.title))
     }
 
     private fun volume(a: Ask): Reply {
@@ -679,7 +828,10 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         val reply = Regex("^(?:(?:pues|mejor|en|a) )?(?:a la playlist|a la lista|en la playlist|la playlist|de la|a la de|la de|a la|en la|a|en|la|to my|to the|to|the|se llama|que se llame|llamala|ponle|called|call it|name it) (?=\\S)")
         /** Con esto puede faltar algo por decir: el nombre de lo que quiere. */
         val PLAYED = setOf(Kind.PLAYLIST, Kind.ALBUM, Kind.ARTIST, Kind.FROM, Kind.MOOD, Kind.SONG, Kind.FREE)
-        val OPEN = PLAYED + setOf(Kind.PODCAST, Kind.CREATE, Kind.ADD, Kind.REMOVE, Kind.QUEUE, Kind.ANYTHING, Kind.LIKED, Kind.LIKE, Kind.TIMER, Kind.ALARM, Kind.OPEN, Kind.DOWNLOAD, Kind.TALK, Kind.DISCOVER, Kind.CANCEL, Kind.FOLLOW, Kind.DELETE, Kind.RENAME, Kind.PIN)
+        /** Lo que con la radio no tiene sentido. */
+        val LIVE = setOf(Kind.SPEED, Kind.SEEK, Kind.RESTART, Kind.LOOP, Kind.HIDE, Kind.MOMENT)
+        val ABOUT = setOf("", "who", "album", "writer", "producer", "year", "liked", "kept", "where", "first", "last", "prev")
+        val OPEN = PLAYED + setOf(Kind.PODCAST, Kind.STATION, Kind.CREATE, Kind.ADD, Kind.REMOVE, Kind.QUEUE, Kind.ANYTHING, Kind.LIKED, Kind.LIKE, Kind.TIMER, Kind.ALARM, Kind.OPEN, Kind.DOWNLOAD, Kind.TALK, Kind.DISCOVER, Kind.CANCEL, Kind.FOLLOW, Kind.DELETE, Kind.RENAME, Kind.PIN)
         val small = setOf("los", "las", "una", "uno", "del", "con", "por", "que", "the", "and", "for", "cancion", "song")
         val yes = Regex("(?:(?:si|vale|claro|venga|ok|okay|esa|ese|ponla|ponlo|pon esa|pon|eso|correcto|perfecto|dale|hazlo|creala|borrala|eliminala|delete it|por supuesto|bueno|yes|yeah|yep|sure|play it|do it|that one|go ahead|please|por favor|gracias) ?)+")
         val no = Regex("(?:(?:no|nah|nope|que va|mejor no|ahora no|no thanks|no thank you|gracias|thanks|not now) ?)+")

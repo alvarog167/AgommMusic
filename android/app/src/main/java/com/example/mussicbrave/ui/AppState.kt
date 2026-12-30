@@ -62,9 +62,10 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
 
     private var lastSig = 0
 
-    fun isLiked(songId: String) = songId in likedIds
+    fun isLiked(songId: String) = if (com.example.mussicbrave.Stations.isOne(songId)) com.example.mussicbrave.Stations.isMine(songId) else songId in likedIds
 
     fun toggleLike(song: Song): Boolean {
+        if (com.example.mussicbrave.Stations.isOne(song.id)) return com.example.mussicbrave.Stations.toggle(song.id).also { com.example.mussicbrave.playback.PlaybackEvents.notifyLibraryChanged() }
         val result = db.toggleLikeSong(song)
         refresh()
         return result
@@ -105,13 +106,15 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
     /** La borra y devuelve cómo recuperarla, con sus canciones, en su carpeta y fijada si lo estaba. */
     fun deletePlaylist(id: Long): () -> Unit {
         val name = playlists.firstOrNull { it.id == id }?.name; val songs = songsOf(id); val uid = uids[id]
-        val folder = uid?.let { com.example.mussicbrave.Folders.placed()[it] }; val pinned = com.example.mussicbrave.Pins.has(uid); val face = com.example.mussicbrave.Faces.of(uid); val from = com.example.mussicbrave.Origins.of(uid)
+        val folder = uid?.let { com.example.mussicbrave.Folders.placed()[it] }; val pinned = com.example.mussicbrave.Pins.has(uid); val face = com.example.mussicbrave.Faces.of(uid); val about = com.example.mussicbrave.Notes.ofList(uid); val from = com.example.mussicbrave.Origins.of(uid)
+        db.toTrash(id)
         db.deletePlaylist(id)
         refresh()
         return {
             if (name != null) {
                 val again = importPlaylist(name, songs)
-                uids[again]?.let { from?.let { l -> com.example.mussicbrave.Origins.set(it, l) }; if (folder != null) com.example.mussicbrave.Folders.put(it, folder); if (pinned) com.example.mussicbrave.Pins.set(it, true); if (face != null) com.example.mussicbrave.Faces.set(it, face) }
+                com.example.mussicbrave.Trash.back(name, songs)
+                uids[again]?.let { from?.let { l -> com.example.mussicbrave.Origins.set(it, l) }; if (folder != null) com.example.mussicbrave.Folders.put(it, folder); if (pinned) com.example.mussicbrave.Pins.set(it, true); if (face != null) com.example.mussicbrave.Faces.set(it, face); if (about != null) com.example.mussicbrave.Notes.set(com.example.mussicbrave.Notes.key(it), about) }
             }
         }
     }
@@ -354,6 +357,14 @@ class ImportState {
 }
 
 class ToastState {
+    companion object {
+        /** El de la app, para que también lo pinten las hojas. */
+        var now: ToastState? = null
+    }
+
+    /** Lo está enseñando una hoja: el de detrás sobra. */
+    var inSheet by mutableIntStateOf(0)
+
     var message by mutableStateOf<String?>(null)
         private set
     var id by mutableIntStateOf(0)
@@ -397,6 +408,10 @@ data class AppActions(
     val saveSongs: (title: String, songs: List<Song>) -> Unit,
     /** Varias a la cola: justo después de la que suena o al final. */
     val queueSongs: (songs: List<Song>, next: Boolean) -> Unit,
+    /** Pone algo parecido a unas cuantas canciones. */
+    val playLike: (List<Song>) -> Unit,
+    /** «Esta lista en números». */
+    val openNumbers: (name: String, songs: List<Song>) -> Unit,
     /** La quita de esa playlist, con aviso y «Deshacer». */
     val removeFromPlaylist: (playlist: MusicCollection.UserPlaylist, song: Song) -> Unit,
     /** Aviso abajo, con «Deshacer» si se da cómo. */
@@ -408,6 +423,9 @@ data class AppActions(
     val openPcRemote: () -> Unit = {},
     /** Blend: playlists que mezclan tus gustos con los de un amigo. */
     val openBlend: () -> Unit = {},
+    val openTasting: () -> Unit = {},
+    val openQuiz: (com.example.mussicbrave.Quiz.From?) -> Unit = {},
+    val playBest: (List<Song>, String) -> Unit = { _, _ -> },
     /** Tus amigos, o uno de ellos. */
     val openFriends: (com.example.mussicbrave.Friends.Friend?) -> Unit = {},
     /** Jam: una cola entre todos, con votos. */

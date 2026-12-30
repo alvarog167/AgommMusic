@@ -5,6 +5,7 @@ import com.example.mussicbrave.MusicCategory
 import com.example.mussicbrave.Song
 import com.example.mussicbrave.Voice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -100,6 +101,7 @@ object YouTubeMusic {
     suspend fun artistReleases(channelId: String, maxAgeMs: Long = 2 * 24 * HOUR): ArtistReleases? =
         cached("artist_$channelId", maxAgeMs, ::encodeArtist, ::decodeArtist) {
             val data = post("browse", JSONObject().put("browseId", channelId)) ?: return@cached null
+            keepBio(channelId, data)
             val name = (findAll(data, "musicImmersiveHeaderRenderer").firstOrNull()
                 ?: findAll(data, "musicVisualHeaderRenderer").firstOrNull())
                 ?.optJSONObject("title")?.let(::text).orEmpty()
@@ -121,13 +123,6 @@ object YouTubeMusic {
             }
             ArtistReleases(channelId, name, singles, albums, similar)
         }
-
-    /** Quién es un artista, como lo cuenta su página. Vacío: no lo dice. */
-    suspend fun bio(channelId: String): String = (if (com.example.mussicbrave.Lang.en) "en" else "es").let { hl ->
-        cached("bio_${hl}_$channelId", 30 * 24 * HOUR, { it: String -> it }, { it }) {
-            post("browse", JSONObject().put("browseId", channelId), hl)?.let { d -> findAll(d, "musicDescriptionShelfRenderer").firstOrNull()?.optJSONObject("description")?.let(::text).orEmpty() }
-        }.orEmpty()
-    }
 
     /** Canciones de un disco o sencillo, con su portada cuadrada. */
     suspend fun albumTracks(browseId: String): List<MusicTrack> =
@@ -179,6 +174,41 @@ object YouTubeMusic {
      * Búsqueda solo de canciones (filtro "Canciones" de YouTube Music): respuestas pequeñas y con
      * el audio oficial, artista real, duración y portada cuadrada. Mucho más rápida que buscar en YouTube.
      */
+    private val hl get() = if (com.example.mussicbrave.Lang.en) "en" else "es"
+    private const val MONTH = 30 * 24 * HOUR
+
+    /** Quién hizo [s]. Los videoclips no lo dicen: se mira en la misma canción sin vídeo. null: ahora no se puede saber. */
+    suspend fun credits(s: Song): com.example.mussicbrave.Credits.Sheet? = cached("cred_${hl}_${s.id}", MONTH, com.example.mussicbrave.Credits::text, com.example.mussicbrave.Credits::read) {
+        val own = creditsOf(s.id) ?: return@cached null
+        if (own.rows.isNotEmpty()) return@cached own
+        val key = Taste.trackKey(s)
+        searchSongs("${s.title} ${s.artist}").firstOrNull { it.song.id != s.id && Taste.trackKey(it.song) == key }?.let { creditsOf(it.song.id) ?: return@cached null } ?: own
+    }
+
+    private suspend fun creditsOf(id: String): com.example.mussicbrave.Credits.Sheet? {
+        val data = post("browse", JSONObject().put("browseId", "MPTC$id"), hl) ?: return null
+        return com.example.mussicbrave.Credits.of(findAll(data, "dismissableDialogContentSectionRenderer").map { x -> x.optJSONObject("title")?.let(::text).orEmpty() to x.optJSONObject("subtitle")?.let(::text).orEmpty() })
+    }
+
+    /** «Sobre el artista». Vacía si no tiene. */
+    suspend fun bio(channelId: String): com.example.mussicbrave.Bio? = cached("bio_${hl}_$channelId", MONTH, com.example.mussicbrave.Bio::text, com.example.mussicbrave.Bio::read) { post("browse", JSONObject().put("browseId", channelId), hl)?.let(::bioIn) }
+    private fun bioIn(data: JSONObject): com.example.mussicbrave.Bio {
+        val d = findAll(data, "musicDescriptionShelfRenderer").firstOrNull()?.optJSONObject("description") ?: return com.example.mussicbrave.Bio("", "")
+        return com.example.mussicbrave.Bio.of(text(d), findAll(d, "urlEndpoint").map { it.optString("url") }.firstOrNull { "wikipedia.org" in it }.orEmpty())
+    }
+    /** La página del artista ya la trae, en español: así no hay que pedirla otra vez. */
+    private fun keepBio(channelId: String, data: JSONObject) {
+        val raw = com.example.mussicbrave.Bio.text(bioIn(data)); val key = "bio_es_$channelId"
+        memory[key] = System.currentTimeMillis() to raw; cacheDir?.let { runCatching { File(it, "$key.json").writeText(raw) } }
+    }
+
+    /** «Otras versiones» de [s]: varias búsquedas a la vez. */
+    suspend fun versions(s: Song): com.example.mussicbrave.Versions.Found = kotlinx.coroutines.coroutineScope {
+        val V = com.example.mussicbrave.Versions
+        val all = V.queries(s).map { q -> async { runCatching { searchSongs(q, 20) }.getOrDefault(emptyList()) } }.flatMap { it.await() }
+        V.of(s, all.map { it.song })
+    }
+
     suspend fun searchSongs(query: String, limit: Int = 6): List<MusicTrack> =
         cached("search_" + (if (limit == 6) "" else "${limit}_") + query.lowercase().hashCode(), 7 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
             val data = post("search", JSONObject()
@@ -552,6 +582,7 @@ object YouTubeMusic {
     // ------------------------------------------------------------------ Serialización para la caché
 
     private fun encodeTracks(tracks: List<MusicTrack>): String = JSONArray().apply {
+        com.example.mussicbrave.Lengths.keep(tracks.associate { it.song.id to it.durationSec })
         tracks.forEach { t ->
             put(JSONObject()
                 .put("id", t.song.id).put("t", t.song.title).put("a", t.song.artist).put("th", t.song.thumbnailUrl)

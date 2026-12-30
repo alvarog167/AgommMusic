@@ -1,5 +1,8 @@
 package com.agomm.music.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -122,7 +125,7 @@ private fun LookSettings() = SettingsCard {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Accent.options.forEach { (name, c) ->
                 val ring by animateFloatAsState(if (Accent.name == name) 1f else 0f, tween(200))
-                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = ring)).pointerHoverIcon(PointerIcon.Hand).clickable { Accent.choose(name) }.padding(3.dp)) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = ring)).pointerHoverIcon(PointerIcon.Hand).clickable { Accent.choose(name) }.semantics { contentDescription = tr(name); selected = Accent.name == name }.padding(3.dp)) {
                     Box(Modifier.fillMaxSize().clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
                         if (Accent.name == name) Icon(Ico.Check, tr(name), tint = Color.Black, modifier = Modifier.size(16.dp))
                     }
@@ -139,6 +142,10 @@ private fun LookSettings() = SettingsCard {
             CoverMode.OFF -> tr("La portada se queda quieta")
         }
     ) { Choice(listOf("Canvas", tr("Animación"), tr("Desactivada")), Settings.coverMode.ordinal, small = true) { Settings.changeCoverMode(CoverMode.entries[it]) } }
+    RowLine()
+    var rows by remember { mutableStateOf(false) }; val out = com.agomm.music.HomeRows.run { count(desktop) }
+    SettingRow(Ico.Home, tr("Qué sale en Inicio"), if (out == 0) tr("Quita las filas que no uses") else if (out == 1) tr("1 fila quitada") else tr("{0} filas quitadas", out)) { SmallButton(tr("Elegir")) { rows = true } }
+    if (rows) HomeRowsDialog { rows = false }
     RowLine()
     SettingRow(Ico.Translate, tr("Idioma de la app"), tr("En automático, el de Windows")) {
         val langs = listOf("", "es", "en")
@@ -196,7 +203,10 @@ internal fun HiddenDialog(onClose: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (e.isArtist) Ico.Person else Ico.MusicNote, null, tint = TextSub, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(12.dp))
-                            Text(e.label, color = TextMain, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text(e.label, color = TextMain, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                e.back()?.let { Text(it, color = TextSub, fontSize = 12.sp) }
+                            }
                             HoverIcon(Ico.Close, tr("Quitar {0}", e.label), tint = TextSub, size = 18.dp) { Hidden.show(e) }
                         }
                     }
@@ -224,6 +234,8 @@ private fun StorageSettings() {
         SettingSwitch(Ico.DownloadForOffline, tr("Mixes sin conexión"), tr("Cada día se bajan solos los 5 primeros (unos 500 MB) y se borran los de ayer"), OfflineMixes.enabled) { OfflineMixes.change(it) }
         RowLine()
         SettingSwitch(Ico.Lyrics, tr("Guardar también la letra"), tr("Al descargar una canción se guarda su letra, para verla sin conexión. Ocupa muy poco"), Settings.downloadLyrics) { Settings.changeDownloadLyrics(it) }
+        RowLine()
+        SettingSwitch(Ico.Mic, tr("Borrar los episodios al terminarlos"), tr("Los descargados, cuando los acabes de oír. Los que ya habías oído se quedan"), com.agomm.music.Podcasts.dropsHeard) { com.agomm.music.Podcasts.dropHeard(it) }
         RowLine()
         CleanDownloadsRow()
     }
@@ -300,9 +312,13 @@ private fun WindowsSettings() = SettingsCard {
     RowLine()
     SettingSwitch(Ico.PlayArrow, tr("Seguir sonando al cerrar"), tr("Al cerrar la ventana se queda en el icono junto al reloj"), Settings.closeToTray) { Settings.changeCloseToTray(it) }
     RowLine()
+    SettingSwitch(Ico.DeskLyrics, tr("Letra en el escritorio"), tr("El verso que suena, encima de cualquier programa. Se mueve arrastrándolo. También con Ctrl + D"), DeskLyrics.on) { DeskLyrics.turn(it) }
+    RowLine()
     SettingSwitch(Ico.MusicNote, tr("Avisar al cambiar de canción"), tr("Un aviso de Windows con la canción nueva cuando AgommMusic está en segundo plano"), Settings.songNotifications) { Settings.changeSongNotifications(it) }
     RowLine()
     SettingSwitch(Ico.Mic, tr("Avisar de episodios nuevos"), tr("Cuando sale uno de un pódcast que sigues"), Settings.episodeNotifications) { Settings.changeEpisodeNotifications(it) }
+    RowLine()
+    SettingSwitch(Ico.Album, tr("Avisar de estrenos"), tr("Cuando un artista que sigues saca un disco o un sencillo nuevo"), Settings.discNotifications) { Settings.changeDiscNotifications(it) }
     if (Discord.app.isNotEmpty()) {
         RowLine()
         SettingSwitch(Ico.Group, tr("Mostrar en Discord"), tr("Tus amigos ven en tu perfil lo que escuchas (menos en sesión privada)"), Discord.enabled) { Discord.change(it) }
@@ -323,6 +339,7 @@ private fun LibrarySettings() {
             SmallButton(tr("Buscar"), filled = true) { cleaning = true }
         }
     }
+    BackupSettings()
     SettingsLabel(tr("Borrar"))
     SettingsCard {
         SettingRow(Ico.History, tr("Borrar historial de escucha"), tr("Se usa para «Recientes» y para tus recomendaciones"), danger = true) {

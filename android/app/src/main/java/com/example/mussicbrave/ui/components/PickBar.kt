@@ -76,6 +76,7 @@ fun PickBar(collection: MusicCollection, songs: List<Song>, shown: List<String>,
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Act(Ico.PlaylistPlay, tr("Reproducir a continuación")) { actions.queueSongs(songs, true); pick.clear() }
                 Act(Ico.QueueMusic, tr("Añadir a la cola")) { actions.queueSongs(songs, false); pick.clear() }
+                Act(Ico.Radio, tr("Escuchar algo parecido a estas")) { actions.playLike(songs); pick.clear() }
                 Act(Ico.PlaylistAdd, tr("Añadir a playlist")) { actions.saveSongs(collection.title, songs); pick.clear() }
                 val liked = songs.all { library.isLiked(it.id) }
                 Act(if (liked) Ico.Favorite else Ico.FavoriteBorder, if (liked) tr("Quitar de Tus me gusta") else tr("Añadir a Tus me gusta"), liked) {

@@ -4,6 +4,12 @@ import com.example.mussicbrave.ui.columns
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.example.mussicbrave.introLabel
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -158,6 +164,15 @@ fun PodcastsScreen(controller: PlayerController, actions: AppActions, bottomPadd
     }
 }
 
+/** Los episodios a medias de este mes, en fila, para Inicio. */
+@Composable
+internal fun StartedShelf(list: List<Podcasts.Heard>, controller: PlayerController) = LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    items(list, { it.song.id }) { h ->
+        val e = h.episode
+        EpisodeCard(e, episodeLabel(e, h), h.part) { if (controller.currentSong?.id == e.song.id) controller.togglePlayPause() else controller.playEpisode(listOf(e), e, h.show) }
+    }
+}
+
 /** Los pódcasts de un canal, en fila. */
 @Composable
 fun ShowShelf(shows: List<Podcast>, actions: AppActions) = LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -242,11 +257,14 @@ fun ShowScreen(podcast: Podcast, controller: PlayerController, actions: AppActio
     val list = rememberLazyListState()
     val nearEnd by remember { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 8 } }
     var stuck by remember(podcast.id) { mutableStateOf(false) }
-    LaunchedEffect(nearEnd, next, stuck) {
+    // «Desde el primero»: hacen falta todos, así que se piden enteros, sin prisa
+    var oldest by rememberSaveable(podcast.id) { mutableStateOf(false) }
+    LaunchedEffect(nearEnd, next, stuck, oldest) {
         val token = next
-        if (!nearEnd || token == null || loading || stuck) return@LaunchedEffect
+        if (!nearEnd && !oldest || token == null || loading || stuck) return@LaunchedEffect
         loading = true
         scope.launch {
+            if (oldest) kotlinx.coroutines.delay(500)
             val more = Podcasts.more(page?.show ?: podcast, token)
             if (more == null) stuck = true // sin conexión
             else { val known = episodes.map { it.song.id }.toSet(); episodes += more.first.filter { it.song.id !in known }.distinctBy { it.song.id }; next = more.second }
@@ -254,6 +272,11 @@ fun ShowScreen(podcast: Podcast, controller: PlayerController, actions: AppActio
         }
     }
     val show = page?.show ?: podcast
+    var find by rememberSaveable(podcast.id) { mutableStateOf("") }; var unheard by rememberSaveable(podcast.id) { mutableStateOf(false) }
+    // Con un filtro caben menos en pantalla: se van pidiendo más hasta llenarla o hasta el primero de todos
+    val waiting = oldest && next != null
+    val some = if (find.isBlank() && !unheard) episodes else episodes.filter { (!unheard || Podcasts.heard[it.song.id]?.done != true) && (find.isBlank() || com.example.mussicbrave.SongList.matches(find, it.song.title)) }
+    val shown = if (waiting) emptyList() else if (oldest) some.asReversed() else some
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         IconButton(actions.back, Modifier.padding(start = 4.dp, top = 4.dp)) { Icon(Ico.ArrowBack, tr("Atrás"), tint = Color.White) }
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = bottomPadding)) {
@@ -276,6 +299,14 @@ fun ShowScreen(podcast: Podcast, controller: PlayerController, actions: AppActio
                                 if (!on || Podcasts.isFollowed(show.id)) Podcasts.toggle(show)
                             }.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 18.dp, vertical = 8.dp)
                         )
+                        if (!show.isChannel && page != null) {
+                            var choosing by remember { mutableStateOf(false) }; val skip = Podcasts.intro(show.name)
+                            Row(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button) { choosing = true }.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                                Icon(Ico.SkipNext, null, tint = if (skip > 0) SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(16.dp))
+                                Text(if (skip > 0) tr("Se salta la intro: {0}", introLabel(skip)) else tr("Saltar la intro"), color = if (skip > 0) SpotifyGreen else SpotifyTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (choosing) IntroDialog(show.name) { choosing = false }
+                        }
                     }
                 }
             }
@@ -293,7 +324,21 @@ fun ShowScreen(podcast: Podcast, controller: PlayerController, actions: AppActio
                 item { ShowShelf(page?.shows.orEmpty(), actions) }
                 item { Head(tr("Todos los episodios")) }
             }
-            items(episodes, { it.song.id }) { e ->
+            if (episodes.size > 9) item(key = "find") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    SearchPill(find, { find = it }, Modifier.weight(1f), tr("Buscar un episodio"))
+                    Text(
+                        tr("Por escuchar"), color = if (unheard) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(if (unheard) SpotifyGreen else Color.White.copy(alpha = 0.08f)).toggleable(unheard, role = Role.Checkbox) { unheard = it }.padding(horizontal = 14.dp).wrapContentHeight()
+                    )
+                    if (!show.isChannel) Box(Modifier.size(36.dp).clip(CircleShape).background(if (oldest) SpotifyGreen else Color.White.copy(alpha = 0.08f)).toggleable(oldest, role = Role.Checkbox) { oldest = it }, Alignment.Center) {
+                        Icon(Ico.SwapVert, tr("Del primero al último"), tint = if (oldest) Color.Black else Color.White, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+            if (waiting) item(key = "waiting") { Text(tr("Buscando los primeros · van {0} episodios", episodes.size), color = SpotifyTextSecondary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) }
+            if (page != null && episodes.isNotEmpty() && shown.isEmpty() && next == null) item { Message(if (find.isBlank()) tr("Los has escuchado todos") else tr("Ningún episodio se llama así"), null) }
+            items(shown, { it.song.id }) { e ->
                 EpisodeRow(e, show, controller, actions) { controller.playEpisode(episodes, e, show) }
             }
             if (stuck) item { Message(tr("Sin conexión. Prueba otra vez.")) { stuck = false } }
@@ -301,6 +346,23 @@ fun ShowScreen(podcast: Podcast, controller: PlayerController, actions: AppActio
         }
     }
 }
+
+/** Cuánto se salta del principio de cada episodio de [show]. */
+@Composable
+private fun IntroDialog(show: String, onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
+    onDismissRequest = onDismiss, containerColor = Color(0xFF121212), confirmButton = {},
+    title = { Text(tr("Saltar la intro"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(tr("Cada episodio de «{0}» empezará pasado ese tiempo.", show), color = SpotifyTextSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+            Podcasts.introChoices.forEach { n ->
+                val on = Podcasts.intro(show) == n
+                Text(if (n == 0) tr("No saltar nada") else introLabel(n), color = if (on) SpotifyGreen else Color.White, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).selectable(on, role = Role.RadioButton) { Podcasts.skipIntro(show, n); onDismiss() }.padding(horizontal = 12.dp, vertical = 13.dp))
+            }
+        }
+    }
+)
 
 @Composable
 private fun ShowRow(p: Podcast, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

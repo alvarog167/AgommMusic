@@ -119,7 +119,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
                         q, { q = it; sel = 0 }, singleLine = true,
                         textStyle = TextStyle(color = TextMain, fontSize = 16.sp),
                         cursorBrush = SolidColor(Green),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { Nav.textFocused = it.isFocused }
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).typing()
                     )
                 }
                 Text("Esc", color = TextSub, fontSize = 11.sp)

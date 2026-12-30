@@ -34,7 +34,8 @@ object JamAndroid {
 /** Una canción compartida: https://music.gomezcloud.es/s/<id> (con la app instalada se abre en ella). */
 object SongLink {
     private val re = Regex("""(?:https?://[A-Za-z0-9.:-]+|agomm:/)/s/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])""")
-    fun of(song: Song) = if (SoundCloud.isOne(song.id)) SoundCloud.link(song.id) else "https://music.gomezcloud.es/s/${song.id}"
+    /** [ms]: por dónde tiene que empezar a sonar. */
+    fun of(song: Song, ms: Long = 0) = if (SoundCloud.isOne(song.id)) SoundCloud.link(song.id) else "https://music.gomezcloud.es/s/${song.id}" + if (ms >= 1000) "?t=${ms / 1000}" else ""
     fun parse(text: String?): String? = text?.let { re.find(it)?.groupValues?.get(1) }
 
     suspend fun fetch(c: Context, id: String): Song? = withContext(Dispatchers.IO) {

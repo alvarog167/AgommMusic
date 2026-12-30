@@ -98,7 +98,7 @@ object LibraryCleaner {
     }
 
     /** null: «no existe». Cualquier otro fallo es una excepción: no dice nada de las canciones. */
-    private suspend fun post(endpoint: String, body: JSONObject): JSONObject? {
+    internal suspend fun post(endpoint: String, body: JSONObject): JSONObject? {
         body.put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", YtSetup.music).put("hl", "es").put("gl", "ES")))
         repeat(3) { turn ->
             client.newCall(Request.Builder().url("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false").header("Origin", "https://music.youtube.com")

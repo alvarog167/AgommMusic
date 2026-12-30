@@ -1,5 +1,6 @@
 package com.example.mussicbrave.recommend
 
+import com.example.mussicbrave.ui.heard
 import com.example.mussicbrave.tr
 import android.content.Context
 import com.example.mussicbrave.Categories
@@ -49,6 +50,8 @@ data class HomeRecs(
     val releaseRadar: List<Song> = emptyList(),
     val onRepeat: List<Song> = emptyList(),
     val repeatRewind: List<Song> = emptyList(),
+    /** «Hace un año»: cambia cada día, así que va con su título. */
+    val memory: NowMix? = null,
     val becauseYouListened: List<SeededSongs> = emptyList(),
     val forYou: List<Song> = emptyList(),
     val topArtists: List<TopArtist> = emptyList(),
@@ -64,7 +67,7 @@ data class HomeRecs(
         fun List<Song>.clean() = Hidden.filter(this)
         return copy(
             dailyMixes = dailyMixes.map { m -> m.copy(artists = m.artists.filter { !Hidden.isHidden(it) }, songs = m.songs.clean()) }.filter { it.songs.size >= 5 && it.artists.isNotEmpty() },
-            discoverWeekly = discoverWeekly.clean(), releaseRadar = releaseRadar.clean(), onRepeat = onRepeat.clean(), repeatRewind = repeatRewind.clean(), forYou = forYou.clean(),
+            discoverWeekly = discoverWeekly.clean(), releaseRadar = releaseRadar.clean(), onRepeat = onRepeat.clean(), repeatRewind = repeatRewind.clean(), memory = memory?.copy(songs = memory.songs.clean())?.takeIf { it.songs.size >= 5 }, forYou = forYou.clean(),
             becauseYouListened = becauseYouListened.filter { listOf(it.seed).clean().isNotEmpty() }.map { it.copy(songs = it.songs.clean()) }.filter { it.songs.size >= 5 },
             topArtists = topArtists.filter { !Hidden.isHidden(it.name) },
             similarArtists = similarArtists.filter { !Hidden.isHidden(it.artist) }.map { s -> s.copy(artists = s.artists.filter { !Hidden.isHidden(it.name) }) }.filter { it.artists.isNotEmpty() },
@@ -103,7 +106,7 @@ object TasteEngine {
             listens = db.getPlayEvents(now - 365 * DAY, limit = 20_000).map { Listen(it.song, it.timestamp, it.listenedMs, it.durationMs, it.skipped) },
             liked = db.getLikedSongs(),
             playlists = db.getAllPlaylistSongs(),
-            hiddenSongs = Hidden.songs,
+            hiddenSongs = Hidden.also { it.tidy() }.songs,
             hiddenArtists = Hidden.artists,
             shown = shown(context).counts(),
             now = now
@@ -296,6 +299,7 @@ object TasteEngine {
             releaseRadar = previous?.releaseRadar.orEmpty(),
             onRepeat = taste.onRepeat().takeIf { it.size >= 5 }.orEmpty(),
             repeatRewind = taste.forgotten().takeIf { it.size >= 5 }.orEmpty(),
+            memory = com.example.mussicbrave.Memories.of(db.heard(), Taste::trackKey, taste::allowed)?.let { NowMix("$dayKey", it.title, it.text, hiResCover(it.songs.first().thumbnailUrl), it.songs) },
             becauseYouListened = of(recentSeeds).map { (s, l) -> SeededSongs(s, taste.because(s, l, 15)) }.filter { it.songs.size >= 5 },
             forYou = with(Taste) { taste.rank(general, random = Random(epochDay)).spread(2).take(30) },
             topArtists = topArtists,
@@ -340,6 +344,14 @@ object TasteEngine {
         c.coverVideoId?.let { Song(it, c.title, c.title, "https://i.ytimg.com/vi/$it/hqdefault.jpg") }
     }.take(5)
 
+    /** «Descubre deslizando»: canciones que no conoces, tirando de lo que acaba de gustarte ([liked]) y, si no, de tus gustos. */
+    suspend fun fresh(context: Context, db: PlaylistDatabaseHelper, liked: List<Song>, turn: Int): List<Song> = withContext(Dispatchers.IO) {
+        YouTubeMusic.init(context)
+        val t = taste(context, db); val day = System.currentTimeMillis() / 60_000 + turn
+        val seeds = (liked + t.seeds(if (liked.isEmpty()) 3 else 1, day)).ifEmpty { fallbackSeeds().shuffled().take(3) }
+        with(Taste) { t.rank(radios(seeds), novelty = 0.6, random = Random(day)).spread(1).take(15) }
+    }
+
     /** Novedades de tus artistas (de este año) y "Fans de… también escuchan". */
     private suspend fun buildReleaseRadar(taste: Taste, top: List<TopArtist>): Pair<List<Song>, List<SimilarArtists>> {
         val withIds = top.filter { it.channelId != null }.take(10)
@@ -382,14 +394,17 @@ object TasteEngine {
         db: PlaylistDatabaseHelper,
         playlist: List<Song>,
         page: Int,
-        exclude: Set<String> = emptySet()
+        exclude: Set<String> = emptySet(),
+        repeat: Boolean = false
     ): List<Song> = withContext(Dispatchers.IO) {
         if (playlist.isEmpty()) return@withContext emptyList()
         YouTubeMusic.init(context)
         val have = playlist.flatMapTo(HashSet()) { listOf(Taste.trackKey(it), it.id) }
         val seeds = playlist.distinctBy { artistKey(it.artist) }.shuffled(Random(page * 31L + playlist.size)).take(4)
         with(Taste) {
-            taste(context, db).rank(radios(seeds), new = false).filter { trackKey(it) !in have && it.id !in have && it.id !in exclude }.spread(2).take(10)
+            // Las ya enseñadas solo se repiten si no queda ninguna otra
+            val all = taste(context, db).rank(radios(seeds), new = false).filter { trackKey(it) !in have && it.id !in have }
+            all.filter { it.id !in exclude }.spread(2).ifEmpty { if (repeat) all.spread(2) else emptyList() }.take(10)
         }
     }
 
@@ -456,6 +471,7 @@ object TasteEngine {
         .put("radarSongs", songsJson(r.releaseRadar))
         .put("onRepeat", songsJson(r.onRepeat))
         .put("rewind", songsJson(r.repeatRewind))
+        .apply { r.memory?.let { put("memory", JSONObject().put("k", it.key).put("t", it.title).put("s", it.subtitle).put("cover", it.coverUrl).put("songs", songsJson(it.songs))) } }
         .put("because", JSONArray().apply { r.becauseYouListened.forEach { put(JSONObject().put("seed", songJson(it.seed)).put("songs", songsJson(it.songs))) } })
         .put("forYou", songsJson(r.forYou))
         .apply { r.now?.let { put("now", JSONObject().put("k", it.key).put("t", it.title).put("s", it.subtitle).put("cover", it.coverUrl).put("songs", songsJson(it.songs))) } }
@@ -484,6 +500,7 @@ object TasteEngine {
         releaseRadar = songsOf(o.optJSONArray("radarSongs")),
         onRepeat = songsOf(o.optJSONArray("onRepeat")),
         repeatRewind = songsOf(o.optJSONArray("rewind")),
+        memory = o.optJSONObject("memory")?.let { NowMix(it.getString("k"), it.getString("t"), it.getString("s"), it.getString("cover"), songsOf(it.getJSONArray("songs"))) },
         becauseYouListened = o.optJSONArray("because").objs().map { SeededSongs(songOf(it.getJSONObject("seed")), songsOf(it.getJSONArray("songs"))) },
         forYou = songsOf(o.optJSONArray("forYou")),
         now = o.optJSONObject("now")?.let { NowMix(it.getString("k"), it.getString("t"), it.getString("s"), it.getString("cover"), songsOf(it.getJSONArray("songs"))) },

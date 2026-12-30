@@ -71,6 +71,7 @@ class YearSound(
                 hush()
                 now = r
                 song = if (r == null) null else s; line = ""
+                if (r == null) { wanted = null; decks.remove(s.id) } // para poder volver a intentarlo
                 if (r != null) {
                     begin()
                     if (!paused) r.deck.play()

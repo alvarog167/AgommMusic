@@ -179,7 +179,7 @@ internal fun NameStep(initial: String, onDone: (String) -> Unit) = Column(Modifi
     BasicTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(JamAccent),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
         decorationBox = { inner -> Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.12f)).padding(20.dp)) { if (name.isEmpty()) Text(tr("Tu nombre"), color = JamDim, fontSize = 24.sp); inner() } })
-    Box(Modifier.padding(top = 22.dp)) { BigButton(tr("Seguir"), enabled = name.isNotBlank()) { onDone(name) } }
+    Box(Modifier.padding(top = 22.dp)) { BigButton(tr("Continuar"), enabled = name.isNotBlank()) { onDone(name) } }
 }
 
 @Composable

@@ -71,7 +71,7 @@ object LibraryStore {
     }
 
     val hasLibrary get() = playlists.isNotEmpty() || liked.isNotEmpty()
-    fun isLiked(id: String) = id in likedIds
+    fun isLiked(id: String) = if (Stations.isOne(id)) Stations.isMine(id) else id in likedIds
     fun playlist(id: Long) = playlists.firstOrNull { it.id == id }
 
     private fun idOf(uid: String): Long = synchronized(lock) { uidToId.getOrPut(uid) { nextId++ } }
@@ -88,6 +88,7 @@ object LibraryStore {
     // ------------------------------------------------------------------ Cambios desde el PC
 
     fun toggleLike(song: Song): Boolean {
+        if (Stations.isOne(song.id)) return Stations.toggle(song.id)
         val nowLiked = !isLiked(song.id)
         addOp(if (nowLiked) JSONObject().put("type", "like").put("song", song.toJson()) else JSONObject().put("type", "unlike").put("songId", song.id))
         return nowLiked
@@ -99,7 +100,11 @@ object LibraryStore {
      */
     fun likeAll(songs: List<Song>): Int {
         val new = songs.distinctBy { it.id }.filter { !isLiked(it.id) }
-        new.asReversed().forEach { toggleLike(it) }
+        // De una vez: guardar la biblioteca entera por cada una tardaba mucho con cientos
+        val ops = new.asReversed().map { JSONObject().put("type", "like").put("song", it.toJson()).put("oid", LanSync.newOid()) }.ifEmpty { return 0 }
+        synchronized(lock) { pending += ops }
+        ops.forEach { LanSync.own(it) }
+        changed()
         return new.size
     }
 
@@ -187,13 +192,15 @@ object LibraryStore {
     /** La borra y devuelve cómo recuperarla, con sus canciones, en su carpeta y fijada si lo estaba. */
     fun removePlaylist(id: Long): () -> Unit {
         val list = playlist(id) ?: return {}
-        val uid = uidOf(id); val folder = uid?.let { Folders.placed()[it] }; val pinned = Pins.has(uid); val face = Faces.of(uid); val from = Origins.of(uid)
+        val uid = uidOf(id); val folder = uid?.let { Folders.placed()[it] }; val pinned = Pins.has(uid); val face = Faces.of(uid); val about = Notes.ofList(uid); val from = Origins.of(uid)
         uid?.let(KeepNew::stop)
+        Trash.put(list.name, list.songs)
         deletePlaylist(id)
         return {
+            Trash.back(list.name, list.songs)
             val again = createPlaylist(list.name)
             addManyToPlaylist(again, list.songs)
-            uidOf(again)?.let { from?.let { l -> Origins.set(it, l) }; if (folder != null) Folders.put(it, folder); if (pinned) Pins.set(it, true); if (face != null) Faces.set(it, face) }
+            uidOf(again)?.let { from?.let { l -> Origins.set(it, l) }; if (folder != null) Folders.put(it, folder); if (pinned) Pins.set(it, true); if (face != null) Faces.set(it, face); if (about != null) Notes.set(Notes.key(it), about) }
         }
     }
     fun deletePlaylist(id: Long) { uidOf(id)?.let { addOp(JSONObject().put("type", "delete").put("pl", it)) } }
@@ -364,6 +371,7 @@ object LibraryStore {
         }
         Podcasts.clear()
         Extras.forget()
+        Trash.clear()
         LanSync.reset()
         changed()
     }
@@ -412,6 +420,7 @@ object LibraryStore {
         val show = {
             playlists = lists
             liked = b.liked
+            if (b.hist.isEmpty() && history.isNotEmpty()) PlayLog.historyCleared()
             history = b.hist.take(50)
             likedIds = ids
             followed = b.fol

@@ -106,7 +106,8 @@ object CarQueue {
     fun shuffle(heard: Set<String> = emptySet()) {
         val p = player ?: return
         if (!p.shuffleModeEnabled || p.mediaItemCount == 0) return
-        order(p, shuffledTurns((0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }, p.currentMediaItemIndex, heard))
+        val songs = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).toSong() }
+        order(p, shuffledTurns(songs.map { it.id }, p.currentMediaItemIndex, heard) { rest -> com.example.mussicbrave.Shuffle.mix(rest, { songs[it].id }, { songs[it].artist }, p.currentMediaItemIndex) })
     }
 
     fun remove(at: Int): Boolean {
@@ -124,9 +125,9 @@ object CarQueue {
 }
 
 /** Los turnos del aleatorio: lo ya escuchado, la que suena y el resto, barajado. */
-internal fun shuffledTurns(ids: List<String>, now: Int, heard: Set<String>): List<Int> {
+internal fun shuffledTurns(ids: List<String>, now: Int, heard: Set<String>, mix: (List<Int>) -> List<Int> = { it.shuffled() }): List<Int> {
     val (past, rest) = ids.indices.filter { it != now }.partition { ids[it] in heard && ids[it] != ids.getOrNull(now) }
-    return past + now + rest.shuffled()
+    return past + now + mix(rest)
 }
 
 /** Los turnos tras meter [count] canciones en la posición [at] de la lista ([turns], los de antes; [now], la que suena). */

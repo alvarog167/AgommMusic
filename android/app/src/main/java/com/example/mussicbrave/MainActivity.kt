@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         runCatching { com.example.mussicbrave.ui.AppShortcuts.set(this) }
+        if (com.example.mussicbrave.playback.Ringtone.back(this)) android.widget.Toast.makeText(this, tr("Listo: ya es tu tono de llamada"), android.widget.Toast.LENGTH_LONG).show()
         val pending = com.example.mussicbrave.playback.NativeAlarmMix.pendingDefault(this) ?: return
         if (com.example.mussicbrave.playback.NativeAlarmMix.makeDefault(this, pending.first)) {
             com.example.mussicbrave.playback.NativeAlarmMix.setPendingDefault(this, null, null)

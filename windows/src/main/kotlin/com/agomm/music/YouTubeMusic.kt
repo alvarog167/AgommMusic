@@ -90,6 +90,22 @@ object YouTubeMusic {
                 .takeIf { it.isNotEmpty() }
         }.orEmpty()
 
+    /** El disco de una canción y su año. */
+    class About(val album: String, val albumId: String, val year: Int?)
+
+    suspend fun about(s: Song): About? = cached("about_${s.id}", 30 * 24 * HOUR, { a: About -> JSONObject().put("n", a.album).put("id", a.albumId).put("y", a.year).toString() },
+        { raw -> runCatching { JSONObject(raw).let { About(it.getString("n"), it.getString("id"), it.optInt("y").takeIf { y -> y > 0 }) } }.getOrNull() }) {
+        // Los videoclips no dicen de qué disco son: el de la misma canción sin vídeo
+        (if (SoundCloud.isOne(s.id)) null else aboutId(s.id)) ?: searchSongs("${s.title} ${s.artist}").firstOrNull()?.let { aboutId(it.song.id) }
+    }
+
+    private suspend fun aboutId(id: String): About? {
+        val data = post("next", JSONObject().put("videoId", id).put("playlistId", "RDAMVM$id").put("isAudioOnly", true)) ?: return null
+        val runs = findAll(data, "playlistPanelVideoRenderer").firstOrNull { it.optString("videoId") == id }?.optJSONObject("longBylineText")?.optJSONArray("runs").objects()
+        val album = runs.firstOrNull { it.browseIdOrNull()?.startsWith("MPRE") == true } ?: return null
+        return About(album.optString("text"), album.browseIdOrNull()!!, runs.lastOrNull()?.optString("text")?.trim()?.toIntOrNull()?.takeIf { it in 1900..2100 })
+    }
+
     /** "También te puede interesar" y "Artistas similares" de una canción. */
     suspend fun related(videoId: String): Pair<List<MusicTrack>, List<RelatedArtist>> {
         if (SoundCloud.isOne(videoId)) return twin(videoId)?.let { related(it) } ?: (emptyList<MusicTrack>() to emptyList())
@@ -99,9 +115,10 @@ object YouTubeMusic {
     }
 
     /** Sencillos y discos de un artista (los más nuevos primero) y artistas parecidos. */
-    suspend fun artistReleases(channelId: String): ArtistReleases? =
-        cached("artist_$channelId", 2 * 24 * HOUR, ::encodeArtist, ::decodeArtist) {
+    suspend fun artistReleases(channelId: String, maxAgeMs: Long = 2 * 24 * HOUR): ArtistReleases? =
+        cached("artist_$channelId", maxAgeMs, ::encodeArtist, ::decodeArtist) {
             val data = post("browse", JSONObject().put("browseId", channelId)) ?: return@cached null
+            keepBio(channelId, data)
             val name = (findAll(data, "musicImmersiveHeaderRenderer").firstOrNull()
                 ?: findAll(data, "musicVisualHeaderRenderer").firstOrNull())
                 ?.optJSONObject("title")?.let(::text).orEmpty()
@@ -296,6 +313,41 @@ object YouTubeMusic {
      * Búsqueda solo de canciones (filtro "Canciones" de YouTube Music): respuestas pequeñas y con
      * el audio oficial, artista real, duración y portada cuadrada. Mucho más rápida que buscar en YouTube.
      */
+    private val hl get() = if (Lang.en) "en" else "es"
+    private const val MONTH = 30 * 24 * HOUR
+
+    /** Quién hizo [s]. Los videoclips no lo dicen: se mira en la misma canción sin vídeo. null: ahora no se puede saber. */
+    suspend fun credits(s: Song): Credits.Sheet? = cached("cred_${hl}_${s.id}", MONTH, Credits::text, Credits::read) {
+        val own = creditsOf(s.id) ?: return@cached null
+        if (own.rows.isNotEmpty()) return@cached own
+        val key = Taste.trackKey(s)
+        searchSongs("${s.title} ${s.artist}").firstOrNull { it.song.id != s.id && Taste.trackKey(it.song) == key }?.let { creditsOf(it.song.id) ?: return@cached null } ?: own
+    }
+
+    private suspend fun creditsOf(id: String): Credits.Sheet? {
+        val data = post("browse", JSONObject().put("browseId", "MPTC$id"), hl) ?: return null
+        return Credits.of(findAll(data, "dismissableDialogContentSectionRenderer").map { x -> x.optJSONObject("title")?.let(::text).orEmpty() to x.optJSONObject("subtitle")?.let(::text).orEmpty() })
+    }
+
+    /** «Sobre el artista». Vacía si no tiene. */
+    suspend fun bio(channelId: String): Bio? = cached("bio_${hl}_$channelId", MONTH, Bio::text, Bio::read) { post("browse", JSONObject().put("browseId", channelId), hl)?.let(::bioIn) }
+    private fun bioIn(data: JSONObject): Bio {
+        val d = findAll(data, "musicDescriptionShelfRenderer").firstOrNull()?.optJSONObject("description") ?: return Bio("", "")
+        return Bio.of(text(d), findAll(d, "urlEndpoint").map { it.optString("url") }.firstOrNull { "wikipedia.org" in it }.orEmpty())
+    }
+    /** La página del artista ya la trae, en español: así no hay que pedirla otra vez. */
+    private fun keepBio(channelId: String, data: JSONObject) {
+        val raw = Bio.text(bioIn(data)); val key = "bio_es_$channelId"
+        memory[key] = System.currentTimeMillis() to raw; cacheDir?.let { runCatching { File(it, "$key.json").writeText(raw) } }
+    }
+
+    /** «Otras versiones» de [s]: varias búsquedas a la vez. */
+    suspend fun versions(s: Song): Versions.Found = kotlinx.coroutines.coroutineScope {
+        val V = Versions
+        val all = V.queries(s).map { q -> async { runCatching { searchSongs(q, 20) }.getOrDefault(emptyList()) } }.flatMap { it.await() }
+        V.of(s, all.map { it.song })
+    }
+
     suspend fun searchSongs(query: String, limit: Int = 30): List<MusicTrack> =
         cached("search_" + limit + "_" + query.lowercase().hashCode(), 7 * 24 * HOUR, ::encodeTracks, ::decodeTracks) {
             val data = post("search", JSONObject()
@@ -636,6 +688,7 @@ object YouTubeMusic {
     // ------------------------------------------------------------------ Serialización para la caché
 
     private fun encodeTracks(tracks: List<MusicTrack>): String = JSONArray().apply {
+        Lengths.keep(tracks.associate { it.song.id to it.durationSec })
         tracks.forEach { t ->
             put(JSONObject()
                 .put("id", t.song.id).put("t", t.song.title).put("a", t.song.artist).put("th", t.song.thumbnailUrl)

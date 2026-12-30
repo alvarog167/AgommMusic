@@ -226,7 +226,7 @@ private fun CarScreen(media: MediaBrowser, onExit: () -> Unit) {
                     Tab(Ico.QueueMusic, tr("Cola"), tab == QUEUE, tight) { show(QUEUE) }
                     Tab(Ico.LibraryMusic, tr("Tu música"), tab == MUSIC, tight) { show(MUSIC) }
                     Spacer(Modifier.weight(1f))
-                    Touch(Ico.Close, tr("Salir"), 28.dp, onClick = onExit)
+                    Touch(Ico.Close, tr("Cerrar"), 28.dp, onClick = onExit)
                 }
             }
             Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {

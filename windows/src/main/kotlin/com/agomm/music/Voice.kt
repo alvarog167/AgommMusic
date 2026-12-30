@@ -13,7 +13,9 @@ data class Ask(val kind: Kind, val what: String = "", val by: String = "", val l
         FROM,
         /** «Música para estudiar», «algo tranquilo». */
         MOOD,
-        PODCAST, SONG,
+        PODCAST,
+        /** Una emisora de radio; vacío, la última. [first]: ha dicho que es una emisora; si no, puede ser otra cosa. */
+        STATION, SONG,
         /** Un nombre a secas: puede ser cualquier cosa. */
         FREE, PAUSE, RESUME, NEXT, PREVIOUS,
         // Lo que no es poner algo: lo entiende Commands
@@ -22,7 +24,7 @@ data class Ask(val kind: Kind, val what: String = "", val by: String = "", val l
         LIKE, UNLIKE, HIDE,
         /** A una playlist, la que suena o la que diga [by]. */
         ADD, CREATE, QUEUE, SHUFFLE,
-        /** «one», «all» u «off». */
+        /** «one», «all», «off» o «piece»: los últimos [n] segundos de la que suena. */
         LOOP,
         /** Dentro de [n] segundos, «end» (al acabar la canción), «off», «left» o «ask». */
         TIMER,
@@ -55,7 +57,9 @@ data class Ask(val kind: Kind, val what: String = "", val by: String = "", val l
         /** Cambiarle el nombre a una playlist, por [by]. */
         RENAME,
         /** Una playlist arriba en la biblioteca ([n] 1) o ya no (0). */
-        PIN
+        PIN,
+        /** Guardar el segundo por el que va («save») o poner uno guardado («play»), el último o el de la canción [by]. */
+        MOMENT
     }
 }
 
@@ -176,8 +180,8 @@ object Voice {
     private val controls = listOf(
         Ask.Kind.PAUSE to setOf("pausa", "pausala", "para", "parala", "parar", "pausar", "para la musica", "para la cancion", "pausa la musica", "quita la musica", "silencio", "callate", "ya", "ya para", "para un rato", "basta", "para ya", "detente", "apaga", "apagala", "apaga la musica", "pausa la cancion", "para esto", "stop", "stop it", "pause", "pause it", "pause the music", "stop the music", "shut up", "be quiet", "stop playing", "shut it off", "turn it off", "switch it off", "cut it off", "turn off the music", "cut the music", "kill the music", "silence"),
         Ask.Kind.RESUME to setOf("sigue", "seguir", "continua", "continuar", "reanuda", "reanudar", "sigue con la musica", "continua la musica", "sigue por donde iba", "lo que estaba sonando", "lo de antes", "donde lo deje", "por donde iba", "dale al play", "dale", "sigue sonando", "sigue asi", "vuelve a la musica", "quita la pausa", "play", "resume", "continue", "keep playing", "go on", "unpause", "resume playback", "resume the music", "continue the music"),
-        Ask.Kind.NEXT to setOf("siguiente", "la siguiente", "siguiente cancion", "la siguiente cancion", "pasa", "pasala", "pasa la cancion", "pasa de cancion", "pasa esta", "salta", "salta esta", "salta la cancion", "otra", "otra cancion", "otra distinta", "pon otra", "pon otra cancion", "el siguiente", "siguiente tema", "pasa a la siguiente", "salta a la siguiente", "ve a la siguiente", "cambia", "cambiala", "cambia de cancion", "cambia la cancion", "quita esta", "quitala", "quita esta cancion", "no quiero esta", "la que sigue", "el que sigue", "pasa a la otra", "salta a la otra", "cambia a la otra", "ve a la otra", "vamos a la otra", "cambia a la que sigue", "pasa a la que sigue", "siguiente episodio", "el siguiente episodio", "siguiente capitulo", "next", "next song", "next one", "next track", "the next song", "next episode", "skip", "skip it", "skip this", "skip this song", "skip song", "change the song", "another song", "another one"),
-        Ask.Kind.PREVIOUS to setOf("anterior", "la anterior", "cancion anterior", "la cancion anterior", "vuelve a la anterior", "la de antes", "pon la de antes", "la cancion de antes", "vuelve a la de antes", "episodio anterior", "capitulo anterior", "tema anterior", "previous", "previous song", "the previous song", "previous one", "previous track", "previous episode", "go back", "last song", "go to the previous song", "go back to the previous song")
+        Ask.Kind.NEXT to setOf("siguiente", "la siguiente", "siguiente cancion", "la siguiente cancion", "pasa", "pasala", "pasa la cancion", "pasa de cancion", "pasa esta", "salta", "salta esta", "salta la cancion", "otra", "otra cancion", "otra distinta", "pon otra", "pon otra cancion", "el siguiente", "siguiente tema", "pasa a la siguiente", "salta a la siguiente", "ve a la siguiente", "cambia", "cambiala", "cambia de cancion", "cambia la cancion", "quita esta", "quitala", "quita esta cancion", "no quiero esta", "la que sigue", "el que sigue", "pasa a la otra", "salta a la otra", "cambia a la otra", "ve a la otra", "vamos a la otra", "cambia a la que sigue", "pasa a la que sigue", "siguiente episodio", "el siguiente episodio", "next", "next song", "next one", "next track", "the next song", "next episode", "skip", "skip it", "skip this", "skip this song", "skip song", "change the song", "another song", "another one"),
+        Ask.Kind.PREVIOUS to setOf("anterior", "la anterior", "cancion anterior", "la cancion anterior", "vuelve a la anterior", "la de antes", "pon la de antes", "la cancion de antes", "vuelve a la de antes", "episodio anterior", "tema anterior", "previous", "previous song", "the previous song", "previous one", "previous track", "previous episode", "go back", "last song", "go to the previous song", "go back to the previous song")
     )
     private val filler = setOf(
         "canciones", "musica", "temas", "lista", "listas", "playlist", "playlists", "todas", "todo", "todos", "la", "el", "los", "las", "lo", "mi", "mis", "tu", "tus", "un", "una", "algo",
@@ -215,6 +219,8 @@ object Voice {
     private val ofFilm = Regex(" (?:de la|from the|of the) (?:pelicula|peli|serie|movie|film|show|series) \\S")
     /** La música de una película, una serie o un juego: en [Ask.by] va [FILM]. */
     const val FILM = "@film"
+    /** Lo que se ha dicho es un trozo de su letra. */
+    const val WORDS = "@words"
     private val film = Regex("^(?:(?:la|una) +)?(?:bandas? sonoras?(?: original)?|bso|soundtrack|ost) +(?:de +la +(?:pelicula|peli|serie) +(?:de +)?|del +(?:juego|videojuego|anime) +(?:de +)?|de +|del +)(.+)$" +
         "|^(?:(?:la|las) +)?(?:musica|canciones) +(?:de +la +(?:pelicula|peli|serie)|del +(?:juego|videojuego|anime)) +(?:de +)?(.+)$" +
         "|^(?:the +)?(?:original +)?(?:soundtrack|ost|score) +(?:of|from|to|for) +(?:the +(?:movie|film|show|series|game) +)?(.+)$|^(?:the +)?(?:music|songs) +(?:of|from) +(?:the +)?(?:movie|film|show|series|game) +(.+)$|^(?:the +)?(.+?) +(?:original +)?(?:soundtrack|ost)$")
@@ -241,6 +247,9 @@ object Voice {
     private const val THINGS = "(?:algo|musica|canciones|temas|cosas|grupos|artistas|cantantes|gente|something|music|songs|artists|bands|stuff)"
     private val near = Regex("^$THINGS(?: +(?:de +)?$THINGS)? +(?:que +(?:se +)?(?:parezcan?|parecen?|suenen?|suenan?) +(?:al?|como)|parecid[oa]s? +al?|similar(?:es)? +al?|(?:del|al|con el) +estilo +(?:del?|a)|en +la +(?:linea|onda) +de|(?:al +)?estilo) +(.+)$" +
         "|^(?:la +|una +)?radio +(?:del? +)(?:artista +|grupo +)?(.+)$|^$THINGS +(?:similar +to|like|in +the +style +of|that +sounds? +like) +(.+)$|^(?:the +)?(?!.*\\b(?:la|the|my|mi|una|a|on|in|your|tu|en|love|no) +radio$)(.+?) +radio$")
+    /** Una emisora: «la emisora Dial» lo dice seguro; «la radio los 40», «Kiss FM» o «Cadena 100», casi. Radio Futura y Radio Ga Ga son música. */
+    private val station = Regex("^(?:(?:la|una|the|a) +)?(?:emisora|radio +station|station)(?: +(?:de|llamada|que +se +llama|called))? +(.+?)(?: +(?:en +directo|en +vivo|live))?$")
+    private val onRadio = Regex("^(?:la +radio +(?!(?:del?|con|para|que|como) )(.+?)|(?:la +|el +|the +)?(cadena +(?:100|dial|ser|cope|energia)|radio +nacional(?: +de +espana)?|radio +(?!(?:del?|ga|gaga|futura|tarifa|macande|song|edit|for|from|based|of|en|con|para)\\b)[^ ]+(?: +[^ ]+)?|[^ ]+(?: +[^ ]+)? +fm|onda +cero|rne(?: *\\d)?|cope))(?: +(?:en +directo|en +vivo|live))?$")
     /** «Un remix de Columbia», «la versión acústica de Shallow»: el nombre y, detrás, cómo. */
     private val inWay = Regex("^(?:(?:el|la|un|una|algun|the|a|an) +)?(?:cancion +)?((?:version +|directo|remix|acoustic +version|live +version|remix(?:ed)? +version|cover)(?:en +)?(?:directo|vivo|acustic[oa]|instrumental|salsa|bachata|flamenc[oa]|original|larga|lenta)?) +(?:de|del|of) +(?=\\S)(.+)$")
     /** «Música de películas»: de las películas, no de alguien. */
@@ -394,15 +403,17 @@ object Voice {
         return listOf(Part(parse(said, en, true), said))
     }
     /** Las que llevan un nombre: se quedarían también con lo que va detrás de la «y». */
-    private val named = setOf(Ask.Kind.FOLLOW, Ask.Kind.DELETE, Ask.Kind.PIN, Ask.Kind.RENAME, Ask.Kind.CREATE, Ask.Kind.ADD, Ask.Kind.QUEUE, Ask.Kind.REMOVE, Ask.Kind.DOWNLOAD, Ask.Kind.OPEN, Ask.Kind.ALARM, Ask.Kind.PODCAST)
+    private val named = setOf(Ask.Kind.FOLLOW, Ask.Kind.DELETE, Ask.Kind.PIN, Ask.Kind.RENAME, Ask.Kind.CREATE, Ask.Kind.ADD, Ask.Kind.QUEUE, Ask.Kind.REMOVE, Ask.Kind.DOWNLOAD, Ask.Kind.OPEN, Ask.Kind.ALARM, Ask.Kind.PODCAST, Ask.Kind.STATION)
 
     /** Lo que ya dice qué es: «la playlist…», «el disco…», «música de…». */
     private fun named(rest: String): Ask? {
         val b = bare(rest)
+        station.find(rest)?.let { return Ask(Ask.Kind.STATION, it.groupValues[1], first = true) }
+        onRadio.find(rest)?.let { m -> return Ask(Ask.Kind.STATION, m.groupValues.drop(1).first { it.isNotEmpty() }) }
         mine.find(rest)?.let { return Ask(Ask.Kind.PLAYLIST, bare(it.groupValues[1]).replace(Regex("^(?:de|del) +(?=\\S)"), "")) }
         titled.find(rest)?.let { m -> return Ask(Ask.Kind.FREE, m.groupValues[2] + " de " + m.groupValues[1]) }
         fun got(r: Regex, s: String = b) = r.find(s)?.groupValues?.drop(1)
-        got(lyric, rest)?.let { return Ask(Ask.Kind.SONG, it[0]) }
+        got(lyric, rest)?.let { return Ask(Ask.Kind.SONG, it[0], by = WORDS) }
         got(film, rest)?.let { g -> return Ask(Ask.Kind.ALBUM, g.first { it.isNotEmpty() }, by = FILM) }
         got(near, rest)?.let { g -> g.first { it.isNotEmpty() }.replace(Regex("^(?:la|las|los|lo|el|a)(?: +(?:musica|canciones|estilo))? +del? +"), "").takeIf { it !in setOf("la", "el", "mi", "una") }?.let { return if (current.matches(it)) Ask(Ask.Kind.RADIO) else Ask(Ask.Kind.FROM, it, by = LIKE) } }
         got(inWay, rest)?.let { (way, name) -> return Ask(Ask.Kind.SONG, "$name ${way.trim()}") }

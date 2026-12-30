@@ -1,5 +1,6 @@
 package com.agomm.music.ui
 
+import androidx.compose.runtime.collectAsState
 import com.agomm.music.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -109,12 +110,16 @@ fun App() = Box(Modifier.fillMaxSize()) {
                         Screen.Stats -> StatsScreen()
                         Screen.Year -> YearScreen()
                         Screen.Jam -> JamScreen()
+                        Screen.Blend -> BlendScreen()
                         Screen.Friends -> FriendsScreen()
                         Screen.Podcasts -> PodcastsScreen()
+                        Screen.Radio -> RadioScreen()
                         is Screen.Show -> ShowScreen(s.podcast)
                         is Screen.ArtistView -> ArtistScreen(s.channelId, s.name)
                         is Screen.AlbumView -> AlbumScreen(s.browseId, s.title, s.cover, s.artist)
                         is Screen.ArtistSongs -> ArtistSongsScreen(s.channelId, s.name)
+                        is Screen.ArtistMine -> ArtistMineScreen(s.name)
+                        is Screen.VersionsView -> VersionsScreen(s.found)
                         is Screen.GenreView -> GenreScreen(s.title, s.query, s.color)
                         is Screen.CuratedView -> {
                             val c = com.agomm.music.Recommender.get(s.key)
@@ -148,27 +153,19 @@ fun App() = Box(Modifier.fillMaxSize()) {
         PlayerBar()
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { VoicePanel(Modifier.padding(top = 6.dp)) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        AnimatedVisibility(
-            Nav.toast != null,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
-            modifier = Modifier.padding(bottom = 120.dp)
-        ) {
-            Row(Modifier.clip(RoundedCornerShape(50)).background(Green), verticalAlignment = Alignment.CenterVertically) {
-                Text(Nav.toast.orEmpty(), color = Color.Black, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp))
-                if (Nav.undo != null) {
-                    Text(
-                        Nav.undoLabel, color = Color.Black, fontWeight = FontWeight.Black,
-                        modifier = Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { Nav.doUndo() }.background(Color.Black.copy(alpha = 0.12f)).padding(horizontal = 22.dp, vertical = 12.dp)
-                    )
-                }
-            }
-        }
-    }
+    Toasts()
     DraggedSongs()
     AddToPlaylistDialog()
     Nav.share?.let { w -> ShareDialog(w) { Nav.share = null } }
+    if (Nav.practice) PracticeDialog { Nav.practice = false }
+    if (Nav.trash) TrashDialog { Nav.trash = false }
+    if (Nav.quiz) QuizDialog { Nav.quiz = false; Nav.quizFrom = null }
+    if (Nav.tasting) TastingDialog { Nav.tasting = false }
+    if (Nav.moments) MomentsDialog { Nav.moments = false }
+    Nav.numbers?.let { (name, songs) -> ListNumbersDialog(name, songs) { Nav.numbers = null } }
+    Nav.story?.let { s -> SongStoryDialog(s) { Nav.story = null } }
+    Nav.about?.let { s -> EpisodeAboutDialog(s) { Nav.about = null } }
+    Nav.credits?.let { s -> CreditsDialog(s) { Nav.credits = null } }
     Nav.lyric?.let { w -> LyricShareDialog(w) { Nav.lyric = null } }
     if (Nav.showImport) ImportDialog { Nav.showImport = false }
     if (Nav.showSpotifyAccount || Nav.showYtAccount) SpotifyAccountSheet(
@@ -203,11 +200,11 @@ fun App() = Box(Modifier.fillMaxSize()) {
     androidx.compose.runtime.LaunchedEffect(Player.current?.id) {
         Player.current?.let { LyricsRepository.prefetch(it) }
         Player.queue.getOrNull(Player.index + 1)?.let { LyricsRepository.prefetch(it) }
-        if (Nav.videoMode) Player.queue.getOrNull(Player.index + 1)?.let { com.agomm.music.VideoStreams.prefetch(it.id) }
+        if (Nav.videoMode && !com.agomm.music.Stations.isOne(Player.current?.id)) Player.queue.getOrNull(Player.index + 1)?.let { com.agomm.music.VideoStreams.prefetch(it.id) }
     }
     // Con el reproductor abierto, la dirección del videoclip ya pedida: al pulsar «Vídeo» sale al momento
     androidx.compose.runtime.LaunchedEffect(Player.current?.id, Nav.nowPlaying) {
-        if (Nav.nowPlaying) Player.current?.let { com.agomm.music.VideoStreams.find(it.id) }
+        if (Nav.nowPlaying) Player.current?.takeIf { !com.agomm.music.Stations.isOne(it.id) }?.let { com.agomm.music.VideoStreams.find(it.id) }
     }
     UpdateDialog()
     // Reproduciendo a pantalla completa: sube desde abajo como en el móvil
@@ -277,7 +274,7 @@ private fun Sidebar(modifier: Modifier) {
                     find, { find = it }, singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(color = TextMain, fontSize = 14.sp, fontFamily = Figtree),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(Green),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).focusRequester(focus).onFocusChanged { Nav.textFocused = it.isFocused },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).focusRequester(focus).typing(),
                     decorationBox = { inner ->
                         Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.09f)).padding(horizontal = 14.dp, vertical = 9.dp)) {
                             if (find.isEmpty()) Text(tr("Buscar en tu biblioteca"), color = TextSub, fontSize = 14.sp)
@@ -325,6 +322,13 @@ private fun Sidebar(modifier: Modifier) {
                         }
                     }) { Nav.go(Screen.Jam) }
                 }
+                if (f.isEmpty() && com.agomm.music.Account.email != null) item {
+                    LibraryItem("Blend", tr("Tus gustos y los de un amigo"), Nav.screen == Screen.Blend, compact = c, cover = {
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF7358FF), Color(0xFF27A6C9)))), contentAlignment = Alignment.Center) {
+                            Icon(Ico.Shuffle, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                        }
+                    }) { Nav.go(Screen.Blend) }
+                }
                 if (f.isEmpty()) item {
                     LibraryItem(tr("Descargas"), tr("Sin conexión · ") + songsLabel(com.agomm.music.Downloads.music.size), Nav.screen == Screen.Downloads, compact = c, cover = {
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF148A08), Color(0xFF1ED760)))), contentAlignment = Alignment.Center) {
@@ -338,6 +342,22 @@ private fun Sidebar(modifier: Modifier) {
                             Icon(Ico.Mic, null, tint = Color.White, modifier = Modifier.size(24.dp))
                         }
                     }) { Nav.go(Screen.Podcasts) }
+                }
+                if (f.isEmpty()) item {
+                    val saved = com.agomm.music.Stations.mine.size
+                    LibraryItem(tr("Radio en directo"), if (saved == 0) tr("Busca una emisora") else if (saved == 1) tr("1 emisora guardada") else tr("{0} emisoras guardadas", saved), Nav.screen == Screen.Radio, compact = c, cover = {
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF0F5C7A), Color(0xFF2BA6A0)))), contentAlignment = Alignment.Center) {
+                            Icon(Ico.Radio, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }) { Nav.go(Screen.Radio) }
+                }
+                val moments = com.agomm.music.Moments.all().size
+                if (f.isEmpty() && moments > 0) item {
+                    LibraryItem(tr("Tus momentos"), if (moments == 1) tr("1 momento guardado") else tr("{0} momentos guardados", moments), Nav.moments, compact = c, cover = {
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFB3541E), Color(0xFFE8A33D)))), contentAlignment = Alignment.Center) {
+                            Icon(Ico.Bookmark, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }) { Nav.moments = true }
                 }
                 if (f.isEmpty()) item {
                     LibraryItem(tr("Escuchado recientemente"), tr("Historial"), Nav.screen == Screen.History, compact = c, cover = {
@@ -364,6 +384,14 @@ private fun Sidebar(modifier: Modifier) {
                 }
                 if (shownLists.isEmpty() && f.isNotEmpty()) item { Text(tr("Nada con «{0}»", find), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
                 items(shownLists, key = { it.id }) { PlaylistItem(it, c) }
+                val deleted = com.agomm.music.Trash.all.size
+                if (f.isEmpty() && deleted > 0) item(key = "trash") {
+                    LibraryItem(tr("Eliminadas hace poco"), com.agomm.music.listsLabel(deleted), Nav.trash, compact = c, cover = {
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF2C2C2C), Color(0xFF4A4A4A)))), contentAlignment = Alignment.Center) {
+                            Icon(Ico.Delete, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    }) { Nav.trash = true }
+                }
                 }
             }
             com.agomm.music.Updater.ready?.let { v ->
@@ -503,7 +531,8 @@ private fun PlayerBar() = androidx.compose.foundation.layout.BoxWithConstraints 
             AnimatedContent(song, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }) { s ->
                 if (s != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Thumb(s.thumbnailUrl, Modifier.size(62.dp).shadow(10.dp, RoundedCornerShape(8.dp)).pointerHoverIcon(PointerIcon.Hand).clickable { Nav.nowPlaying = true })
+                        val face = Modifier.size(62.dp).shadow(10.dp, RoundedCornerShape(8.dp)).pointerHoverIcon(PointerIcon.Hand).clickable { Nav.nowPlaying = true }
+                        if (com.agomm.music.Stations.isOne(s.id)) StationLogo(s.thumbnailUrl, face, 8.dp) else Thumb(s.thumbnailUrl, face)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.widthIn(max = 220.dp)) {
                             Text(s.title, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -520,13 +549,15 @@ private fun PlayerBar() = androidx.compose.foundation.layout.BoxWithConstraints 
         Column(Modifier.weight(0.7f - edge), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val episode = com.agomm.music.Podcasts.isEpisode(Player.current?.id)
-                if (episode) JumpButton(-15) else ShuffleButton(Player.shuffle, 20.dp, smart = Player.smartShuffle) { Player.cycleShuffle() }
+                val fm = com.agomm.music.Stations.isOne(Player.current?.id) // de la radio no hay nada que barajar ni que repetir
+                if (fm) Unit else if (episode) JumpButton(-15) else ShuffleButton(Player.shuffle, 20.dp, smart = Player.smartShuffle) { Player.cycleShuffle() }
                 ControlIcon(Ico.SkipPrevious, tr("Anterior"), 28.dp) { Player.previous() }
                 PlayCircleButton(Player.isPlaying, 40.dp, loading = Player.isLoading && Player.isPlaying) { Player.toggle() }
                 ControlIcon(Ico.SkipNext, tr("Siguiente"), 28.dp) { Player.next() }
-                if (episode) JumpButton(30) else RepeatButton(Player.repeat, 20.dp) { Player.cycleRepeat() }
+                if (fm) Unit else if (episode) JumpButton(30) else RepeatButton(Player.repeat, 20.dp) { Player.cycleRepeat() }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (com.agomm.music.Stations.isOne(Player.current?.id)) OnAir(Modifier.padding(top = 4.dp).fillMaxWidth(), small = true)
+            else Row(verticalAlignment = Alignment.CenterVertically) {
                 var preview by remember { mutableStateOf<Float?>(null) }
                 val dur = Player.durationMs
                 val pos = preview?.let { (it * dur).toLong() } ?: Player.positionMs
@@ -549,7 +580,9 @@ private fun PlayerBar() = androidx.compose.foundation.layout.BoxWithConstraints 
                     if (LinkServer.handOffToPhone()) Nav.toast(tr("Abre AgommMusic en el móvil y seguirá justo aquí"))
                 }
             }
+            ChaptersButton()
             SpeedButton()
+            PracticeButton(always = false)
             SleepTimerButton()
             HoverIcon(Ico.GraphicEq, tr("Ecualizador"), size = 20.dp, active = com.agomm.music.Equalizer.enabled) { Nav.showEqualizer = true }
             HoverIcon(Ico.Lyrics, tr("Letra"), size = 18.dp, active = Nav.side == SidePanel.Lyrics) { Nav.toggleSide(SidePanel.Lyrics) }
@@ -599,14 +632,19 @@ private fun PlayPauseButton() {
 private fun LyricsPanel() {
     val song = Player.current
     val lyrics by rememberLyrics(song)
+    var adjusting by remember { mutableStateOf(false) }
     val color = animatedCoverColor(song?.thumbnailUrl, song?.let { colorFor(it.artist) } ?: Elevated)
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.5f))))) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Letra"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
             lyrics?.takeIf { it.isSynced }?.let { l -> HoverIcon(Ico.Share, tr("Compartir la letra"), size = 20.dp) { song?.let { shareLyricNow(it, l) } } }
+            if (lyrics != null) HoverIcon(Ico.Tune, tr("Ajustar la letra"), tint = if (adjusting) TextMain else TextMain.copy(alpha = 0.6f), size = 20.dp) { adjusting = !adjusting }
+            SoundIcon(lyrics, TextMain)
+            HoverIcon(Ico.DeskLyrics, if (DeskLyrics.on) tr("Quitar la letra del escritorio") else tr("Letra en el escritorio"), tint = if (DeskLyrics.on) TextMain else TextMain.copy(alpha = 0.6f), size = 20.dp) { DeskLyrics.turn(!DeskLyrics.on) }
             if (lyrics != null && com.agomm.music.LyricsTranslator.offered) HoverIcon(Ico.Translate, if (com.agomm.music.LyricsTranslator.on) tr("Quitar la traducción") else tr("Traducir la letra"), tint = if (com.agomm.music.LyricsTranslator.on) TextMain else TextMain.copy(alpha = 0.6f), size = 20.dp) { com.agomm.music.LyricsTranslator.turn(!com.agomm.music.LyricsTranslator.on) }
         }
         val l = lyrics
+        if (adjusting && song != null && l != null) LyricsAdjust(song, l.isSynced, { Player.durationMs / 1000f }, Green, { Nav.toast(it) }, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
         if (song == null || l == null) {
             Text(if (song == null) tr("Pon una canción") else tr("Buscando la letra…"), color = TextMain.copy(alpha = 0.7f), modifier = Modifier.padding(20.dp))
             return@Column
@@ -615,16 +653,16 @@ private fun LyricsPanel() {
             val plainState = androidx.compose.foundation.lazy.rememberLazyListState()
             WithScrollbar(plainState, Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.smoothWheel(plainState).padding(horizontal = 20.dp), state = plainState) {
-                    item { Text(l.plain, color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp) }
+                    item { Text(l.plain, color = TextMain, fontSize = 20.sp * LyricsSize.scale, fontWeight = FontWeight.Bold, lineHeight = 30.sp * LyricsSize.scale) }
                 }
             }
             return@Column
         }
-        LyricsView(l, remember { LyricsClock() }, SideLyrics, Modifier.fillMaxSize().padding(horizontal = 20.dp), onHold = { shareLyric(song, l, it) }) { Player.seek(it) }
+        LyricsView(l, remember { LyricsClock() }, remember(LyricsSize.scale) { sideLyrics(LyricsSize.scale) }, Modifier.fillMaxSize().padding(horizontal = 20.dp), onHold = { shareLyric(song, l, it) }) { Player.seek(it) }
     }
 }
 
-private val SideLyrics = LyricsLook(androidx.compose.ui.text.TextStyle(fontFamily = Figtree, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold), gap = 18.dp, anchor = 0.3f)
+private fun sideLyrics(scale: Float) = LyricsLook(androidx.compose.ui.text.TextStyle(fontFamily = Figtree, fontSize = 23.sp * scale, lineHeight = 29.sp * scale, fontWeight = FontWeight.ExtraBold), gap = 18.dp * scale, anchor = 0.3f)
 
 @Composable
 private fun QueuePanel() {
@@ -636,6 +674,8 @@ private fun QueuePanel() {
         val seen = HashMap<String, Int>()
         upcoming.map { s -> val n = seen.merge(s.id, 1, Int::plus)!!; s.id + "#" + n }
     }
+    var find by remember { mutableStateOf("") }
+    val hits = remember(q, idx, find) { com.agomm.music.SongList.where(q.drop(idx + 1), find).take(100) }
     var saving by remember { mutableStateOf(false) }
     if (saving) NameDialog(tr("Guardar la cola en una playlist"), Player.queueSource.ifBlank { tr("Mi cola") }, { saving = false }) { name ->
         val songs = Player.queue.drop(Player.index.coerceAtLeast(0)).filter { !com.agomm.music.Podcasts.isEpisode(it.id) }
@@ -644,16 +684,49 @@ private fun QueuePanel() {
         saving = false
     }
     val listState = rememberLazyListState()
+    LaunchedEffect(find.isBlank()) { listState.scrollToItem(0) }
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
         val fi = keys.indexOf(from.key as? String)
         val ti = keys.indexOf(to.key as? String)
         if (fi >= 0 && ti >= 0) Player.moveInQueue(idx + 1 + fi, idx + 1 + ti)
     }
     ScrollColumn(Modifier.fillMaxSize().padding(8.dp).dropSongs("cola") { Player.addToQueue(it); Nav.pick.clear(); Nav.toast(if (it.size == 1) tr("Añadida a la cola") else tr("A la cola: {0}", songsLabel(it.size))) }, state = listState) {
-        item { Text(tr("Cola"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(12.dp)) }
+        item {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Cola"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                // Cuánta música queda y hasta qué hora
+                val upcoming = remember(q, idx) { q.drop(idx + 1) }; val lengths by com.agomm.music.Lengths.changed.collectAsState()
+                LaunchedEffect(upcoming) { com.agomm.music.Lengths.learn(upcoming.take(300)) }
+                val left = remember(upcoming, lengths, Player.repeat) {
+                    if (upcoming.isEmpty()) null else if (Player.repeat != Player.Repeat.OFF) com.agomm.music.Lengths.total(upcoming)?.let { com.agomm.music.spanLabel(it) }
+                    else com.agomm.music.Lengths.left(upcoming, (Player.durationMs - Player.positionMs).coerceAtLeast(0))
+                }
+                left?.let { Text(it, color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp)) }
+            }
+        }
+        if (find.isNotEmpty() || q.size - idx - 1 >= com.agomm.music.SongList.FIND_FROM) item(key = "find") { SearchPill(find, { find = it }, Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 4.dp, bottom = 4.dp), tr("Buscar en la cola")) }
+        // Buscando no se arrastra: cada una se puede poner la siguiente
+        if (find.isNotBlank()) {
+            itemsIndexed(hits) { _, (at, s) -> QueueRow(s, false, onRemove = { Player.removeFromQueue(idx + 1 + at) }, onNext = { Player.moveInQueue(idx + 1 + at, idx + 1); find = "" }) { Player.jumpTo(idx + 1 + at) } }
+            if (hits.isEmpty()) item { Text(tr("Nada en la cola coincide con «{0}»", find.trim()), color = TextSub, fontSize = 14.sp, modifier = Modifier.padding(12.dp)) }
+            return@ScrollColumn
+        }
         if (idx in q.indices) {
             item { Text(tr("Sonando ahora"), color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
             item { QueueRow(q[idx], true) {} }
+        }
+        Player.was?.let { w ->
+            item(key = "before") {
+                HoverRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), onClick = { Player.playBefore() }) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Ico.History, null, tint = Green, modifier = Modifier.size(20.dp))
+                        Column(Modifier.padding(start = 14.dp)) {
+                            Text(tr("Volver a «{0}»", w.name), color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tr("Sigue con {0}, por {1}", w.song.title, com.agomm.music.formatTime(w.ms)), color = TextSub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
         }
         if (idx + 1 < q.size) {
             item {
@@ -693,7 +766,7 @@ private fun QueuePanel() {
 }
 
 @Composable
-private fun QueueRow(s: com.agomm.music.Song, current: Boolean, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun QueueRow(s: com.agomm.music.Song, current: Boolean, onRemove: (() -> Unit)? = null, onNext: (() -> Unit)? = null, onClick: () -> Unit) {
     HoverRow(Modifier.fillMaxWidth(), onClick = onClick) { hovered ->
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Thumb(s.thumbnailUrl, Modifier.size(44.dp))
@@ -709,7 +782,29 @@ private fun QueueRow(s: com.agomm.music.Song, current: Boolean, onRemove: (() ->
                     ArtistLink(s.artist, TextSub, 12.sp, s.id)
                 }
             }
+            if (onNext != null) HoverIcon(Ico.PlaylistPlay, tr("Que suene la siguiente"), size = 18.dp, onClick = onNext)
             if (onRemove != null && hovered) HoverIcon(Ico.Close, tr("Quitar de la cola"), size = 16.dp, onClick = onRemove)
+        }
+    }
+}
+
+/** Los avisos, en su propia capa: cada uno se crea al salir y queda por encima del diálogo que hubiera (detrás, «Deshacer» lo cerraba). */
+@Composable
+internal fun Toasts() = androidx.compose.runtime.key(Nav.toastTurn) {
+    val seen = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    seen.targetState = Nav.toast != null
+    val up = with(androidx.compose.ui.platform.LocalDensity.current) { 120.dp.roundToPx() }
+    if (seen.currentState || seen.targetState) androidx.compose.ui.window.Popup(Alignment.BottomCenter, androidx.compose.ui.unit.IntOffset(0, -up)) {
+        AnimatedVisibility(seen, enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
+            Row(Modifier.clip(RoundedCornerShape(50)).background(Green), verticalAlignment = Alignment.CenterVertically) {
+                Text(Nav.toast.orEmpty(), color = Color.Black, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp))
+                if (Nav.undo != null) {
+                    Text(
+                        Nav.undoLabel, color = Color.Black, fontWeight = FontWeight.Black,
+                        modifier = Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { Nav.doUndo() }.background(Color.Black.copy(alpha = 0.12f)).padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                }
+            }
         }
     }
 }

@@ -158,7 +158,7 @@ private fun Field(
     val focus = LocalFocusManager.current
     OutlinedTextField(
         value, onChange, label = { Text(label) }, singleLine = true,
-        modifier = Modifier.fillMaxWidth().onFocusChanged { Nav.textFocused = it.isFocused },
+        modifier = Modifier.fillMaxWidth().typing(),
         visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = if (last) ImeAction.Done else ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }, onDone = { onDone() }),

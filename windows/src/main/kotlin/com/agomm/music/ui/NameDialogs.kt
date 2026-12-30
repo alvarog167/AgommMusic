@@ -108,7 +108,7 @@ private fun NamesDialog(onClose: () -> Unit) {
 
 @Composable
 private fun NameField(value: String, onChange: (String) -> Unit, label: String, onDone: () -> Unit, prefix: String? = null, enabled: Boolean = true) = OutlinedTextField(
-    value, onChange, Modifier.fillMaxWidth().onFocusChanged { Nav.textFocused = it.isFocused }, label = { Text(label) }, prefix = prefix?.let { { Text(it, color = TextSub) } }, singleLine = true, enabled = enabled,
+    value, onChange, Modifier.fillMaxWidth().typing(), label = { Text(label) }, prefix = prefix?.let { { Text(it, color = TextSub) } }, singleLine = true, enabled = enabled,
     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
     colors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = TextMain, unfocusedTextColor = TextMain, disabledTextColor = TextSub, cursorColor = Green,

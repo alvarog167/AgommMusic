@@ -84,6 +84,12 @@ internal object Commands {
 
     private const val SONG = "(?:cancion|tema|temazo|temon|cancionaza|pista|track|song|tune|one)"
     private const val NOW = "(?:suena|esta sonando|esta puesta|esta puesto|estoy oyendo|estoy escuchando|is playing|s playing)"
+    private const val HOW = "(directo|vivo|acustic[oa]|live|acoustic|remix|remezclad[ao]|remixed|instrumental|karaoke|sin (?:voz|letra)|without (?:vocals|voice)|de otr[oa]s? (?:artistas?|cantantes?|grupos?)|by (?:another|other|someone) (?:artists?|bands?|else)|cover)"
+    private val another = Regex("\\bversion|\\b(?:pon|toca|dame|quiero|echa|busca|reproduce)(?:la|mela)\\b|\\b(?:play|put|sing) (?:it|this|that)\\b|\\b(?:esta|esa) (?:cancion|misma)\\b|\\b(?:de|of) (?:esta|esa|this|that|it)\\b|\\b(?:esta|this) (?:en|in)\\b")
+    private fun how(w: String): String = when {
+        w == "directo" || w == "vivo" || w == "live" -> "LIVE"; w.startsWith("acu") || w.startsWith("aco") -> "ACOUSTIC"; w.startsWith("rem") -> "REMIX"
+        w == "cover" || w.startsWith("de otr") || w.startsWith("by ") -> "OTHERS"; else -> "INSTRUMENTAL"
+    }
     private const val THIS = "(?:est[aeo](?: (?:cancion|tema|musica|pista|misma|mismo))?(?: que $NOW)?|es[aeo](?: (?:cancion|tema|pista))?|la cancion(?: que $NOW)?|el tema(?: que $NOW)?|la que $NOW|lo que $NOW|(?:this|that)(?: (?:song|track|one|tune|music))?|it|the (?:current )?(?:song|track)(?: that $NOW)?)"
     private const val LIKES = "(?:(?:mis|tus|los|las|la|el|my|the|your) )?(?:me gustas?|megusta|favorit[oa]s?|canciones (?:favoritas|que me gustan)|likes|liked songs|liked|favou?rites|favou?rite songs)"
     private const val LIST = "(?:playlists?|play list|listas?(?: de (?:reproduccion|canciones|musica))?)"
@@ -151,6 +157,14 @@ internal object Commands {
     private fun quality(t: String) = when { Regex("alt|max|mejor|high|best|buen").containsMatchIn(t) -> 2; Regex("normal|media|medium").containsMatchIn(t) -> 1; else -> 0 }
 
     private val rules = listOf(
+        rule(Kind.WHAT, "(?:y )?quien(?:es)?(?: (?:la|lo))?(?: (?:ha|han))? (?:escribio|escribieron|escrito|escribe|compuso|compusieron|compuesto|compone)(?: (?:la letra|la musica))?(?: (?:de )?$THIS)?", "(?:quien(?:es)? (?:es|son) )?(?:el|la|los|las) (?:autor|compositor)(?:a|es|as)?(?: de $THIS)?", "who (?:wrote|composed|is the (?:writer|songwriter|composer) of|are the (?:writers|songwriters|composers) of)(?: (?:the (?:lyrics|music) (?:of|to|for) )?$THIS)?", what = "writer"),
+        rule(Kind.WHAT, "(?:y )?quien(?:es)?(?: (?:la|lo))?(?: (?:ha|han))? (?:produjo|produjeron|producido|produce)(?: $THIS)?", "(?:quien(?:es)? (?:es|son) )?(?:el|la|los) productor(?:a|es)?(?: de $THIS)?", "who (?:produced|is the producer of|are the producers of)(?: $THIS)?", what = "producer"),
+        // «Ponla en directo», «una versión acústica de esta», «otras versiones»
+        rule("(?:(?:pon|quiero|dame|echa|busca|reproduce|oir|escuchar|toca|hay)(?:me|la|mela)? )?(?:$THIS )?(?:(?:la|el|una|un|alguna|algun|otra|otro|su|the|a|an) )?(?:version(?:es)? )?(?:en |in )?$HOW(?: version)?(?: (?:de|of) $THIS)?|(?:play|put|find|sing)(?: me)? (?:$THIS |an? |the )?(?:in |on )?$HOW(?: version)?(?: of $THIS)?") { g ->
+            // «Acústico» a secas o «pon karaoke» son otra cosa: hace falta hablar de esta o de una versión
+            if (!another.containsMatchIn(g[0])) null else Ask(Kind.SAME, "version", how(g[1].ifEmpty { g[2] }))
+        },
+        rule("(?:(?:pon|quiero|dame|echa|busca|reproduce|oir|escuchar|ensena|hay)(?:me)? )?(?:(?:las|mas|the) )?(?:otras?|other|more|different) (?:version(?:es)?|versions?)(?: (?:de|of) $THIS)?|(?:play|show|find)(?: me)? (?:the )?(?:other|another|more|different) versions?(?: of $THIS)?") { Ask(Kind.SAME, "version") },
         rule(
             Kind.CANCEL, "(?:no )*nada(?: (?:nada|dejalo|gracias|mas|da igual|olvidalo))*", "(?:no )?dejalo(?: (?:estar|ya|asi))*", "da igual", "(?:no )?cancela(?:r|lo)?(?: (?:eso|todo))?", "olvida(?:lo|te)(?: de eso)?", "no importa", "no(?: no)*", "no (?:era|es|quiero|he dicho|pasa|hace falta) nada", "no hac(?:e|ia) falta", "mejor no", "no (?:muchas )?gracias", "no thanks?(?: you)?",
             "me (?:he )?(?:equivocado|confundido|equivoque|confundi)", "no (?:te (?:he )?(?:llamado|llamaba|hablaba|hablo|decia)|hablaba contigo|hablo contigo|(?:va|es|era) (?:contigo|a ti|para ti))(?: a ti)?", "(?:perdon|perdona) no era a ti", "falsa alarma",
@@ -191,6 +205,10 @@ internal object Commands {
             "(?:pon|vuelve a pon(?:er)?)(?:la|lo)?(?: $AGAIN)? en marcha(?: $AGAIN)?", "vuelve (?:a pon(?:er)?(?:me)?|a|con) (?:la )?musica", "arranca(?: $AGAIN)?", "(?:que )?siga(?: (?:la (?:musica|cancion|fiesta)|sonando))?", "(?:ya )?(?:puedes|podemos) (?:seguir|continuar)(?: (?:con la musica|sonando|tocando))?",
             "(?:un ?pause|resume|continue)(?: (?:it|this|that|the (?:music|song)|playback|playing|music))?", "que siga(?: (?:la (?:musica|cancion|fiesta)|sonando))?", "keep (?:going|playing|it going)(?: (?:the )?music)?", "start (?:the music|playing)(?: again)?", "(?:hit |press )?play(?: (?:it|the music|now))?", "carry on", "go on", "turn the music back on"
         ),
+        // Las partes de un episodio; si no tiene, es el episodio
+        rule(Kind.SEEK, "(?:(?:pasa|salta|ve|vete|avanza|pon|go|skip|jump|move)(?:me|te)?(?: (?:a|al|de|hasta|to))? )?(?:(?:el|la|the) )?(?:(?:siguiente|proxim[oa]|next) (?:capitulo|parte|tema del podcast|chapter|part)|(?:capitulo|parte) siguiente)", "(?:pasa|salta)(?:te)?(?: (?:de|este|esta|el|la))+ (?:capitulo|parte)", "skip (?:this|the) (?:chapter|part)", what = "chapter", n = 1),
+        rule(Kind.SEEK, "(?:(?:vuelve|ve|vete|pon|go|jump)(?:me|te)?(?: (?:a|al|back|to))* )?(?:(?:el|la|the) )?(?:(?:capitulo|parte) (?:anterior|de antes)|previous (?:chapter|part))", what = "chapter", n = -1),
+        rule(Kind.NEXT, "(?:(?:pon(?:me)?|cambia|pasa|salta|play|go|switch|change)(?: (?:a|de|to))? )?(?:(?:la|the) )?(?:(?:siguiente|proxima|otra|next|another) (?:emisora|cadena|(?:radio )?station))", "change (?:the )?(?:radio )?station", "cambia(?:me)? (?:de |la )(?:emisora|cadena|radio)"),
         rule(
             Kind.NEXT, "(?:(?:pasa|salta|ve|vete|cambia|dale|tira|avanza|pon|reproduce|vamos|dame|play|go|skip|jump|move|give me)(?:la|lo|le|te|me|tela|mela)?(?: (?:a|al|para|de|on|to|ahead))* )?(?:(?:la|el|the) )?(?:siguiente|proxim[oa]|next)(?: (?:$SONG|de la (?:cola|lista)|up))?",
             "(?:pasa|salta|cambia)(?:la|lo|te|tela|me|mela)?(?: (?:de|a))?(?: (?:$THIS|$SONG|musica|otr[oa](?: $SONG)?))?", "(?:(?:pon|dame|echa|toca|reproduce|play|give|put on)(?:me| me)? )?(?:otr[oa]|another|a different)(?: $SONG)?(?: (?:distint[oa]|diferente|mejor))?", "paso(?: de $THIS)?",
@@ -224,6 +242,8 @@ internal object Commands {
         rule(
             Kind.UNLIKE, "(?:quita|borra|elimina)(?:le|la|me)? (?:el )?(?:me gusta|like|corazon)(?: (?:a|de) $THIS)?", "(?:quita|saca|borra|elimina)(?:la|lo|me)?(?: $THIS)? de $LIKES", "(?:$THIS )?ya no (?:me (?:gusta|mola|convence|dice nada)|(?:la |lo )?quiero)(?: (?:nada|tanto))?(?: $THIS)?(?: en $LIKES)?", "(?:unlike|unheart|dislike)(?: $THIS)?", "(?:remove|delete|take)(?: $THIS)? (?:from|out of|off) $LIKES", "i don t like $THIS anymore"
         ),
+        // Un mes sin ella
+        rule(Kind.HIDE, "(?:(?:dame|necesito|quiero) )?(?:un )?descanso de $THIS", "(?:quiero )?descansar? de $THIS", "que descanse(?: $THIS)?", "no me (?:la|lo) pongas (?:en|durante|por) (?:un (?:tiempo|mes|rato largo)|una temporada)", "(?:give me |i need )?a break from $THIS", "snooze $THIS", "(?:rest|pause) $THIS for a (?:month|while)", what = "rest"),
         rule(
             Kind.HIDE, "(?:$THIS )?no me (?:gusta|interesa|mola)(?: nada)?(?: $THIS)?", "(?:$THIS )?no (?:me )?(?:la |lo )?(?:pongas|vuelvas a (?:poner|pon)(?:la|lo|me|mela)?)$NEVER(?: $THIS)?$NEVER", "no quiero (?:volver a )?(?:oir|escuchar|ver)(?:la|lo)?$NEVER(?: $THIS)?$NEVER", "(?:odio|detesto|no soporto|no aguanto|bloquea|oculta|esconde) $THIS", "(?:$THIS )?no (?:la|lo) (?:soporto|aguanto|trago)(?: mas| nada)?", "(?:$THIS )?no (?:la|lo) quiero (?:volver a )?(?:oir|escuchar|ver)$NEVER",
             "i (?:don t|do not) (?:like|want) $THIS", "i (?:never|don t(?: ever)?) want to hear $THIS$NEVER", "(?:i m )?not interested(?: in $THIS)?", "(?:never|don t(?: ever)?) play $THIS$NEVER", "i (?:hate|can t stand) $THIS", "(?:ban|block|hide) $THIS"
@@ -237,7 +257,11 @@ internal object Commands {
             what = "left"
         ),
         rule(
-            Kind.TIMER, "(?:(?:$PUT )?(?:(?:un|el|a|the) )?(?:temporizador|sleep timer|timer)|$STOP)(?: $ALL)? (?:(?:para )?cuando (?:se )?(?:acabe|termine)|al (?:acabar|terminar|final)|when|at the end|after)(?: (?:de|of))?(?: (?:$THIS|la|el|episodio|episode|este episodio|this episode))?(?: (?:ends|finishes|is over|ended))?",
+            Kind.TIMER, "(?:(?:$PUT )?(?:(?:un|el|a|the) )?(?:temporizador|sleep timer|timer)|$STOP)(?: $ALL)? (?:(?:para )?cuando (?:se )?(?:acabe|termine)|al (?:acabar|terminar|final)|when|at the end|after)(?: (?:de|of))? (?:el |este |the |this )?(?:capitulo|parte|chapter)(?: (?:ends|finishes|is over))?",
+            "(?:cuando (?:se )?(?:acabe|termine)|al (?:acabar|terminar)) (?:el|este) capitulo $STOP(?: $ALL)?", "(?:when|after) (?:the|this) chapter (?:ends |finishes |is over )?$STOP(?: $ALL)?", what = "chapter"
+        ),
+        rule(
+            Kind.TIMER, "(?:(?:$PUT )?(?:(?:un|el|a|the) )?(?:temporizador|sleep timer|timer)|$STOP)(?: $ALL)? (?:(?:para )?cuando (?:se )?(?:acabe|termine)|al (?:acabar|terminar|final)|when|at the end|after)(?: (?:de|of))?(?: (?:$THIS|la|el|(?:(?:el|este|the|this) )?(?:episodio|podcast|episode)))?(?: (?:ends|finishes|is over|ended))?",
             "(?:cuando (?:se )?(?:acabe|termine)|al (?:acabar|terminar|final))(?: (?:de )?(?:$THIS|(?:el|este) episodio))?(?: $STOP(?: $ALL)?)?", "(?:when|after|at the end of) (?:$THIS|this episode)(?: (?:ends|finishes|is over))?(?: $STOP(?: $ALL)?)?",
             "(?:$THIS (?:es|sera) )?la ultima(?: cancion)? (?:y )?(?:ya|$STOP|a dormir|listo|se acabo)(?: $ALL)?", "$THIS (?:es|sera|va a ser) la ultima(?: cancion)?", "una mas y (?:ya|$STOP|a dormir|listo)", "this is the last (?:one|song)", "(?:last|one more)(?: (?:one|song))? (?:and |then )+$STOP", what = "end"
         ),
@@ -247,8 +271,12 @@ internal object Commands {
         rule("(?:$PUT )?(?:(?:un|el|a|the) )?(?:temporizador|apagado(?: automatico)?|sleep timer|timer)(?: (?:de|a|para|en|for|to|of|dentro de))* (.+)|(?:set )?(?:a )?(.+?) (?:sleep )?timer") { g -> later(g.said()) },
         rule("$STOP(?: $ALL)?(?: (?:sola|solo))? (?:en|dentro de|al cabo de|despues de|cuando pasen?|a los|in|after) (.+)") { g -> later(g.said()) },
         rule("(?:en|dentro de|in|after) (.+?) $STOP(?: $ALL)?") { g -> later(g.said()) },
+        rule("$STOP(?: $ALL)? (?:cuando|when) (?:(?:se )?(?:acaben|terminen|pasen) )?(.+?)(?: (?:end|finish|are over))?") { g -> later(g.said()) },
         rule("(.+?)(?: mas| more)? (?:y|and)(?: then)? (?:$STOP|(?:te )?(?:paras|apagas|callas|apago|paro))(?: $ALL)?") { g -> later(g.said()) },
         rule("(?:deja(?:la|lo|me)?|sigue|quedate|pon(?:me)? musica|play|keep playing|keep going)(?: (?:one more|sonando|puesta|puesto|la musica|music|durante|solo|unos|otros|otra|another|for|for another))* (.+?)(?: mas| more)?") { g -> later(g.said()) },
+        // A una hora: «para la música a las once y media», «deja la música hasta la una»
+        rule("$STOP(?: $ALL)?(?: (?:sola|solo))? (?:a (?=las? |medio|media)|at |sobre )(.+)|(?:$PUT )?(?:(?:un|el|a|the) )?(?:temporizador|apagado(?: automatico)?|sleep timer|timer) (?:(?:a|para|hasta) (?=las? |medio|media)|(?:at|until|till|for) )(.+)") { g -> hour(g.said())?.let { (at, sure) -> Ask(Kind.TIMER, "at", n = at, last = sure) } },
+        rule("(?:deja(?:la|lo|me)?|sigue|quedate|que suene|pon(?:me)? musica|(?:solo )?(?:un rato )?musica|play|play music|keep playing|keep going)(?: (?:sonando|puesta|puesto|la musica|music|playing|it|the music))* (?:hasta|until|till) (.+)|(?:hasta|until|till) (.+)") { g -> hour(g.said())?.let { (at, sure) -> Ask(Kind.TIMER, "at", n = at, last = sure) } },
         rule(Kind.TIMER, "$PUT (?:un |el |a |the )?(?:temporizador|sleep timer|timer)", "temporizador", "sleep timer", "apagado automatico", what = "ask"),
 
         // El despertador
@@ -263,6 +291,20 @@ internal object Commands {
             Kind.SHUFFLE, "(?:(?:$PUT|pon(?:la|lo|las|los)|(?:que )?(?:suene|suenen|vaya|vayan)) )?(?:(?:todo|la musica|la cola|(?:la|esta) $LIST|las canciones|$THIS) )?(?:en |en modo |el modo |el |modo )?(?:aleatorio|shuffle|mezclad[oa]s?|desorden)(?: activado)?", "(?:mezcla|baraja|desordena)(?:la|las|lo|los|me)?(?: (?:la (?:cola|musica|$LIST)|las canciones|esto|todo))?",
             "(?:turn on )?shuffle(?: (?:on|mode|it|this|them|everything|(?:the|my) (?:queue|playlist|songs|music)|all))?", "turn shuffle on", "$PUT shuffle(?: mode)?", "(?:put|play|set)(?: (?:it|this|them|everything|my music|the queue|the playlist))? (?:on |in )?(?:shuffle|random)(?: (?:mode|order))?", "mix (?:it|them|things|(?:the|my) (?:songs|music|queue|playlist)) up", "mix(?: up)? (?:it|them|things|(?:the|my) (?:songs|music|queue|playlist))", n = 1
         ),
+        // Un trozo de la que suena: el que se acaba de oír
+        rule("(?:repite|repiteme|repitemelo|(?:pon|deja)(?:me)? en bucle|repeat|loop)(?: (?:solo|only|just))?(?: en bucle)? (?:(?:este|ese|el|esta|esa|this|that) )(?:ultim[oa] )?(?:trozo|trocito|cacho|parte|pedazo|fragmento|cachito|part|bit|section)(?: (?:de $THIS|sin parar|en bucle|todo el rato|una y otra vez|on a loop|over and over|of $THIS))*") { Ask(Kind.LOOP, "piece", n = 15) },
+        rule("(?:repite|repiteme|(?:pon|deja)(?:me)? en bucle|repeat|loop)(?: solo)?(?: en bucle)? (?:los |las |el |the )?(?:ultim[oa]s?|last) (.+?)(?: (?:en bucle|sin parar|todo el rato|on a loop|over and over))?") { g -> seconds(g[1])?.let { Ask(Kind.LOOP, "piece", n = it.coerceIn(3, 600)) } },
+        // Los estribillos: de una lista, de la cola, o ir al de la que suena
+        rule("(?:(?:$PUT|reproduce|escuchar?|oir|play|hear) )?(?:(?:escuchar|oir|me|solo|solamente|unicamente|only|just) )*(?:los |the )?(?:estribillos|choruses)(?: (?:solo|solamente|nada mas|only))?(?: (?:de|of|from) (?:(?:la|mi|the|my) (?:$LIST) )?(.+))?") { g -> Ask(Kind.LOOP, "chorus", by = if (Regex(LIKES).matches(g[1])) "@likes" else g[1].takeIf { !Regex("(?:la |mi |esta |the |my |this )?(?:cola|lista|playlist|queue|list)").matches(it) }.orEmpty()) },
+        rule(Kind.LOOP, "(?:ve|vete|salta|saltate|avanza|pasa|llevame|$PUT|vuelve|go|jump|skip|take me|play)(?: (?:directo|directamente|straight|back))?(?: (?:a|hasta|to))? (?:el|al|the) (?:estribillo|chorus)(?: (?:de|of) $THIS)?", what = "hook"),
+        rule(Kind.LOOP, "(?:(?:que )?(?:suenen|vuelvan a sonar)|(?:ponl[ao]s?|quiero oirlas|play them|play it))(?: (?:las canciones|the songs))? (?:enter[oa]s?|complet[oa]s?|in full|whole)", "$OFF (?:(?:lo de |solo )?los |the )?(?:estribillos|choruses)", what = "whole"),
+        // Momentos guardados
+        rule(Kind.MOMENT, "(?:guarda|guardame|marca|marcame|apunta|apuntame|recuerda|save|mark|bookmark|remember) (?:(?:este|ese|el|this|that|the) )?(?:momento|segundo|instante|punto|minuto|moment|spot|point|second)(?: (?:exacto|de $THIS|of $THIS|in $THIS|on $THIS))*", "(?:guarda|marca|apunta|recuerda) (?:por )?donde (?:va|voy|vamos|esta)(?: $THIS)?", what = "save"),
+        // Tu nota de la que suena
+        rule(Kind.MOMENT, "(?:que nota (?:tiene|le puse|puse)|que (?:tengo |habia |he |le )?(?:apuntado|apunte|anotado|anote))(?: (?:a|de|en|sobre) $THIS)?", "(?:lee|leeme|dime|ensename) (?:la|mi|su) nota(?: de $THIS)?", "(?:read|show)(?: me)? (?:my|the) note(?: (?:on|about|for) $THIS)?", "what (?:did i write|is my note|s my note)(?: (?:on|about|for) $THIS)?", what = "read"),
+        rule(Kind.MOMENT, "(?:quita|quitale|borra|borrale) (?:la|mi|su) nota(?: (?:a|de) $THIS)?", "(?:delete|remove) (?:my|the) note(?: (?:on|from|for) $THIS)?", what = "unnote"),
+        rule("(?:apunta|apuntame|anota|anotame)(?: (?:en|de|sobre) $THIS)? que (.+)|(?:pon|ponle|anade|anadele|escribe|escribele|apunta|apuntale)(?: a $THIS)? (?:una |esta |de |como )?nota(?: a $THIS)?(?: que (?:diga|ponga))? (.+)|(?:note|write|jot)(?: down)? that (.+)|(?:add|write|put) (?:a |this )?note(?: (?:to|on|for) $THIS)?(?: (?:saying|that says))?(?: that)? (.+)") { g -> Ask(Kind.MOMENT, "note", g.drop(1).joinToString("")) },
+        rule("(?:$PUT|reproduce|ve a|vuelve a|play|go to) (?:(?:mi|el|un|my|the|a) )?(?:ultimo |last )?(?:momento|moment)(?: (?:guardado|que guarde|que he guardado|saved|i saved))?(?: (?:de|en|of|from|in) (?:la cancion |the song )?(.+))?") { g -> Ask(Kind.MOMENT, "play", g[1]) },
         rule(Kind.LOOP, "$OFF (?:la |el |the )?(?:modo )?(?:repeticion|bucle|repetir|repeat|loop)", "(?:deja|para) de repetir(?:la|lo)?(?: $THIS)?", "(?:que )?(?:ya )?no (?:(?:la |lo |se )?(?:repitas?|repita))$NEVER(?: $THIS)?", "(?:turn )?(?:repeat|loop) off", "turn repeat off", "(?:stop|don t) (?:repeating|looping|repeat|loop)(?: $THIS)?$NEVER", what = "off"),
         rule(Kind.LOOP, "(?:(?:que )?se repita|repite|en bucle) (?:todo|tod[ao]s?(?: (?:la|las) .+)?|la (?:$LIST|cola|musica)|el (?:disco|album))(?: enter[oa])?(?: (?:en bucle|sin parar))?", "(?:pon|deja)(?:me)? (?:todo|la (?:$LIST|cola|musica)|el (?:disco|album))(?: enter[oa])? en (?:bucle|repeticion|repeat)", "(?:repeat|loop) (?:all|everything|the (?:whole )?(?:playlist|queue|album))", "repeat mode all", what = "all"),
         rule(
@@ -286,15 +328,28 @@ internal object Commands {
         rule("(.+?) (?:(?:hacia |para )?(?:adelante|delante)|forward|ahead)") { g -> seconds(g.said())?.let { Ask(Kind.SEEK, "+", n = it) } },
 
         // Velocidad
+        // Bajar la voz para cantarla
+        rule(Kind.SPEED, "(?:quita|baja)(?:le)? la voz (?:(?:del|de la|de el|al|a la) (?:cantante|vocalista|que canta)|(?:de |a )$THIS)", "(?:$PUT )?(?:el )?modo karaoke", "(?:$PUT|activa) el karaoke", "(?:dejame|quiero) cantarla(?: yo)?(?: sol[oa])?", "(?:(?:dejame|quiero) )?la canto yo",
+            "(?:remove|turn down|lower|mute|take out|cut) (?:the )?(?:vocals|singer|voice of the singer)(?: (?:from|on|of) $THIS)?", "(?:turn on )?karaoke mode(?: on)?", "let me sing(?: (?:it|this(?: one)?))?", what = "voice", n = 1),
+        rule(Kind.SPEED, "(?:(?:vuelve a poner|pon|devuelve|sube|recupera)(?:le)?) la voz (?:(?:del|de la|al|a la) (?:cantante|vocalista)|(?:de |a )$THIS|otra vez|de nuevo)", "vuelve a ponerle la voz", "devuelvele la voz", "$OFF (?:el )?(?:modo )?karaoke",
+            "(?:bring|put|turn) (?:back )?(?:the )?(?:vocals|singer)(?: back)?(?: (?:on|up|in))?", "(?:turn )?karaoke(?: mode)? off", "turn off karaoke(?: mode)?", what = "voice", n = 0),
+        // El tono: para cantarla más cómodo
+        rule(Kind.SPEED, "(?:sube|subele|ponle|pon)(?: (?:un poco|un pelin|algo))? (?:(?:el|un|medio) )?(?:semi)?tono(?: mas (?:alto|agudo))?(?: (?:a|de) $THIS)?", "(?:(?:ponla|cantala|quiero cantarla) )?(?:un poco |algo )?mas aguda", "(?:raise|turn up|bring up) the (?:key|pitch)(?: of $THIS)?", "(?:a )?higher (?:key|pitch)", what = "tone", n = 1),
+        rule(Kind.SPEED, "(?:baja|bajale|quitale)(?: (?:un poco|un pelin|algo))? (?:(?:el|un|medio) )?(?:semi)?tono(?: (?:a|de) $THIS)?", "(?:pon|ponle) (?:un |el )?(?:semi)?tono mas (?:bajo|grave)", "(?:(?:ponla|cantala|quiero cantarla) )?(?:un poco |algo )?mas grave", "(?:lower|turn down|bring down|drop) the (?:key|pitch)(?: of $THIS)?", "(?:a )?lower (?:key|pitch)", what = "tone", n = -1),
+        rule(Kind.SPEED, "(?:(?:pon(?:la)?|dejala|vuelve(?: a ponerla)?) )?(?:(?:en |con |a )?(?:su|el)|al) tono(?: (?:original|normal|de siempre))?", "(?:(?:go )?back to )?(?:the |its )?original (?:key|pitch)", what = "tone", n = 0),
         rule(Kind.SPEED, "(?:(?:a |pon(?:lo|la)? (?:a |la )?|vuelve a (?:la )?))?velocidad (?:normal|de siempre|original)", "(?:(?:go )?back to )?(?:a |at )?normal speed", what = "=", n = 100),
-        rule(Kind.SPEED, "(?:pon(?:lo|la)? |ve |habla |reproduce(?:lo|la)? )?(?:un poco )?mas (?:rapido|deprisa)", "acelera(?:lo|la)?", "sube(?:le)? la velocidad", "(?:va|habla[ns]?|esta) (?:muy|demasiado) (?:lent[oa]|despacio)", "(?:go |play (?:it )?|make it )?(?:a (?:bit|little) )?faster", "speed (?:it )?up", what = "+", n = 25),
-        rule(Kind.SPEED, "(?:pon(?:lo|la)? |ve |habla |reproduce(?:lo|la)? )?(?:un poco )?mas (?:lento|despacio)", "(?:reduce|baja(?:le)?) la velocidad", "(?:va|habla[ns]?|esta) (?:muy|demasiado) (?:rapid[oa]|deprisa)", "(?:go |play (?:it )?|make it )?(?:a (?:bit|little) )?slower", "slow (?:it )?down", what = "-", n = 25),
+        rule(Kind.SPEED, "(?:pon(?:lo|la)? |ve |habla |reproduce(?:lo|la)? )?(?:un poco |algo )?mas (?:rapid[oa]|deprisa)(?: $THIS)?", "acelera(?:lo|la)?(?: $THIS)?", "sube(?:le)? la velocidad", "(?:va|habla[ns]?|esta) (?:muy|demasiado) (?:lent[oa]|despacio)", "(?:go |play (?:it )?|make it )?(?:a (?:bit|little) )?faster", "speed (?:it )?up", what = "+", n = 25),
+        rule(Kind.SPEED, "(?:pon(?:lo|la)? |ve |habla |reproduce(?:lo|la)? )?(?:un poco |algo )?mas (?:lent[oa]|despacio)(?: $THIS)?", "(?:reduce|baja(?:le)?) la velocidad", "(?:va|habla[ns]?|esta) (?:muy|demasiado) (?:rapid[oa]|deprisa)", "(?:go |play (?:it )?|make it )?(?:a (?:bit|little) )?slower", "slow (?:(?:it|$THIS) )?down(?: $THIS)?", what = "-", n = 25),
         rule("(?:(?:$PUT |pon(?:lo|la) |reproduce(?:lo|la)? )?(?:a |la |at )?(?:velocidad|speed)(?: (?:a|al|to|at|por|x))?|(?:pon(?:lo|la)?|play(?: it)?|set it) (?:a |at |to )?(?:por |x ?)) ?(doble|double|$NUM)(?: ?(?:x|por))?(?: (?:coma |punto |point |y )?($NUM|medio|media|a half))?(?: speed)?|(?:play it |pon(?:lo|la) |set it )?(?:a |al |at |to )?(?:velocidad |speed )?(?:doble|double|dos por|2 ?x)(?: (?:de )?velocidad| speed)?") { g ->
             speed(g[1].ifEmpty { "2" }, g[2])?.let { Ask(Kind.SPEED, "=", n = it) }
         },
         rule("(?:pon(?:lo|la)? |play(?: it)? |set it )(?:a |al |at |to )(uno|1|one|dos|2|two)(?: (?:coma |punto |point |y |and )?($NUM|medio|media|cuarto|a half))?(?: speed| de velocidad| x)?") { g -> speed(g[1], g[2])?.let { Ask(Kind.SPEED, "=", n = it) } },
 
         // Preguntas
+        rule(Kind.WHAT, "(?:y )?(?:cuando|que dia|en que fecha) (?:fue )?(?:la )?primera vez que (?:la |lo )?(?:he )?(?:escuche|oi|puse|escuchado|oido|puesto)(?: $THIS)?", "(?:y )?cuando (?:la |lo )?(?:he )?(?:escuche|oi|puse|escuchado|oido)(?: $THIS)? (?:por |la )*primera(?: vez)?", "(?:y )?(?:cuando|como) (?:la |lo )?(?:descubri|conoci)(?: $THIS)?", "(?:y )?desde cuando (?:la |lo )?(?:escucho|conozco|oigo|tengo escuchada)(?: $THIS)?",
+            "when did i (?:first (?:hear|play|listen to)|discover)(?: $THIS)?", "when was the first time i (?:heard|played|listened to)(?: $THIS)?", "how long have i (?:known|been listening to)(?: $THIS)?", what = "first"),
+        rule(Kind.WHAT, "(?:y )?(?:cuando|que dia) (?:fue )?(?:la )?ultima vez que (?:la |lo )?(?:he )?(?:escuche|oi|puse|escuchado|oido|puesto|sono)(?: $THIS)?", "(?:y )?cuando (?:la |lo )?(?:he )?(?:escuche|oi|puse|escuchado|oido)(?: $THIS)? (?:por |la )*ultima(?: vez)?", "(?:y )?(?:hace cuanto|cuanto hace)(?: tiempo)? que no (?:la |lo )?(?:escucho|oigo|escuchaba|oia|pongo|ponia|sonaba)(?: $THIS)?",
+            "when did i last (?:hear|play|listen to)(?: $THIS)?", "when was the last time i (?:heard|played|listened to)(?: $THIS)?", "how long (?:has it been )?since i (?:last )?(?:heard|played|listened to)(?: $THIS)?", what = "last"),
         rule(Kind.WHAT, "(?:(?:cual(?:es)?|que)(?: (?:son|es|vienen|hay))? )?(?:las |los )?(?:proxim[oa]s|siguientes)(?: (?:$NUM))? (?:canciones|temas)(?: (?:que vienen|que hay|de la cola|en la cola|de la lista))*", "que (?:canciones|temas) (?:vienen|van|hay|siguen|tocan|suenan)(?: (?:despues|luego|detras|ahora|en la cola|a continuacion|de $THIS))*", "que (?:hay|viene|queda|tengo|tienes|falta)(?: (?:puesto|metido))? en la cola", "(?:what are |tell me )?the next (?:$NUM )?songs(?: in (?:the|my) queue)?", "what(?: s| is) (?:in|on) (?:the|my) queue", "(?:what|which) songs (?:are|come)(?: (?:next|coming|up|in (?:the|my) queue|after $THIS))+", what = "coming"),
         rule(Kind.WHAT, "(?:que|como) (?:has dicho|dices|decias|dijiste|dices que)", "(?:repite|di)(?:me|lo|melo)? (?:lo (?:que has dicho|ultimo|de antes)|eso ultimo)(?: otra vez)?", "no te (?:he )?(?:oido|entendido|escuchado|oi|entendi)(?: (?:bien|nada))?", "como", "what(?: did you say)?", "(?:say (?:that|it)|come) again", "pardon(?: me)?", "i didn t (?:hear|catch|get) (?:you|that)", "repeat what you said", what = "again"),
         rule(
@@ -318,6 +373,8 @@ internal object Commands {
         rule(Kind.WHAT, "cuant[oa]s (?:me gustas?|favorit[oa]s|canciones (?:me gustan|favoritas|(?:tengo )?en (?:mis )?(?:me gusta|favorit[oa]s)))(?: tengo)?", "cuantas canciones (?:tengo guardadas|he guardado)", "how many (?:liked songs|likes|favou?rites|songs (?:do i|have i) (?:like|liked|saved?))(?: (?:do i have|have i got))?", what = "likes"),
         rule(Kind.WHAT, "cuant[oa]s (?:descargas|canciones (?:descargadas|tengo descargadas|he descargado))(?: tengo)?", "how many (?:downloads|downloaded songs)(?: do i have)?", what = "downloads"),
         rule(Kind.WHAT, "(?:cuantas|que|cuales(?: son)?)(?: (?:mis|son mis))? $LIST(?: (?:tengo|hay|son|mias|he creado))*", "(?:how many|what|which) playlists (?:do i have|are there|have i got)", "what are my playlists", what = "lists"),
+        rule("cuanto (?:tiempo )?dura(?: (?:toda|entera))?(?: (?:la|mi|el|las|mis))? $LIST (?:(?:de|del) )?(.+)|how long is (?:my |the )?(?:playlist (.+)|(.+?) playlist)") { g -> Ask(Kind.WHAT, "count", g.said()) },
+        rule(Kind.WHAT, "(?:cuanto|a que hora|cuando|hasta que hora|hasta cuando)(?: (?:tiempo|musica))?(?: (?:le|me|se|hay))?(?: (?:dura|queda|acaba|termina))?(?: (?:a|de|en))? (?:la )?(?:cola|musica)(?: (?:se )?(?:acaba|termina))?", "(?:cuanta|hasta (?:cuando|que hora) (?:hay|tengo)) musica(?: (?:me )?queda)?", "(?:when (?:does|will)|how long (?:is|does|will)|how much is left (?:in|of)) (?:the|my) (?:queue|music)(?: (?:end|last|finish|stop))?", "how much music(?: (?:is|s|do i have))? left(?: in (?:the|my) queue)?", what = "queue"),
         rule("cuantas canciones (?:hay|tiene|tengo|son)(?: (?:en|de))?(?: (?:la|mi|el))?(?: $LIST)?(?: (?:de|del))? (.+)|how many songs (?:are|do i have)(?: there)? (?:in|on)(?: (?:my|the))? (.+?)(?: playlist)?|how many songs does (?:my |the )?(.+?)(?: playlist)? have") { g ->
             when { Regex("(?:la |the |my |en )*(?:cola|queue)").matches(g.said()) -> Ask(Kind.WHAT, "queue"); Regex("(?:en )?$LIKES").matches(g.said()) -> Ask(Kind.WHAT, "likes"); else -> Ask(Kind.WHAT, "count", g.said()) }
         },
@@ -338,6 +395,7 @@ internal object Commands {
 
         // Quién es alguien y cuántas veces has oído algo
         rule("(?:y )?(?:quien(?:es)? (?:es|son|era|eran|fue|fueron)|de donde (?:es|son|viene|ha salido)|(?:cuantos anos|que edad) tiene|(?:cuando|donde) nacio) (.+)|(?:cuenta|explica)(?:me|nos)? quien(?:es)? (?:es|son|era|fue) (.+)|(?:(?:cuenta|di|habla)(?:me|nos)?|(?:que |tu )?sabes(?: algo)?|que me (?:cuentas|dices|puedes (?:contar|decir))|informacion|biografia|dame informacion)(?: (?:algo|cosas|mas|mas cosas|un poco|la (?:historia|biografia|vida)))?(?: (?:de|del|sobre|acerca de)) (.+)|(?:la )?(?:historia|vida|biografia) de (.+)|who(?: is| s| are| was| were) (.+)|(?:tell me|talk(?: to me)?|what do you know|(?:give me )?(?:some )?info(?:rmation)?)(?: (?:something|more|a bit|a little|a few things))? about (.+)") { g -> person(g.said()) },
+        rule("cuanto (?:tiempo |rato )?(?:he (?:escuchado|oido)|escucho|oigo|llevo (?:escuchado|escuchando|oyendo)) (?:a )(.+)|(?:how much|how long) (?:have i|did i|do i|i ve) (?:listen(?:ed|ing)?|been listening) to (.+)") { g -> Ask(Kind.WHAT, "fan", g.said()) },
         rule("(?:cuantas|cuanta) veces (?:(?:la|lo|los|las|se) )?(?:he |e |ha |has )?(?:escuch(?:ado|ada|e|o|as|a)|oid[oa]|puest[oa])(?: (?:a )?(?:$THIS|(.+?)))?(?: $WHEN)?|how many times (?:have i|did i|i ve|i have) (?:heard?|played?|listen(?:ed)? to)(?: (?:$THIS|(.+?)))?(?: $WHEN)?") { g -> Ask(Kind.WHAT, "times", g.said()) },
 
         // Los ajustes de la app
@@ -398,6 +456,10 @@ internal object Commands {
             "(?:y )?que mas (?:tiene|canta|ha hecho|ha sacado)(?: (?:est[ae]|el|ella|est[ae] (?:artista|cantante|grupo)))?", "(?:(?:play|give me|put on|find) )?(?:(?:more|another|other|something|one|songs|music|some|song|stuff|else|a) )+(?:by|from|of) (?:(?:this|the same|that|the) (?:artist|singer|band|guy|girl|one)|them|him|her)", what = "artist"
         ),
         rule(Kind.SAME, "(?:(?:pon|reproduce|oir|escuchar)(?:me)? )?(?:(?:el|su|todo el|este|ese|el resto del) )(?:disco|album)(?: (?:enter[oa]|complet[oa]))?(?: (?:de $THIS|en el que (?:sale|esta)(?: $THIS)?|donde (?:sale|esta)(?: $THIS)?|al que pertenece))?", "(?:play |put on )(?:the |this )?(?:whole |full |entire |rest of the )*album(?: (?:of|from|(?:that )?this song is (?:on|from)|it s on))?(?: $THIS)?", what = "album"),
+        // La radio de verdad. «La radio de Quevedo» y «la radio de esta canción» son otra cosa: música parecida
+        rule(Kind.LIKE, "(?:guarda|anade|apunta)(?:me)? (?:est[ae] |la )?(?:emisora|cadena|radio)", "(?:save|add|keep) (?:this |the )?(?:radio )?station", what = "station"),
+        rule(Kind.STATION, "(?:$TUNE )(?:(?:la|una|the|a|mi|my|mis|las|alguna) )?(?:live )?(?:radio|emisoras?|(?:radio )?stations?)(?: (?:en directo|en vivo|live|favoritas?|guardadas?))?"),
+        rule("(?:sintoniza|sintonizame|tune (?:in )?to|tune in)(?: (?:la|el|the))?(?: (?:radio|emisora|cadena|station)(?= (?!100|dial|ser|cope)))? (.+)") { g -> Ask(Kind.STATION, g.said(), first = true) },
         rule(
             Kind.RADIO, "(?:(?:pon(?:me|er)?|quiero(?: oir| escuchar)?|reproduce|busca(?:me)?|dame) )?(?:(?:algo|musica|canciones|temas|cosas|otr[oa]s?|mas) )*(?:parecid[oa]s?|similar(?:es)?|del (?:mismo )?estilo|como (?:$THIS|la que suena))(?: (?:a )?(?:$THIS|la que suena))?", "(?:(?:pon(?:me)?|activa|inicia|quiero) )?(?:(?:la|una) )?radio(?: (?:de|con) $THIS)?",
             "(?:(?:pon(?:me)?|quiero|dame|busca(?:me)?) )?(?:(?:algo|musica|canciones|temas|cosas|mas) )+(?:de|del|en) (?:este|ese|el mismo|mismo|su) (?:estilo|rollo|tipo|palo|genero|plan)", "mas (?:de|como) (?:esto|est[ae])",
@@ -406,9 +468,9 @@ internal object Commands {
         rule(Kind.DOWNLOAD, "(?:descarga)(?:te|me|la|lo|mela|tela)?(?: $THIS)?(?: (?:al|en el) movil)?", "baja(?:te|tela|mela)(?: $THIS)?", "bajame est[ae] (?:cancion|tema)(?: al movil)?", "(?:quiero |para )?(?:tener|oir|escuchar)(?:la|lo)?(?: $THIS)? sin (?:conexion|internet|datos|cobertura)", "guarda(?:la|lo)?(?: $THIS)? (?:para (?:escuchar(?:la)? |oir(?:la)? )?)?sin (?:conexion|internet|datos|cobertura)", "download(?: $THIS)?", "(?:save|keep) $THIS (?:for )?(?:offline|on my phone|to my phone)", "make $THIS available offline"),
         rule("(?:descarga|baja)(?:me|te)? (?:la |mi )?$LIST(?: (?:de|del|que se llama|llamada))? (.+)|download (?:my |the )?(.+) playlist") { g -> Ask(Kind.DOWNLOAD, g.said()) },
         rule(Kind.DOWNLOAD, "(?:descarga|baja)(?:me|te)? $LIKES", "download $LIKES", what = "@likes"),
-        rule("(?:sigue|continua|reanuda|vuelve|resume|continue|keep playing|retoma|pon(?:me)?|reproduce|play|quiero (?:oir|escuchar)|(?:go )?back to)(?: con| a| listening to)? (?:el |mi |my |the |un |a |mis )?(?:podcasts?|episodio|capitulo|episode)(?: (?:de antes|por donde iba|que (?:estaba|estoy) (?:oyendo|escuchando)|que (?:deje|tengo) a medias|where i left off|i was listening to))?") { Ask(Kind.PODCAST) },
+        rule("(?:sigue|continua|reanuda|vuelve|resume|continue|keep playing|retoma|pon(?:me)?|reproduce|play|quiero (?:oir|escuchar)|(?:go )?back to)(?: con| a| listening to| por donde (?:iba|estaba|lo deje|me quede)(?: (?:en|con))?)? (?:el |mi |my |the |un |a |mis )?(?:podcasts?|episodio|capitulo|episode)(?: (?:de antes|por donde iba|que (?:estaba|estoy) (?:oyendo|escuchando)|que (?:deje|tengo) a medias|where i left off|i was listening to))?") { Ask(Kind.PODCAST) },
         rule("(?:sigue|continua|reanuda|retoma|resume|continue|keep playing)(?: con)? (?:el |the |my )?(?:podcast|episodio|capitulo)(?: (?:de|del))? (.+)|(?:resume|continue) (?:the |my )?(.+) podcast") { g -> Ask(Kind.PODCAST, g.said()) },
-        rule("(?:pon(?:me)?|reproduce|play) (?:el |the )?(?:ultimo|nuevo|latest|last|newest|new) (?:episodio|capitulo|episode)") { Ask(Kind.PODCAST, last = true) },
+        rule("(?:pon(?:me)?|reproduce|play) (?:(?:el|los|the|my|mis) )?(?:(?:ultimos?|nuevos?|latest|last|newest|new) (?:episodios?|capitulos?|episodes?)|(?:episodios?|capitulos?) nuevos?|(?:episodio|capitulo) mas reciente)(?: (?:de mis|de los|from my|of my) podcasts?)?") { Ask(Kind.PODCAST, last = true) },
         rule(
             Kind.DISCOVER, "(?:sorprende|descubre|recomienda|aconseja|conocer)(?:me|nos)?(?: (?:algo|musica|canciones|una cancion|temas|con algo|alguna cancion))?(?: (?:nuev[oa]s?|que no (?:conozca|conozco|haya (?:oido|escuchado))(?: (?:nunca|antes))?))?", "que me recomiendas(?: (?:hoy|escuchar))?", "surprise me(?: with something(?: new)?)?",
             "(?:recommend|suggest)(?: me)? (?:something|a song|some (?:new )?music|songs|some songs)(?: new)?", "(?:(?:play|find|give|put on)(?: me)? )?(?:something|music|songs|a song)(?: (?:new|that|i (?:haven t|have never|ve never) (?:heard|listened to)(?: (?:before|yet))?|i don t know))+"
@@ -423,6 +485,7 @@ internal object Commands {
         rule("(?:(?:me )?(?:voy|vamos|vas) a|estoy|me pongo a|toca|es hora de)(?: (?:hacer|empezar a))? (?:el |la |al |un )?(entrenar|gimnasio|gym|deporte|ejercicio|correr|corriendo|estudiar|estudiando|cocinar|cocinando|conducir|conduciendo|limpiar|limpiando|trabajar|trabajando|duchar(?:me)?|bailar|cenar|cenando|comer|leer|leyendo|meditar|yoga|viajar|viaje|relajar(?:me|nos)?)|(?:i m |i am |we re |let s )?(?:going to |going for |gonna |about to |going to the )?(?:a |the )?(run|running|work out|workout|gym|train|study|studying|cook|cooking|drive|driving|clean|cleaning|work|working|shower|dance|dinner|read|reading|meditate|yoga|relax)") { g -> Ask(Kind.MOOD, doing(g.said())) },
 
         // Abrir algo de la app
+        rule("(?:$SHOW|pon(?:me)?|put(?: up)?|(quita(?:me)?|cierra|esconde|close|hide|remove)) (?:(?:la|las|the) )?(?:(?:floating )?(?:letras?|lyrics)) (?:(?:en el|del|de el|on the|on my|from the) (?:escritorio|desktop)|flotantes?|en la pantalla|encima(?: de (?:todo|otras apps|las apps))?|on top|on (?:the |my )?screen)|(?:show |put on |turn on |(turn off |hide |close |remove ))?(?:the )?floating lyrics") { g -> Ask(Kind.OPEN, "desk", if (g[1].isEmpty() && g[2].isEmpty()) "" else "off") },
         rule(Kind.OPEN, "(?:$SHOW|pon(?:me)?) (?:(?:la|las|the) )?(?:letras?|karaoke|lyrics|words)(?: (?:de|of|to|for) $THIS)?", "(?:la )?letra", "(?:the )?lyrics", "what(?: are| s| is)? the (?:lyrics|words)(?: (?:to|of|for) $THIS)?", "que dice(?: (?:la (?:letra|cancion)|$THIS))?", what = "lyrics"),
         rule(Kind.OPEN, "comparte(?:la|lo|me|le|sela|selo)?(?: $THIS)?(?: (?:con|por|en) .+)?", "(?:manda|envia|pasa)(?:le|sela|selo|la|lo)? $THIS (?:por (?:whatsapp|instagram|telegram|mensaje|correo)|a (?:mi|un|una|mis) (?!tele|ordenador|pc|altavoz|equipo).+)", "share(?: $THIS)?(?: (?:with|on|via|by|to) .+)?", "send $THIS to (?:my|a) (?!tv|computer|pc|speaker).+", what = "share"),
         rule(Kind.OPEN, "(?:$SHOW|empieza|inicia|crea|haz|monta|start|create|join|begin|unete a|unirme a|unir a)(?: (?:el|un|una|a|al|the|my|mi))* jam(?: session)?(?: (?:con|with) .+)?", what = "jam"),
@@ -430,11 +493,17 @@ internal object Commands {
         rule(Kind.OPEN, "$SHOW (?:(?:la|the|my) )?(?:cola|queue)", "$SHOW (?:what s|what is) (?:next|coming(?: up)?|up next)(?: (?:in|on) (?:the|my) queue)?", "$SHOW lo que viene", what = "queue"),
         rule(Kind.OPEN, "$SHOW (?:(?:los|las|la|mis|tus|the|el) )?(?:ajustes|opciones|configuracion|settings|options|preferences)", what = "settings"),
         rule(Kind.OPEN, "$SHOW (?:(?:la|mi|mis|my|the|tu|las) )?(?:biblioteca|$LIST|library)", what = "library"),
-        rule(Kind.OPEN, "$SHOW (?:(?:mi|mis|my|the|tu|el|la) )?(?:resumen|estadisticas|stats|statistics|recap|wrapped|year|ano)(?: (?:musical|del ano|de este ano))?", "$SHOW (?:lo|la|el|los|las)(?: \\w+)? que mas (?:he (?:escuchado|oido|puesto)|escucho|oigo|pongo)(?: $WHEN)?", "$SHOW (?:mis|las|los|my) (?:canciones|artistas|temas) (?:mas (?:escuchad|oid)[oa]s|favorit[oa]s)(?: $WHEN)?", "$SHOW (?:me )?(?:my )?(?:top|most played) (?:songs|artists|tracks)", "$SHOW what i (?:listen to|play)(?: the)? most", what = "stats"),
+        rule(Kind.REWIND, "(?:pon(?:me)?|ponga|reproduce|escucha(?:r)?|play|put on)(?: (?:la musica|las canciones|musica|the music|the songs|music))? (?:de |from )?(?:lo que |que |what |that )?(?:mas )?(?:(?:escuchaba|oia|ponia|sonaba|i (?:was listening to|listened to|played))(?: mas)? )?(?:de )?(?:(?:tal dia como hoy|por estas fechas|around this time)(?: (?:hace|de hace) .+| last year| .+ ago)?|(?:de )?hace (?:un|\\w+) (?:anos?|meses)|(?:a|one|\\w+) (?:years?|months) ago|last year)", what = "memory"),
+        rule(Kind.OPEN, "$SHOW (?:(?:mi|mis|my|the|tu|tus|el|la|los|las) )?(?:resumen|estadisticas|logros|stats|statistics|recap|wrapped|year|ano|achievements)(?: (?:musical|del ano|de este ano))?", "$SHOW (?:lo|la|el|los|las)(?: \\w+)? que mas (?:he (?:escuchado|oido|puesto)|escucho|oigo|pongo)(?: $WHEN)?", "$SHOW (?:mis|las|los|my) (?:canciones|artistas|temas) (?:mas (?:escuchad|oid)[oa]s|favorit[oa]s)(?: $WHEN)?", "$SHOW (?:me )?(?:my )?(?:top|most played) (?:songs|artists|tracks)", "$SHOW what i (?:listen to|play)(?: the)? most", what = "stats"),
+        rule(Kind.OPEN, "(?:$SHOW |quiero )?(?:el |la |lo de )?(?:descubr(?:e|ir)|discover)(?: (?:musica|music|canciones|songs))? (?:deslizando|by swiping|swiping|swipe)", "quiero (?:descubrir|catar|probar|conocer) (?:musica|canciones|temas)(?: nuev[oa]s?)?", "(?:i want to |let me |let s )(?:discover|taste|try)(?: some)?(?: new)? (?:music|songs)", what = "tasting"),
         rule(Kind.OPEN, "$SHOW (?:(?:el|la|the) )?(?:buscador|busqueda|pagina de buscar|search(?: page| tab)?)", what = "search"),
         rule(Kind.OPEN, "$SHOW (?:(?:el|the) )?(?:ecualizador|equalizer|eq)", what = "equalizer"),
         rule(Kind.OPEN, "$SHOW (?:(?:las|mis|the|my|el) )?(?:alarmas|despertador|alarms)", what = "alarms"),
-        rule(Kind.OPEN, "$SHOW (?:(?:los|mis|the|my) )?podcasts?", what = "podcasts"),
+        rule(Kind.OPEN, "$SHOW (?:(?:los|mis|tus|the|my) )?podcasts?", what = "podcasts"),
+        rule(Kind.OPEN, "$SHOW (?:(?:la|las|mis|the|my) )?(?:radio(?: en directo| stations)?|live radio|emisoras|stations)(?: (?:guardadas|de radio))?", what = "radio"),
+        rule(Kind.OPEN, "$SHOW (?:(?:los|mis|tus|the|my) )?(?:saved )?(?:momentos|moments)(?: guardados)?", "(?:mis|my) (?:saved )?(?:momentos|moments)(?: guardados)?", what = "moments"),
+        rule(Kind.OPEN, "$SHOW (?:(?:el|mi|the|my) )?(?:historial|history)", what = "history"),
+        rule(Kind.OPEN, "(?:(?:vamos a |quiero |let s |i want to )?(?:jugar|juguemos|play)(?: a| con| with)?(?: (?:el|un|the|a))? ?)?(?:adivina(?:r|nza)?|acertar|guess)(?: (?:la|una|the|a|mi|my))? (?:cancion|song|musica|music)", "(?:vamos a |quiero |let s |i want to )?(?:jugar|juguemos|play (?:a|the) (?:music |song )?(?:game|quiz))(?: un rato| conmigo| a algo| con mi musica| with my music)?", "$SHOW (?:el |un |the |a )?(?:juego|quiz|trivial|music quiz)(?: de (?:musica|canciones|adivinar))?", what = "quiz"),
         rule(Kind.OPEN, "(?:$SHOW |pon |activa |inicia |start |turn on |enable )(?:(?:el|the) )?(?:modo (?:coche|conduccion|conducir)|(?:car|driving) mode)", what = "car"),
         rule(Kind.OPEN, "$SHOW (?:(?:la|the|los|mis|my) )?(?:dispositivos|altavoces|aparatos|devices|speakers)", "(?:pasa|pon|manda|envia|lleva|saca|play|cast|move|send|switch)(?:la|lo|me)?(?: (?:$THIS|la musica|musica|the music|music))? (?:al?|en|por|to|on|in) (?:(?:el|la|los|las|mi|the|my) )?(?:ordenador|pc|tele|television|tv|altavoz|altavoces|chromecast|computer|speakers?|laptop|portatil)(?: .+)?", what = "devices"),
         rule(Kind.OPEN, "(?:abre|open|show)(?: me)?(?: (?:la|the|el))? (?:app|aplicacion|reproductor|player)", what = "app"),
@@ -447,6 +516,7 @@ internal object Commands {
     )
     /** Lo que se quita y no es una canción. */
     private val thing = Regex("(?:a |al |me |se |lo |(?:la|el|los|las|un|una|the|esa|ese|esta|este) )?(?:(?:musica|sonido|volumen|modo|alarmas?|despertador|temporizador|repeticion|bucle|aleatorio|cola|letra|luz|brillo|pantalla|portada|publicidad|anuncios?|voz|ruido|graves|agudos|cancion|canciones|tema|temas|pista|velocidad|fundido|lo|todo|algo|nada|it|that|this|everything|volume|alarm|timer|music|songs?|like|corazon|me gusta|descarga|estrella)(?: .*)?|.{1,2})|a .+")
+    private const val TUNE = "(?:pon(?:me|er)?|enciende(?:me)?|quiero(?: oir| escuchar)?|reproduce|sintoniza(?:me)?|escucha(?:r)?|oir|play|put on|turn on|listen to|tune in to)"
     private const val SHOW = "(?:abre(?:me)?|ensena(?:me)?|muestra(?:me)?|ve a|vete a|lleva(?:me)? a|dejame ver|ver|saca(?:me)?|show(?: me)?|open(?: up)?|go to|take me to|let me see|see|display|pull up)"
 
     private val tones = listOf(
@@ -480,6 +550,9 @@ internal object Commands {
     private fun person(t: String): Ask? = if (t in nobody) null else Ask(Kind.WHAT, "bio", someone(t))
 
     private fun later(t: String): Ask? = seconds(t)?.let { Ask(Kind.TIMER, n = it) }
+        ?: several.matchEntire(t)?.let { m -> number(m.groupValues[1])?.takeIf { it in 1..100 }?.let { Ask(Kind.TIMER, "songs", n = it) } }
+    /** «Para dentro de tres canciones», contando la que suena. */
+    private val several = Regex("(?:(?:de |que |se )?(?:acaben |terminen |pasen )?(?:las )?(?:proximas |the next |next )?)?($NUM) (?:canciones|cancion|temas|tema|temazos|songs?|tracks?)")
     private fun after(what: String, first: Boolean): Ask? = what.trim().replace(Regex("^(?:algo |alguna |una |otra )?de (?=\\S)"), "").takeIf { it.isNotEmpty() && !Regex(THIS).matches(it) }?.let { Ask(Kind.QUEUE, it, first = first) }
 
     private val days = listOf(
@@ -642,7 +715,7 @@ internal object Commands {
     /** Lo de detrás no es una orden: «esta ya no | me mola», «al | pasar». */
     private val negation = setOf("no", "ni", "nunca", "tampoco", "sin", "al", "para", "not", "don", "t", "never", "without", "to")
     /** Lo que se puede entender aunque lo rodeen otras cosas: nada que no se pueda deshacer. */
-    private val safe = setOf(Kind.NEXT, Kind.PREVIOUS, Kind.VOLUME, Kind.LIKE, Kind.ADD, Kind.SHUFFLE, Kind.LOOP, Kind.TIMER, Kind.PAUSE, Kind.RESTART, Kind.DOWNLOAD, Kind.OPEN, Kind.RADIO, Kind.QUEUE, Kind.UNDO, Kind.UNLIKE, Kind.HIDE, Kind.RESUME)
+    private val safe = setOf(Kind.NEXT, Kind.PREVIOUS, Kind.VOLUME, Kind.LIKE, Kind.ADD, Kind.SHUFFLE, Kind.LOOP, Kind.TIMER, Kind.PAUSE, Kind.RESTART, Kind.DOWNLOAD, Kind.OPEN, Kind.RADIO, Kind.QUEUE, Kind.UNDO, Kind.UNLIKE, Kind.HIDE, Kind.RESUME, Kind.MOMENT)
 
     /** Las órdenes más corrientes, para cuando el móvil escribe otra cosa que suena casi igual: «besaceso» es «deshaz eso». */
     internal val usual by lazy {

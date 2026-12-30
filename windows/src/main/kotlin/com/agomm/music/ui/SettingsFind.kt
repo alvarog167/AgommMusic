@@ -43,7 +43,7 @@ internal fun SettingsFinder(text: String, onText: (String) -> Unit) =
     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height(38.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.07f)).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Ico.Search, null, tint = TextSub, modifier = Modifier.size(17.dp))
         BasicTextField(
-            text, onText, Modifier.weight(1f).padding(horizontal = 10.dp).onFocusChanged { Nav.textFocused = it.isFocused }, singleLine = true,
+            text, onText, Modifier.weight(1f).padding(horizontal = 10.dp).typing(), singleLine = true,
             textStyle = TextStyle(color = TextMain, fontSize = 14.sp, fontFamily = Figtree), cursorBrush = SolidColor(Green),
             decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (text.isEmpty()) Text(tr("Buscar en Ajustes"), color = TextSub, fontSize = 14.sp, maxLines = 1); inner() } }
         )
