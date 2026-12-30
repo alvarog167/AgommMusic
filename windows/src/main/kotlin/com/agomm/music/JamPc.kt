@@ -29,7 +29,7 @@ object JamPc {
             override fun open(token: String, text: String) = Relay.open(token, text)
             override fun queue(songs: List<Song>?) { scope.launch { Player.jam(songs) } }
         }
-        scope.launch { snapshotFlow { Player.current to Player.isPlaying }.collect { (s, on) -> Jam.playing(s?.takeIf { !Stations.isOne(it.id) }, on); if (on) Friends.playing(s?.takeIf { !Settings.privateSession && !Podcasts.isEpisode(it.id) }) } }
+        scope.launch { snapshotFlow { Player.current to Player.isPlaying }.collect { (s, on) -> Jam.playing(s?.takeIf { !Stations.isOne(it.id) && !LocalMusic.isOne(it.id) }, on); if (on) Friends.playing(s?.takeIf { !Settings.privateSession && !Podcasts.isEpisode(it.id) && !LocalMusic.isOne(it.id) }) } }
     }
 }
 

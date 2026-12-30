@@ -291,7 +291,7 @@ private fun ListFinder(lists: Int, text: String, onText: (String) -> Unit) {
 
 /** Que lo que se añada a una lista se descargue solo. */
 @Composable
-private fun KeepLine(kept: Boolean, onKeep: (Boolean) -> Unit) =
+internal fun KeepLine(kept: Boolean, onKeep: (Boolean) -> Unit) =
     Line(Ico.DownloadForOffline, if (kept) tr("Dejar de descargar lo que se añada") else tr("Tenerla siempre descargada"), if (kept) SpotifyGreen else SpotifyTextSecondary) { onKeep(!kept) }
 
 /** Lo pone o lo quita, y lo cuenta. Al ponerlo se descarga lo que falte de la lista. */
@@ -339,6 +339,7 @@ fun PlaylistOptionsSheet(
     /** Escribir de qué va. */
     onAbout: (() -> Unit)? = null,
     onSaveFile: () -> Unit = {},
+    onCopy: () -> Unit = {},
     /** Si se importó de un enlace: volver a leerlo y añadir lo que haya de más. */
     onFetchNew: (() -> Unit)? = null,
     kept: Boolean = false,
@@ -389,6 +390,7 @@ fun PlaylistOptionsSheet(
                         Line(Ico.Schedule, tr("Usar en el Reloj del móvil (cambia cada día)")) { dismiss(onUseInClock) }
                         onPinHome?.let { Line(Ico.PhoneAndroid, tr("Poner en la pantalla de inicio")) { dismiss(it) } }
                         onPlainCover?.let { Line(Ico.Image, tr("Volver a la portada de siempre")) { dismiss(it) } }
+                        Line(Ico.ContentCopy, tr("Hacer una copia")) { dismiss(onCopy) }
                         Line(Ico.SaveAlt, tr("Guardar en un archivo")) { dismiss(onSaveFile) }
                     }
                 }
@@ -542,7 +544,7 @@ private fun QueueHeader(text: String, modifier: Modifier = Modifier) {
         text,
         color = Color.White,
         fontWeight = FontWeight.Bold,
-        maxLines = 1,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp)
     )
@@ -755,13 +757,19 @@ fun CreatePlaylistDialog(
 }
 
 @Composable
-fun CreateMenuSheet(onDismiss: () -> Unit, onCreatePlaylist: () -> Unit, onCreateFolder: () -> Unit, onImport: () -> Unit) {
+fun CreateMenuSheet(onDismiss: () -> Unit, onCreatePlaylist: () -> Unit, onCreateFolder: () -> Unit, onImport: () -> Unit, onCreateSmart: () -> Unit) {
     SpotifySheet(onDismiss, scrolls = true) { dismiss ->
         CreateMenuItem(
             icon = Ico.PlaylistAdd,
             title = "Playlist",
             subtitle = tr("Crea una playlist con canciones"),
             onClick = { dismiss(onCreatePlaylist) }
+        )
+        CreateMenuItem(
+            icon = Ico.AutoAwesome,
+            title = tr("Playlist inteligente"),
+            subtitle = tr("Eliges las reglas y se llena sola"),
+            onClick = { dismiss(onCreateSmart) }
         )
         CreateMenuItem(
             icon = Ico.CreateNewFolder,

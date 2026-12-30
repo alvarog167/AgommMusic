@@ -60,7 +60,7 @@ object Assistant {
     /** Le pasa tus nombres, que pueden haber cambiado desde la última vez. */
     private suspend fun teach() {
         val names = withContext(Dispatchers.Default) { names() }
-        withContext(Dispatchers.IO) { names.forEach(::send); send("GRAMMAR") }
+        withContext(Dispatchers.IO) { names.forEach(::send); VoiceNames.famous.forEach { send("+F $it") }; send("GRAMMAR"); send(if (BetterEar.ready) "KEEP ${BetterEar.take}" else "KEEP") }
     }
 
     // ---- «Oye Melodía»
@@ -217,15 +217,34 @@ object Assistant {
             l == "NOTHING" -> if (rounds > 0 || waits) stop() else fail(tr("No te he oído. Prueba otra vez"))
             l.startsWith("PART ") -> heard = l.substring(5)
             l.startsWith("HEARD ") -> obey(l.substring(6).split('\t'))
+            l.startsWith("AUDIO ") -> listenWell(l.substring(6).split('\t').filter { it.isNotBlank() })
         }
     }
 
+    /** La frase está grabada: la entiende [BetterEar] y, si no puede, vale lo que ha oído Windows. */
+    private fun listenWell(windows: List<String>) {
+        limit?.cancel(); state = State.THINKING
+        job = scope.launch {
+            val all = withContext(Dispatchers.Default) { names() }
+            val known = withContext(Dispatchers.Default) {
+                all.mapNotNull { n -> when (n.take(2)) { "+P" -> VoiceNames.Kind.LIST; "+A" -> VoiceNames.Kind.ARTIST; "+S" -> VoiceNames.Kind.SONG; else -> null }?.let { VoiceNames.Name(n.drop(3), it, true) } } + VoiceNames.famous.map { VoiceNames.Name(it, VoiceNames.Kind.ARTIST, false) }
+            }
+            val text = BetterEar.hear(known.filter { it.own && it.kind == VoiceNames.Kind.ARTIST }.take(28).map { it.text } + known.filter { it.kind == VoiceNames.Kind.LIST }.take(8).map { it.text }, Lang.en)
+            val said = text?.let { withContext(Dispatchers.Default) { VoiceNames.said(it, known, Lang.en) } } ?: windows
+            if (said.isEmpty()) { state = State.LISTENING; got("NOTHING") } else obey(said)
+        }
+    }
+
+    /** Para las pruebas: lo que ha entendido, sin hacerlo. */
+    internal var trial: ((List<String>) -> Unit)? = null
+
     private fun obey(said: List<String>) {
+        trial?.let { state = State.OFF; Player.duck(false); it(said); return }
         heard = said.first(); state = State.THINKING
         job = scope.launch {
             val r = try { withTimeout(20_000) { VoiceOrders.obey(said) } } catch (e: TimeoutCancellationException) { Reply(false, tr("Internet va muy lento ahora. Prueba otra vez en un momento")) }
                 catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { Reply(false, tr("Sin conexión no puedo buscarlo")) }
-            answer = listOf(r.say, r.show).filter { it.isNotEmpty() }.joinToString(". "); again = r.again
+            answer = listOf(r.say, r.show).filter { it.isNotEmpty() }.joinToString(". "); again = r.again; missed = !r.ok || r.again
             state = State.ANSWER
             if (answer.isNotEmpty() && !Settings.voiceTalks) Updater.tell(answer)
             if (r.say.isNotEmpty() && Settings.voiceTalks) { send("SAY " + r.say); close = scope.launch { delay(20_000); ended() } }
@@ -234,6 +253,8 @@ object Assistant {
         }
     }
     private var again = false
+    /** Lo último no ha salido: puede que haya oído mal (se ofrece [BetterEar]). */
+    var missed by mutableStateOf(false); private set
 
     /** Ya ha contestado: si le falta algo por saber, vuelve a escuchar. */
     private fun ended() {

@@ -33,6 +33,12 @@ sealed class MusicCollection {
         override val title: String get() = tr("Descargas")
     }
 
+    /** Los archivos de música que ya están en el móvil ([LocalMusic]). */
+    data object Local : MusicCollection() {
+        override val key = "local"
+        override val title: String get() = tr("Música de este móvil")
+    }
+
     data object History : MusicCollection() {
         override val key = "history"
         override val title: String get() = tr("Escuchado recientemente")
@@ -72,6 +78,12 @@ sealed class MusicCollection {
         override val title = name
     }
 
+    /** Una playlist que se llena sola (ver [com.example.mussicbrave.Smart]). */
+    data class Smart(val id: String, val name: String) : MusicCollection() {
+        override val key = "smart-$id"
+        override val title: String get() = com.example.mussicbrave.Smart.get(id)?.name ?: name
+    }
+
     /** Una carpeta con playlists tuyas (ver [Folders]). */
     data class Folder(val id: String, val name: String) : MusicCollection() {
         override val key = "dir-$id"
@@ -108,6 +120,7 @@ sealed class MusicCollection {
         val artistName: String = ""
     ) : MusicCollection() {
         override val key = "ytpl-$playlistId"
+        val disc get() = Discs.Disc(playlistId, name, artistName, thumbnailUrl)
         override val title = name
     }
 

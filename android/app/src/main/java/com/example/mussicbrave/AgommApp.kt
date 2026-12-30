@@ -16,6 +16,8 @@ class AgommApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         runCatching { CrashReport.install(this) }
+        // Lo que guarda algo que se ve y nadie crea más abajo: si lo hiciera otro hilo mientras se dibuja, la app se cerraría
+        listOf(LocalMusic, Jam, PcLink, com.example.mussicbrave.playback.DownloadFiles, com.example.mussicbrave.playback.LastQueue, com.example.mussicbrave.ui.HistoryTrip, com.example.mussicbrave.ui.WhatsNew)
         runCatching { com.example.mussicbrave.ui.theme.Accent.init(this) }
         runCatching { Updater.init(this) }
         runCatching { YtSetup.init(java.io.File(filesDir, "youtube.json"), Updater::youtube, Updater::verify, com.example.mussicbrave.playback.StreamResolver::renewed) }

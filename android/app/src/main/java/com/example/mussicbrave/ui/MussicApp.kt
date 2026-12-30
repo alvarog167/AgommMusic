@@ -194,10 +194,15 @@ fun MussicApp(
 
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     val backStack = remember { mutableStateListOf<MusicCollection>() }
+    DisposableEffect(Unit) {
+        Places.alive = { p -> val (at, key) = p as Pair<*, *>; at !is Int || backStack.getOrNull(at - 1)?.key == key }
+        onDispose { Places.alive = { true } }
+    }
     var isPlayerOpen by rememberSaveable { mutableStateOf(false) }
 
     var songOptions by remember { mutableStateOf<Pair<Song, MusicCollection?>?>(null) }
     var stationOptions by remember { mutableStateOf<Song?>(null) }
+    var localOptions by remember { mutableStateOf<Song?>(null) }
     var addToPlaylistSong by remember { mutableStateOf<Song?>(null) }
     var playlistOptions by remember { mutableStateOf<Playlist?>(null) }
     var deletingPlaylist by remember { mutableStateOf<Playlist?>(null) }
@@ -205,6 +210,12 @@ fun MussicApp(
     var pendingSongForNewPlaylist by remember { mutableStateOf<Song?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var showSpotifyAccount by remember { mutableStateOf(false) }
+    // La música que ya está en el móvil: el permiso se pide solo al querer verla
+    val showLocal = { isPlayerOpen = false; if (backStack.lastOrNull() != MusicCollection.Local) backStack.add(MusicCollection.Local) }
+    val askLocal = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) showLocal() else toast.show(tr("Sin permiso no podemos ver tu música. Se puede dar en los ajustes del móvil.")) }
+    val openLocal = { if (com.example.mussicbrave.LocalMusic.allowed(context)) showLocal() else askLocal.launch(com.example.mussicbrave.LocalMusic.permission) }
+    var showHistoryTrip by remember { mutableStateOf(false) }
+    var offerSpotify by remember { mutableStateOf(false) }
     var showYtAccount by remember { mutableStateOf(false) }
     var showCarGuide by remember { mutableStateOf(false) }
     var showCreateMenu by remember { mutableStateOf(false) }
@@ -215,6 +226,7 @@ fun MussicApp(
     var aboutOf by remember { mutableStateOf<Song?>(null) }
     var numbersOf by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
     var practicing by remember { mutableStateOf(false) }
+    var smartEdit by remember { mutableStateOf<com.example.mussicbrave.Smart.Rule?>(null) }
     var showMoments by remember { mutableStateOf(false) }
     var showQuiz by remember { mutableStateOf(false) }
     var showTasting by remember { mutableStateOf(false) }
@@ -276,6 +288,7 @@ fun MussicApp(
 
     // Compartir como Spotify: tarjeta con la portada + enlace
     fun shareSong(song: Song, ms: Long = 0) {
+        if (com.example.mussicbrave.LocalMusic.isOne(song.id)) { toast.show(tr("Es un archivo de este móvil: no tiene enlace para compartir")); return }
         toast.show(tr("Preparando la tarjeta…"))
         appScope.launch { ShareCard.share(context, song, ms) }
     }
@@ -763,7 +776,7 @@ fun MussicApp(
         if (!showNews && !WhatsNew.reopen && !startingAssistant && WhatsNew.shouldOfferSpotify(context)) {
             WhatsNew.markSpotifyOffered(context)
             kotlinx.coroutines.delay(400) // que se cierre antes el diálogo de novedades
-            showSpotifyAccount = true
+            offerSpotify = true; showSpotifyAccount = true
         }
     }
     // Y cuando ya no hay nada más en pantalla, también una sola vez: ¿la usas en el coche?
@@ -911,11 +924,12 @@ fun MussicApp(
         AppActions(
             play = { songs, index, source -> controller.playFrom(songs, index, source) },
             openCollection = { if (it == MusicCollection.Moments) showMoments = true else if (it == MusicCollection.Trash) showTrash = true else backStack.add(it) },
-            showSongOptions = { song, from -> if (com.example.mussicbrave.Stations.isOne(song.id)) stationOptions = song else songOptions = song to from },
+            showSongOptions = { song, from -> if (com.example.mussicbrave.Stations.isOne(song.id)) stationOptions = song else if (com.example.mussicbrave.LocalMusic.isOne(song.id)) localOptions = song else songOptions = song to from },
             showPlaylistOptions = { playlistOptions = it },
             toggleLike = { song ->
                 val liked = library.toggleLike(song)
-                if (liked) toast.show(tr("Añadida a Tus me gusta"))
+                if (com.example.mussicbrave.LocalMusic.isOne(song.id)) Unit // ya lo dice [LibraryState.toggleLike]
+                else if (liked) toast.show(tr("Añadida a Tus me gusta"))
                 else toast.show(tr("Eliminada de Tus me gusta")) { if (!library.isLiked(song.id)) library.toggleLike(song) }
             },
             createPlaylist = { showCreateMenu = true },
@@ -931,7 +945,7 @@ fun MussicApp(
                 OfflineDownloads.remove(songs)
                 toast.show(tr("Descarga eliminada"))
             },
-            saveSongs = { title, songs -> savingSongs = title to songs },
+            saveSongs = { title, all -> val songs = all.filter { !com.example.mussicbrave.LocalMusic.isOne(it.id) }; if (songs.isEmpty()) toast.show(tr("Son archivos de este móvil: no se pueden guardar en una playlist")) else savingSongs = title to songs },
             openNumbers = { name, songs -> numbersOf = name to songs },
             playLike = { songs ->
                 val mine = songs.filter { !com.example.mussicbrave.Podcasts.isEpisode(it.id) }.shuffled(); val was = controller.queue
@@ -965,6 +979,7 @@ fun MussicApp(
             playBest = playBest,
             openFriends = { friendOpen = it?.id; showFriends = true },
             openJam = { showJam = true },
+            editSmart = { smartEdit = it ?: com.example.mussicbrave.Smart.new() },
             obey = { orders.obey(it) },
             showFolderOptions = { folders.options = it },
             fillFolder = { folders.filling = it }
@@ -1057,6 +1072,7 @@ fun MussicApp(
             label = "nav"
         ) { state ->
             val top = state.stack.lastOrNull()
+            CompositionLocalProvider(LocalPlace provides (if (top == null) state.tab to searchState.query else state.stack.size to top.key)) {
             if (top is MusicCollection.Artist) {
                 ArtistScreen(top, controller, library, actions, followed, bottomPadding)
             } else if (top is MusicCollection.Podcasts) {
@@ -1075,6 +1091,7 @@ fun MussicApp(
                     Tab.Search -> SearchScreen(controller, library, actions, searchState, bottomPadding)
                     Tab.Library -> LibraryScreen(controller, library, actions, followed, libraryGridState, bottomPadding)
                 }
+            }
             }
         }
 
@@ -1184,7 +1201,7 @@ fun MussicApp(
                     isPlayerOpen = false
                     actions.openCollection(artistOf(name, controller.currentSong?.id))
                 },
-                onMore = { song -> if (com.example.mussicbrave.Stations.isOne(song.id)) stationOptions = song else songOptions = song to null },
+                onMore = { song -> if (com.example.mussicbrave.Stations.isOne(song.id)) stationOptions = song else if (com.example.mussicbrave.LocalMusic.isOne(song.id)) localOptions = song else songOptions = song to null },
                 onShare = { song -> shareSong(song) }
             )
             }
@@ -1264,7 +1281,7 @@ fun MussicApp(
                     val about = com.example.mussicbrave.recommend.YouTubeMusic.about(song)
                     val songs = about?.let { com.example.mussicbrave.recommend.YouTubeMusic.albumTracks(it.albumId).map { t -> t.song } }.orEmpty()
                     if (about == null || songs.isEmpty()) toast.show(com.example.mussicbrave.YtRest.why() ?: tr("No sé de qué disco es"))
-                    else { isPlayerOpen = false; backStack.add(MusicCollection.Curated("album-${about.albumId}", about.album, listOfNotNull(songs.first().artist, about.year?.toString()).joinToString(" · "), songs)) }
+                    else { isPlayerOpen = false; backStack.add(MusicCollection.YtPlaylist(about.albumId, about.album, songs.first().thumbnailUrl, about.year?.toString().orEmpty(), songs.first().artist)) }
                 }
             }),
             onVersions = if (com.example.mussicbrave.Podcasts.isEpisode(song.id)) null else ({
@@ -1381,6 +1398,11 @@ fun MussicApp(
                 toast.show(if (on) tr("«{0}» sale arriba en tu biblioteca", playlist.name) else tr("«{0}» ya no está fijada", playlist.name))
             },
             onPlainCover = library.uids[playlist.id]?.takeIf { com.example.mussicbrave.Faces.of(it) != null }?.let { uid -> { com.example.mussicbrave.Faces.set(uid, null) } },
+            onCopy = {
+                val songs = library.songsOf(playlist.id); val name = tr("{0} (copia)", playlist.name)
+                val id = library.createPlaylist(name); library.addSongsToPlaylist(id, songs)
+                toast.offer(tr("Hecha: «{0}»", name), tr("Abrir")) { backStack.add(MusicCollection.UserPlaylist(id, name)) }
+            },
             onSaveFile = {
                 toFile = library.songsOf(playlist.id)
                 if (toFile.isEmpty()) toast.show(tr("Esta playlist está vacía")) else runCatching { saveList.launch(com.example.mussicbrave.ListFile.name(playlist.name)) }.onFailure { toast.show(tr("No se ha podido guardar el archivo")) }
@@ -1427,6 +1449,18 @@ fun MussicApp(
     aboutOf?.let { EpisodeAboutSheet(it) { aboutOf = null } }
     numbersOf?.let { (name, songs) -> ListNumbersSheet(name, songs, library, { list, from -> numbersOf = null; controller.playFrom(list, 0, from) }) { numbersOf = null } }
 
+    localOptions?.let { s ->
+        LocalSheet(
+            s, onNext = { controller.playNext(s); toast.show(tr("Sonará a continuación")) }, onQueue = { controller.addToQueue(s); toast.show(tr("Añadida a la cola")) },
+            onFind = {
+                toast.show(tr("Buscando «{0}»…", s.title))
+                appScope.launch {
+                    val found = runCatching { SpotifyImporter.findSure(s.title, s.artist) ?: com.example.mussicbrave.recommend.YouTubeMusic.searchSongs("${s.title} ${s.artist.takeIf { it != tr("Artista desconocido") }.orEmpty()}").firstOrNull()?.song }.getOrNull()
+                    if (found == null) toast.show(tr("No la encontramos en internet")) else songOptions = found to null
+                }
+            }
+        ) { localOptions = null }
+    }
     stationOptions?.let { s ->
         com.example.mussicbrave.ui.StationSheet(
             s, com.example.mussicbrave.Stations.isMine(s.id), onToggle = { library.toggleLike(s) },
@@ -1621,6 +1655,8 @@ fun MussicApp(
             onLinkPc = startPcLink,
             onSpotifyAccount = { showSpotifyAccount = true },
             onYtAccount = { showYtAccount = true },
+            onSpotifyHistory = { showHistoryTrip = true },
+            onLocal = openLocal,
             onImportLink = { importState.open("") },
             onPcRemote = { showPcRemote = true },
             onSyncPc = {
@@ -1670,8 +1706,12 @@ fun MussicApp(
             onDismiss = { showCreateMenu = false },
             onCreatePlaylist = { showCreatePlaylist = true },
             onCreateFolder = { folders.create() },
-            onImport = { importState.open() }
+            onImport = { importState.open() },
+            onCreateSmart = { smartEdit = com.example.mussicbrave.Smart.new() }
         )
+    }
+    smartEdit?.let { r ->
+        SmartSheet(r, library, { smartEdit = null }, { text, undo -> toast.show(text, undo) }) { saved -> if (backStack.lastOrNull()?.key != "smart-" + saved.id) { isPlayerOpen = false; backStack.add(MusicCollection.Smart(saved.id, saved.name)) } }
     }
 
     if (importState.visible) {
@@ -1690,11 +1730,14 @@ fun MussicApp(
         )
     }
 
+    if (showHistoryTrip) HistorySheet(library.db) { showHistoryTrip = false }
+
     if (showSpotifyAccount || showYtAccount) {
         SpotifyAccountSheet(
             yt = showYtAccount,
+            offered = offerSpotify,
             importedNames = library.playlists.map { it.name }.toSet(),
-            onDismiss = { showSpotifyAccount = false; showYtAccount = false },
+            onDismiss = { showSpotifyAccount = false; showYtAccount = false; offerSpotify = false },
             onImported = { title, songs ->
                 // Volver a importar la misma añade lo nuevo, sin otra copia (las compartidas con amigos no se tocan)
                 val same = if (showYtAccount) library.playlists.firstOrNull { it.name == title && com.example.mussicbrave.AccountSync.shareInfo(context, it.id) == null } else library.alreadyImported(context, title, songs)

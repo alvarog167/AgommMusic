@@ -29,11 +29,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val VERSION = 38
+private const val VERSION = 39
 /** Cuántas, desde la primera, son de esta versión. Las demás salen al pedirlas. */
-private const val FRESH = 17
+private const val FRESH = 8
 
 private val news: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+    Ico.Mic to tr("El asistente del PC entiende mucho mejor lo que dices, sobre todo los nombres de artistas. Descarga el «Oído mejorado» en Ajustes → Asistente: funciona sin mandar tu voz a nadie"),
+    Ico.Album to tr("Guarda álbumes enteros en Tu biblioteca con el corazón de su página, o dile al asistente «guarda este álbum». Los tienes también en el móvil"),
+    Ico.AutoAwesome to tr("Playlists inteligentes: elige las reglas y se llenan solas. Lo que más pones este mes, lo que tienes olvidado, o justo una hora de música para salir a correr. Tu biblioteca → +"),
+    Ico.MusicNote to tr("Escucha en la app la música que ya tienes en el PC, como los MP3: elige su carpeta en Ajustes → Música de este PC"),
+    Ico.Insights to tr("Trae tu historial de Spotify: pídeles tus datos, elige el archivo y «Tu resumen» cuenta también esos años"),
+    Ico.Search to tr("Ctrl + K te lleva a cualquier sitio: álbumes, emisoras, pódcasts, playlists o una sección de la app"),
+    Ico.List to tr("Al volver atrás, cada lista sigue por donde la dejaste. Y puedes hacer una copia de una playlist desde su menú"),
+    Ico.CheckCircle to tr("Arreglado: a veces la app se cerraba nada más abrirla, y los álbumes que buscas ya dicen su año"),
     Ico.Radio to tr("Radio en directo: miles de emisoras. Si dicen qué canción suena, guárdala con un clic, o dile al asistente «me gusta esta canción»"),
     Ico.List to tr("Capítulos en los pódcasts y las sesiones largas: mira de qué va cada parte y salta a la que quieras"),
     Ico.Home to tr("Inicio, a tu gusto: tus emisoras y los episodios a medias, y elige qué filas salen. Y en cada pódcast, salta la intro o empieza por el primero"),

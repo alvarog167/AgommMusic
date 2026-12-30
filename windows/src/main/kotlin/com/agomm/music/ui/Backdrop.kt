@@ -67,7 +67,7 @@ internal suspend fun softCover(url: String?): SoftArt? {
     softCache[url]?.let { return it }
     return withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = com.agomm.music.http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { it.body!!.bytes() }
+            val bytes = coverBytes(url)
             val image = javax.imageio.ImageIO.read(bytes.inputStream()) ?: return@runCatching null
             // Las de YouTube (4:3) traen franjas negras arriba y abajo
             val crop = if ("i.ytimg.com/vi" in url) (minOf(image.width, image.height) * 0.74f).toInt() else minOf(image.width, image.height)

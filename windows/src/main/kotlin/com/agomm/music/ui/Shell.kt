@@ -99,7 +99,7 @@ fun App() = Box(Modifier.fillMaxSize()) {
                     Nav.screen,
                     transitionSpec = { (fadeIn(tween(220)) + slideInVertically(tween(220)) { 24 }) togetherWith fadeOut(tween(120)) }
                 ) { s ->
-                    when (s) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPlace provides s) { when (s) {
                         Screen.Home -> HomeScreen()
                         Screen.Search -> SearchScreen()
                         Screen.Liked -> CollectionScreen(tr("Tus me gusta"), LibraryStore.liked, liked = true, playlistId = null)
@@ -107,6 +107,8 @@ fun App() = Box(Modifier.fillMaxSize()) {
                         Screen.Settings -> SettingsScreen()
                         Screen.Downloads -> CollectionScreen(tr("Descargas"), com.agomm.music.Downloads.music, liked = false, playlistId = null, downloads = true)
                         Screen.History -> CollectionScreen(tr("Escuchado recientemente"), LibraryStore.history, liked = false, playlistId = null, history = true)
+                        is Screen.SmartView -> SmartScreen(s.id)
+                        Screen.Files -> LocalScreen()
                         Screen.Stats -> StatsScreen()
                         Screen.Year -> YearScreen()
                         Screen.Jam -> JamScreen()
@@ -133,7 +135,7 @@ fun App() = Box(Modifier.fillMaxSize()) {
                             if (p == null) Text(tr("Esta playlist ya no existe"), color = TextSub, modifier = Modifier.padding(32.dp))
                             else CollectionScreen(p.name, p.songs, liked = false, playlistId = p.id)
                         }
-                    }
+                    } }
                 }
             }
             AnimatedVisibility(
@@ -161,6 +163,8 @@ fun App() = Box(Modifier.fillMaxSize()) {
     if (Nav.trash) TrashDialog { Nav.trash = false }
     if (Nav.quiz) QuizDialog { Nav.quiz = false; Nav.quizFrom = null }
     if (Nav.tasting) TastingDialog { Nav.tasting = false }
+    if (Nav.spotifyHistory) SpotifyHistoryDialog { Nav.spotifyHistory = false }
+    Nav.smart?.let { SmartDialog(it) { Nav.smart = null } }
     if (Nav.moments) MomentsDialog { Nav.moments = false }
     Nav.numbers?.let { (name, songs) -> ListNumbersDialog(name, songs) { Nav.numbers = null } }
     Nav.story?.let { s -> SongStoryDialog(s) { Nav.story = null } }
@@ -241,13 +245,16 @@ private fun Sidebar(modifier: Modifier) {
                     androidx.compose.material3.DropdownMenu(addMenu, { addMenu = false }, containerColor = MenuColor, border = MenuEdge) {
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Nueva playlist"), color = TextMain) }, onClick = { addMenu = false; creating = true })
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Nueva carpeta"), color = TextMain) }, onClick = { addMenu = false; making = true })
+                        androidx.compose.material3.DropdownMenuItem({ Text(tr("Nueva playlist inteligente"), color = TextMain) }, onClick = { addMenu = false; Nav.smart = com.agomm.music.Smart.new() })
                         androidx.compose.material3.DropdownMenuItem({ Text(tr("Importar de Spotify, YouTube, Deezer o Apple Music"), color = TextMain) }, onClick = { addMenu = false; Nav.showImport = true })
                     }
                 }
                 }
             }
             if (!c) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf("Playlists", tr("Artistas")).forEachIndexed { i, label ->
+                val some = com.agomm.music.Discs.all.any { !it.isList }
+                if (!some && Nav.libraryFilter == 2) Nav.libraryFilter = 0
+                listOfNotNull("Playlists", tr("Artistas"), tr("Álbumes").takeIf { some }).forEachIndexed { i, label ->
                     val sel = Nav.libraryFilter == i
                     val bgc by animateColorAsState(if (sel) Color.White else Color.White.copy(alpha = 0.08f), tween(200))
                     Text(label, color = if (sel) Color.Black else TextMain, fontSize = 13.sp,
@@ -286,13 +293,18 @@ private fun Sidebar(modifier: Modifier) {
             val listState = rememberLazyListState()
             // Al coger canciones salen las playlists, aunque estuvieras viendo los artistas
             val artists = Nav.libraryFilter == 1 && !SongDrag.active
+            val albums = Nav.libraryFilter == 2 && !SongDrag.active
             ScrollColumn(Modifier.weight(1f).padding(horizontal = 8.dp).scrollWhileDragging(listState), state = listState) {
-                if (f.isEmpty()) item {
+                if (f.isEmpty() && !albums) item {
                     Box(Modifier.dropSongs("liked", onDrop = ::likeDropped)) { LibraryItem(tr("Tus me gusta"), tr("Playlist · ") + songsLabel(LibraryStore.liked.size), Nav.screen == Screen.Liked, compact = c, cover = { PlaylistCover(emptyList(), Modifier.fillMaxSize(), liked = true) }) {
                         Nav.go(Screen.Liked)
                     } }
                 }
-                if (artists) {
+                if (albums) {
+                    val mine = com.agomm.music.Discs.all.filter { !it.isList && (f.isEmpty() || com.agomm.music.SongList.matches(f, it.name, it.artist)) }
+                    discRows(mine, c)
+                    if (mine.isEmpty()) item { Text(tr("Nada con «{0}»", find), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
+                } else if (artists) {
                     if (com.agomm.music.Followed.artists.isEmpty()) item {
                         Text(tr("Sigue artistas desde su página y aparecerán aquí."), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                     }
@@ -335,6 +347,10 @@ private fun Sidebar(modifier: Modifier) {
                             Icon(Ico.DownloadForOffline, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
                     }) { Nav.go(Screen.Downloads) }
+                }
+                if (f.isEmpty() && com.agomm.music.LocalMusic.folder != null) item {
+                    LaunchedEffect(com.agomm.music.LocalMusic.folder) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.agomm.music.LocalMusic.load() } }
+                    LibraryItem(tr("Música de este PC"), tr("Sin conexión · ") + songsLabel(com.agomm.music.LocalMusic.songs?.size ?: 0), Nav.screen == Screen.Files, compact = c, cover = { LocalCover(Modifier.fillMaxSize(), 26.dp) }) { Nav.go(Screen.Files) }
                 }
                 if (f.isEmpty()) item {
                     LibraryItem(tr("Pódcasts"), com.agomm.music.podcastsLabel(), Nav.screen == Screen.Podcasts, compact = c, cover = {
@@ -382,7 +398,17 @@ private fun Sidebar(modifier: Modifier) {
                 val shownLists = all.filter { p ->
                     if (f.isEmpty()) p !in top && placed[LibraryStore.cloudId(p.id)] == null else com.agomm.music.SongList.matches(f, p.name) || p.songs.any { com.agomm.music.SongList.matches(f, it.title, it.artist) }
                 }
-                if (shownLists.isEmpty() && f.isNotEmpty()) item { Text(tr("Nada con «{0}»", find), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
+                val smart = com.agomm.music.Smart.all.filter { f.isEmpty() || com.agomm.music.SongList.matches(f, it.name) }
+                items(smart, key = { "smart" + it.id }) { r ->
+                    var menu by remember { mutableStateOf(false) }
+                    Box(Modifier.rightClick { menu = true }) {
+                        LibraryItem(r.name, tr("Playlist inteligente"), Nav.screen == Screen.SmartView(r.id), compact = c, cover = { SmartCover(Modifier.fillMaxSize()) }, playing = Player.isPlaying && Player.queueSource == r.name) { Nav.go(Screen.SmartView(r.id)) }
+                        SmartMenu(r, menu) { menu = false }
+                    }
+                }
+                val discs = com.agomm.music.Discs.all.filter { f.isEmpty() || com.agomm.music.SongList.matches(f, it.name, it.artist) }
+                discRows(discs, c)
+                if (shownLists.isEmpty() && smart.isEmpty() && discs.isEmpty() && f.isNotEmpty()) item { Text(tr("Nada con «{0}»", find), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
                 items(shownLists, key = { it.id }) { PlaylistItem(it, c) }
                 val deleted = com.agomm.music.Trash.all.size
                 if (f.isEmpty() && deleted > 0) item(key = "trash") {
@@ -577,7 +603,8 @@ private fun PlayerBar() = androidx.compose.foundation.layout.BoxWithConstraints 
         Row(Modifier.weight(edge), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (LinkServer.isLinked && Player.current != null) {
                 HoverIcon(Ico.SendToPhone, tr("Continuar en el móvil"), size = 19.dp, active = LinkServer.pendingHandoff != null) {
-                    if (LinkServer.handOffToPhone()) Nav.toast(tr("Abre AgommMusic en el móvil y seguirá justo aquí"))
+                    if (com.agomm.music.LocalMusic.isOne(Player.current?.id)) Nav.toast(tr("Es un archivo de este PC: no puede seguir en el móvil"))
+                    else if (LinkServer.handOffToPhone()) Nav.toast(tr("Abre AgommMusic en el móvil y seguirá justo aquí"))
                 }
             }
             ChaptersButton()
@@ -804,6 +831,20 @@ internal fun Toasts() = androidx.compose.runtime.key(Nav.toastTurn) {
                         modifier = Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { Nav.doUndo() }.background(Color.Black.copy(alpha = 0.12f)).padding(horizontal = 22.dp, vertical = 12.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Los álbumes guardados, en la barra. */
+private fun androidx.compose.foundation.lazy.LazyListScope.discRows(discs: List<com.agomm.music.Discs.Disc>, c: Boolean) {
+    items(discs, key = { "disc" + it.id }) { d ->
+        var menu by remember { mutableStateOf(false) }
+        val to = Screen.AlbumView(d.src, d.name, d.cover, d.artist)
+        Box(Modifier.rightClick { menu = true }) {
+            LibraryItem(d.name, d.about, Nav.screen == to, compact = c, cover = { Thumb(d.cover, Modifier.fillMaxSize(), 0.dp) }, playing = Player.isPlaying && Player.queueSource == d.name) { Nav.go(to) }
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = MenuColor, border = MenuEdge) {
+                androidx.compose.material3.DropdownMenuItem({ Text(tr("Quitar de Tu biblioteca"), color = TextMain) }, onClick = { menu = false; removeDisc(d) })
             }
         }
     }

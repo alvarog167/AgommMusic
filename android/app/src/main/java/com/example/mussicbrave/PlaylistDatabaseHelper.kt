@@ -380,6 +380,7 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
     }
 
     fun addSongToPlaylist(playlistId: Long, song: Song): Long {
+        if (LocalMusic.isOne(song.id)) return -1 // un archivo de este móvil no existe en tus otros aparatos
         val db = writableDatabase
         val values = ContentValues().apply {
             put(KEY_FOREIGN_PLAYLIST_ID, playlistId)
@@ -393,7 +394,8 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
     }
 
     /** Inserta muchas canciones de golpe (en una sola transacción) — usado al importar playlists. */
-    fun addSongsToPlaylist(playlistId: Long, songs: List<Song>) {
+    fun addSongsToPlaylist(playlistId: Long, all: List<Song>) {
+        val songs = all.filter { !LocalMusic.isOne(it.id) }
         val db = writableDatabase
         songs.chunked(1000).forEach { part ->
             AccountSync.emit { org.json.JSONObject().put("type", "add").put("pl", uidOf(playlistId)).put("songs", org.json.JSONArray().also { a -> part.forEach { a.put(AccountSync.songJson(it)) } }) }
@@ -525,6 +527,7 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
 
     // --- LIKED SONGS (ME GUSTA) ---
     fun toggleLikeSong(song: Song): Boolean {
+        if (LocalMusic.isOne(song.id)) return false
         val db = writableDatabase
         return if (isSongLiked(song.id)) {
             db.delete(TABLE_LIKED_SONGS, "$KEY_SONG_ID = ?", arrayOf(song.id))
@@ -583,6 +586,7 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
 
     // --- LISTENING HISTORY (HISTORIAL) ---
     fun addToHistory(song: Song) {
+        if (LocalMusic.isOne(song.id)) return
         val db = writableDatabase
         // Eliminar duplicados recientes para tener un historial limpio
         db.delete(TABLE_HISTORY, "$KEY_SONG_ID = ?", arrayOf(song.id))
@@ -622,6 +626,7 @@ class PlaylistDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATAB
 
     /** Guarda una escucha: cuánto se oyó y si se saltó. */
     fun recordPlay(song: Song, listenedMs: Long, durationMs: Long, skipped: Boolean, source: String = "") {
+        if (LocalMusic.isOne(song.id)) return
         val values = ContentValues().apply {
             put(KEY_SONG_ID, song.id)
             put(KEY_SONG_TITLE, song.title)

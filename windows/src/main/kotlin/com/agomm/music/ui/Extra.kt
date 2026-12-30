@@ -95,6 +95,11 @@ import java.util.concurrent.ConcurrentHashMap
 
 // ====================================================================== Color de la portada
 
+/** Los bytes de una portada: de internet o, si va dentro de un archivo tuyo, del disco. */
+internal fun coverBytes(url: String): ByteArray =
+    if (url.startsWith("file:")) java.io.File(java.net.URI(url)).readBytes()
+    else com.agomm.music.http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { it.body!!.bytes() }
+
 private val colorCache = ConcurrentHashMap<String, Color>()
 
 /** Color principal de una portada (como el fondo de la pantalla del reproductor del móvil). */
@@ -103,7 +108,7 @@ suspend fun dominantColor(url: String?): Color? {
     colorCache[url]?.let { return it }
     return withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = com.agomm.music.http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { it.body!!.bytes() }
+            val bytes = coverBytes(url)
             val img = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(bytes)) ?: return@runCatching null
             // Agrupamos los píxeles por tono (12 grupos) y nos quedamos con el que más pesa:
             // así una portada turquesa y rosa da turquesa (o rosa), no un gris de mezclarlos
@@ -466,7 +471,7 @@ fun ShortcutsDialog(onDismiss: () -> Unit) {
         "Ctrl + R" to tr("Repetir"),
         "Ctrl + G" to tr("Me gusta"),
         "Ctrl + L" to tr("Buscar"),
-        "Ctrl + K" to tr("Ir rápido a playlist, canción o artista"),
+        "Ctrl + K" to tr("Ir rápido a lo que sea: música o secciones"),
         "Ctrl + J" to tr("Hablar con el asistente"),
         "Ctrl + Alt + J" to tr("Lo mismo, desde cualquier programa"),
         "Ctrl + F" to tr("Pantalla completa"),

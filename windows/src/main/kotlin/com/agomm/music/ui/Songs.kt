@@ -141,6 +141,7 @@ fun SongRow(
 }
 
 fun toggleLike(song: Song) {
+    if (com.agomm.music.LocalMusic.isOne(song.id)) return localToast()
     val now = LibraryStore.toggleLike(song)
     if (com.agomm.music.Stations.isOne(song.id)) return Nav.toast(if (now) tr("Emisora guardada") else tr("Emisora quitada"))
     if (now) Nav.toast(tr("Añadida a Tus me gusta")) else Nav.toast(tr("Quitada de Tus me gusta")) { if (!LibraryStore.isLiked(song.id)) LibraryStore.toggleLike(song) }
@@ -148,12 +149,14 @@ fun toggleLike(song: Song) {
 
 /** Guarda en «Tus me gusta» las que se han soltado encima. */
 fun likeDropped(songs: List<Song>) {
+    if (songs.all { com.agomm.music.LocalMusic.isOne(it.id) }) return localToast()
     val new = LibraryStore.likeAll(songs)
     Nav.toast(if (songs.size == 1) (if (new > 0) tr("Añadida a Tus me gusta") else tr("Ya estaba en ") + tr("Tus me gusta")) else tr("En Tus me gusta: {0}", songsLabel(new)))
 }
 
 @Composable
 fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onPick: (() -> Unit)? = null, onDismiss: () -> Unit) {
+    if (com.agomm.music.LocalMusic.isOne(song.id)) return LocalMenu(song, expanded, androidx.compose.runtime.rememberCoroutineScope(), onDismiss)
     DropdownMenu(expanded, onDismiss, containerColor = MenuColor, border = MenuEdge, shape = RoundedCornerShape(6.dp)) {
         MenuItem(Ico.SkipNext, tr("Reproducir a continuación")) { Player.playNext(song); Nav.toast(tr("Sonará a continuación")); onDismiss() }
         MenuItem(Ico.QueueMusic, tr("Añadir a la cola")) { Player.addToQueue(song); Nav.toast(tr("Añadida a la cola")); onDismiss() }
@@ -212,7 +215,7 @@ fun SongMenu(song: Song, expanded: Boolean, playlistId: Long?, onPick: (() -> Un
 }
 
 @Composable
-private fun MenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
+internal fun MenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(text, color = TextMain, fontSize = 14.sp) },
         leadingIcon = { Icon(icon, null, tint = TextSub, modifier = Modifier.size(18.dp)) },

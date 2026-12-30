@@ -66,6 +66,7 @@ class LibraryState(val db: PlaylistDatabaseHelper) {
 
     fun toggleLike(song: Song): Boolean {
         if (com.example.mussicbrave.Stations.isOne(song.id)) return com.example.mussicbrave.Stations.toggle(song.id).also { com.example.mussicbrave.playback.PlaybackEvents.notifyLibraryChanged() }
+        if (com.example.mussicbrave.LocalMusic.isOne(song.id)) { com.example.mussicbrave.playback.NoSignal.notice.value = com.example.mussicbrave.tr("Es un archivo de este móvil: búscala en internet para guardarla"); return false }
         val result = db.toggleLikeSong(song)
         refresh()
         return result
@@ -246,6 +247,8 @@ class SearchState(context: android.content.Context) {
     var artist by mutableStateOf<ArtistSummary?>(null)
     var suggestions by mutableStateOf<List<String>>(emptyList())
     var playlists by mutableStateOf<List<com.example.mussicbrave.AlbumInfo>>(emptyList())
+    /** Los álbumes que responden a la búsqueda. En [com.example.mussicbrave.AlbumInfo.subtitle], de quién son. */
+    var albums by mutableStateOf<List<com.example.mussicbrave.AlbumInfo>>(emptyList())
     var isLoading by mutableStateOf(false)
     var lastQuery by mutableStateOf("")
 
@@ -432,6 +435,8 @@ data class AppActions(
     val openJam: () -> Unit = {},
     /** Hacer lo que se ha pedido hablando. */
     val obey: (List<String>) -> Unit = {},
+    /** Crear una playlist inteligente (null) o cambiar sus reglas. */
+    val editSmart: (com.example.mussicbrave.Smart.Rule?) -> Unit = {},
     val showFolderOptions: (com.example.mussicbrave.Folders.Folder) -> Unit = {},
     /** Elegir qué playlists van dentro. */
     val fillFolder: (com.example.mussicbrave.Folders.Folder) -> Unit = {},

@@ -18,9 +18,9 @@ using System.Text;
 // El oído y la voz del asistente: los de Windows, sin internet. La app le manda órdenes por la entrada, una por línea, y
 // lee lo que ha oído por la salida. El micrófono solo se abre con LISTEN y se suelta en cuanto se acaba la frase.
 // Con GUARD espera a que le llamen («Oye Melodía»): ahí el micrófono sí está abierto, pero solo se compara con ese nombre (Nombre.cs).
-// Entrada: «+P playlist», «+A artista», «+S canción», «+O orden», GRAMMAR, LISTEN, WAV <archivo>, STOP, SAY <texto>, HUSH,
+// Entrada: «+P playlist», «+A artista», «+S canción», «+F artista conocido», «+O orden», GRAMMAR, KEEP [archivo] (dejar ahí la frase, para que la entienda otro), LISTEN, WAV <archivo>, STOP, SAY <texto>, HUSH,
 // GUARD [archivo], UNGUARD, ME <archivo> (lo que sabe de tu voz), TEACH <archivo> (aprenderla y guardarla ahí), TEACHWAV <sonido>.
-// Salida: READY, NOLANG, PART <texto>, HEARD <texto>\t<otra manera>…, NOTHING, NOMIC, SAID, WOKE (le han llamado, y ya está oyendo lo que siga), CALM (se han quedado callados: esperan
+// Salida: READY, NOLANG, PART <texto>, HEARD <texto>\t<otra manera>…, AUDIO <lo mismo o nada> (la frase está en el archivo de KEEP), NOTHING, NOMIC, SAID, WOKE (le han llamado, y ya está oyendo lo que siga), CALM (se han quedado callados: esperan
 // el aviso), DEAF (la espera se ha cortado); al enseñarle la voz, «TALK 1», «TALK 0», «TAKE <cuántas valen> <1: esta no>» y TAUGHT.
 static class Oido {
     static readonly object turn = new object();
@@ -57,13 +57,15 @@ static class Oido {
             idle.Set();
             if (!answered) { answered = true; Tell("NOTHING"); }
         };
-        var names = new Dictionary<char, List<string>> { { 'P', new List<string>() }, { 'A', new List<string>() }, { 'S', new List<string>() }, { 'O', new List<string>() } };
+        var names = new Dictionary<char, List<string>> { { 'P', new List<string>() }, { 'A', new List<string>() }, { 'S', new List<string>() }, { 'F', new List<string>() }, { 'O', new List<string>() } };
         Tell("READY");
         string line;
         while ((line = input.ReadLine()) != null) {
             try {
                 if (line.Length > 3 && line[0] == '+' && names.ContainsKey(line[1])) names[line[1]].Add(line.Substring(3));
                 else if (line == "GRAMMAR") { Learn(names); foreach (var l in names.Values) l.Clear(); }
+                else if (line == "KEEP") keep = null;
+                else if (line.StartsWith("KEEP ")) keep = line.Substring(5);
                 else if (line == "LISTEN") Listen(null);
                 else if (line == "GUARD") Guard(null);
                 else if (line.StartsWith("GUARD ")) Guard(line.Substring(6));
@@ -190,10 +192,15 @@ static class Oido {
     static void Heard(RecognitionResult r) {
         if (answered || r == null) return;
         var all = r.Alternates.Select(a => a.Text).Where(t => t.Trim().Length > 0).Distinct().Take(6).ToList();
+        if (keep != null && r.Audio != null && r.Audio.Duration.TotalSeconds > .3) {
+            try { using (var f = File.Create(keep)) r.Audio.WriteToWaveStream(f); answered = true; Tell("AUDIO " + string.Join("\t", all)); return; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
         if (all.Count == 0) return;
         answered = true;
         Tell("HEARD " + string.Join("\t", all));
     }
+
+    static string keep;
 
     static Choices Of(IEnumerable<string> l) { return new Choices(l.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()); }
 
@@ -209,6 +216,14 @@ static class Oido {
         string[] by = en ? new[] { "music by", "songs by", "something by" } : new[] { "música de", "canciones de", "algo de", "a" };
         if (names['P'].Count > 0) { var b = New(); b.Append(new Choices(put)); b.Append(new Choices(list), 0, 1); b.Append(Of(names['P'])); Add(b, 1); }
         if (names['A'].Count > 0) { var b = New(); b.Append(new Choices(put)); b.Append(new Choices(by), 0, 1); b.Append(Of(names['A'])); Add(b, 1); }
+        // Y artistas conocidos, aunque no los tengas: si no, los cambiaría por el que más se parezca de los tuyos
+        var known = names['F'].Where(f => !names['A'].Contains(f, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (known.Count > 0) {
+            var bare = known.Where(f => f.StartsWith("El ") || f.StartsWith("La ") || f.StartsWith("Los ") || f.StartsWith("Las ")).Select(f => f.Substring(f.IndexOf(' ') + 1)).Where(f => f.Length > 3).ToList();
+            var b = New(); b.Append(new Choices(put)); b.Append(new Choices(by), 0, 1); b.Append(Of(known.Concat(bare))); Add(b, .85f);
+            var him = known.Where(f => f.StartsWith("El ")).Select(f => f.Substring(3)).Where(f => f.Length > 3).ToList();
+            if (!en && him.Count > 0) { b = New(); b.Append(new Choices(put)); b.Append(new Choices("al", "música del", "canciones del", "algo del")); b.Append(Of(him)); Add(b, .85f); }
+        }
         if (names['S'].Count > 0) { var b = New(); b.Append(new Choices(put)); b.Append(Of(names['S'])); Add(b, .9f); }
         if (names['O'].Count > 0) { var b = New(); b.Append(Of(names['O'])); Add(b, 1); }
         var free = New(); free.Append(new Choices(put)); free.AppendDictation(); Add(free, .5f);

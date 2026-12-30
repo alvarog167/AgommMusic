@@ -86,7 +86,7 @@ fun RadioScreen() {
         }
         val mine = Stations.mine; val aired = Stations.aired; val all = list
         val others = Stations.recent.filter { r -> mine.none { it.id == r.id } }
-        val state = rememberLazyListState()
+        val state = rememberPlace()
         WithScrollbar(state, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().smoothWheel(state), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (query.isBlank()) {

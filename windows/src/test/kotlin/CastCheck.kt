@@ -22,7 +22,8 @@ fun main(args: Array<String>) = runBlocking(Dispatchers.Default) {
     ok("ignora lo que no es", CastFinder.read(ByteArray(40), "x") == null)
 
     main { Player.init(); Player.changeVolume(0.01f) }
-    val songs = args.mapIndexed { i, id -> Song(id, "Tema $i", "Grupo $i", "https://i.ytimg.com/vi/$id/hqdefault.jpg") }
+    // Con una carpeta en vez de dos canciones, tus archivos
+    val songs = File(args[0]).takeIf { it.isDirectory }?.let { LocalMusic.choose(it); LocalMusic.load().filter { s -> s.title != "roto" }.sortedBy { s -> s.title != "bajada" } } ?: args.mapIndexed { i, id -> Song(id, "Tema $i", "Grupo $i", "https://i.ytimg.com/vi/$id/hqdefault.jpg") }
     main { Player.play(songs) }
     ok("suena en el PC", until(15_000) { !Player.isLoading && Player.positionMs > 500 })
     main { Player.seek(30_000) }; delay(600)
@@ -39,7 +40,7 @@ fun main(args: Array<String>) = runBlocking(Dispatchers.Default) {
     delay(1500)
     URL("http://127.0.0.1:8010/pausa").readText(); ok("pausa desde la tele", until(2000) { !Player.isPlaying })
     delay(1700); URL("http://127.0.0.1:8010/sigue").readText(); ok("sigue desde la tele", until(2000) { Player.isPlaying })
-    main { Player.next() }; ok("pasa de canción", until(10_000) { Player.current?.id == args[1] && !Player.isLoading }); delay(3000)
+    main { Player.next() }; ok("pasa de canción", until(10_000) { Player.current?.id == songs[1].id && !Player.isLoading }); delay(3000)
     ok("van a la par", Player.positionMs in 1000..3500, Player.positionMs)
     URL("http://127.0.0.1:8010/otra").readText()
     ok("si ponen otra cosa en la tele, se desconecta en pausa", until(3000) { !Casting.active && !Player.isPlaying })

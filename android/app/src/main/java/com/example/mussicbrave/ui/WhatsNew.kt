@@ -39,14 +39,21 @@ import com.example.mussicbrave.ui.theme.SpotifyTextSecondary
 
 /** "Novedades": se enseña sola una vez después de cada actualización y se puede volver a ver en Ajustes. */
 object WhatsNew {
-    const val VERSION = 39
+    const val VERSION = 40
     /** Cuántas de [items], desde la primera, son de esta versión. Las demás salen al pedirlas. */
-    const val FRESH = 16
+    const val FRESH = 7
 
     /** Para volver a verlas desde Ajustes. */
     var reopen by androidx.compose.runtime.mutableStateOf(false)
 
     val items: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>> get() = listOf(
+        Ico.Album to tr("Busca un álbum por su nombre y guárdalo entero en Tu biblioteca con el corazón de su página, o di «guarda este álbum». Los tienes en todos tus aparatos y en el coche"),
+        Ico.AutoAwesome to tr("Playlists inteligentes: elige las reglas y se llenan solas. Lo que más pones este mes, lo que tienes olvidado, o justo una hora de música para salir a correr. Tu biblioteca → +"),
+        Ico.Radio to tr("En Android Auto: la radio por temas y tus emisoras a mano, tus álbumes, y el asistente enseña su burbuja en la pantalla del coche mientras te escucha"),
+        Ico.MusicNote to tr("Escucha en la app la música que ya tienes en el móvil, como los MP3. Está en Ajustes → Trae tu música"),
+        Ico.Insights to tr("Trae tu historial de Spotify: pídeles tus datos, elige el archivo y «Tu resumen» cuenta también esos años"),
+        Ico.List to tr("Al volver atrás, cada lista sigue por donde la dejaste. Y puedes hacer una copia de una playlist desde su menú"),
+        Ico.CheckCircle to tr("Arreglado: los logos de las emisoras ya no salen cortados en la notificación, y los álbumes enseñan su portada de verdad"),
         Ico.Radio to tr("Radio en directo: miles de emisoras. Si dicen qué canción suena, guárdala con un toque. También en el coche, por voz y como despertador"),
         Ico.List to tr("Capítulos en los pódcasts y las sesiones largas: mira de qué va cada parte y salta a la que quieras"),
         Ico.Home to tr("Inicio, a tu gusto: tus emisoras y los episodios a medias, y elige qué filas salen. Y en cada pódcast, salta la intro o empieza por el primero"),

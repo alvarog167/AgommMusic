@@ -23,7 +23,11 @@ sealed class Screen {
     data class CuratedView(val key: String) : Screen()
     data class SharedView(val id: String, val key: String?) : Screen()
     data object Downloads : Screen()
+    /** Una playlist que se llena sola. */
+    data class SmartView(val id: String) : Screen()
     data object History : Screen()
+    /** Tus archivos de música ([com.agomm.music.LocalMusic]). */
+    data object Files : Screen()
     data object Stats : Screen()
     data object Year : Screen()
     data object Jam : Screen()
@@ -110,14 +114,15 @@ object Nav {
     var showShortcuts by mutableStateOf(false)
     var showImport by mutableStateOf(false)
     var showSpotifyAccount by mutableStateOf(false)
+    var spotifyHistory by mutableStateOf(false)
     var showYtAccount by mutableStateOf(false)
     var showEqualizer by mutableStateOf(false)
-    var libraryFilter by mutableStateOf(0) // 0 playlists, 1 artistas
+    var libraryFilter by mutableStateOf(0) // 0 playlists, 1 artistas, 2 álbumes
 
     fun go(s: Screen) {
         if (s == screen) return
         back.addLast(screen)
-        forward.clear()
+        forward.clear(); Places.forget(s)
         screen = s
         update()
     }
@@ -207,6 +212,8 @@ object Nav {
     var numbers by mutableStateOf<Pair<String, List<Song>>?>(null)
     /** Practicar la que suena, y los momentos guardados. */
     var practice by mutableStateOf(false)
+    /** La playlist inteligente que se está creando o cambiando. */
+    var smart by mutableStateOf<com.agomm.music.Smart.Rule?>(null)
     var moments by mutableStateOf(false)
 
     /** Canciones que se están eligiendo en una lista. */

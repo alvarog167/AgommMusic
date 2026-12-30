@@ -169,7 +169,7 @@ object Casting {
         scope?.launch(Dispatchers.IO) {
             val fm = com.example.mussicbrave.Stations.known(id)
             val mime = if (fm == null) a.mime(id) else if (fm.hls) "application/x-mpegURL" else "audio/mpeg"
-            if (loaded == id && link === l) l.load(id, fm?.url ?: (base + a.path(id)), mime, m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(), hiResThumbnail(m.artworkUri?.toString().orEmpty()), atMs / 1000.0, play)
+            if (loaded == id && link === l) l.load(id, fm?.url ?: (base + a.path(id)), mime, m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(), m.artworkUri?.let { hiResThumbnail(ArtworkProvider.original(it)) }?.takeIf { it.startsWith("http") }.orEmpty(), atMs / 1000.0, play)
         }
     }
 
@@ -246,12 +246,18 @@ private class AudioServer(context: Context) {
     }
 
     fun path(id: String) = "/$secret/$id"
+
+    /** De dónde se lee [id] y cómo se pide: un archivo tuyo, de donde está; lo demás, de la caché. */
+    private fun source(id: String) = if (com.example.mussicbrave.LocalMusic.isOne(id)) androidx.media3.datasource.DefaultDataSource(app, false) else factory.createDataSource()
+    private fun ask(id: String) = if (com.example.mussicbrave.LocalMusic.isOne(id)) androidx.media3.datasource.DataSpec(com.example.mussicbrave.LocalMusic.uri(id) ?: throw java.io.FileNotFoundException(id)) else AudioCache.dataSpecFor(id)
+
     fun close() { runCatching { socket.close() } }
 
     /** Por cómo empieza el archivo: WebM (Opus) o MP4 (AAC). */
     fun mime(id: String): String = kinds.getOrPut(id) {
-        val d = factory.createDataSource(); val b = ByteArray(4)
-        val n = runCatching { d.open(AudioCache.dataSpecFor(id).buildUpon().setLength(4).build()); d.read(b, 0, 4) }.getOrDefault(0)
+        if (com.example.mussicbrave.LocalMusic.isOne(id)) return@getOrPut com.example.mussicbrave.LocalMusic.uri(id)?.let(app.contentResolver::getType) ?: "audio/mpeg"
+        val d = source(id); val b = ByteArray(4)
+        val n = runCatching { d.open(ask(id).buildUpon().setLength(4).build()); d.read(b, 0, 4) }.getOrDefault(0)
         runCatching { d.close() }
         if (n <= 0) return "audio/mp4"
         if (b[0] == 0x1A.toByte() && n > 1 && b[1] == 0x45.toByte()) "audio/webm" else "audio/mp4"
@@ -267,9 +273,9 @@ private class AudioServer(context: Context) {
         val range = lines.firstOrNull { it.startsWith("range:", true) }?.let { Regex("bytes=(\\d+)-(\\d*)").find(it) }
         val from = range?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         val to = range?.groupValues?.get(2)?.toLongOrNull()
-        val d = factory.createDataSource()
+        val d = source(id)
         try {
-            val rest = d.open(AudioCache.dataSpecFor(id).buildUpon().setPosition(from).build())
+            val rest = d.open(ask(id).buildUpon().setPosition(from).build())
             val total = if (rest == C.LENGTH_UNSET.toLong()) -1L else from + rest
             val length = when { to != null -> to - from + 1; total >= 0 -> rest; else -> -1L }.let { if (total >= 0) minOf(it, rest) else it }
             out.write(buildString {

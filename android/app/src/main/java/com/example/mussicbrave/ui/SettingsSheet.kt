@@ -96,6 +96,8 @@ fun SettingsSheet(
     onPcRemote: () -> Unit = {},
     onSpotifyAccount: () -> Unit = {},
     onYtAccount: () -> Unit = {},
+    onSpotifyHistory: () -> Unit = {},
+    onLocal: () -> Unit = {},
     onImportLink: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -170,6 +172,8 @@ fun SettingsSheet(
                   onClearCache = { dismiss(onClearCache) },
                   onClearDownloads = { confirm = Triple(tr("¿Borrar todas las descargas?"), tr("Las canciones descargadas dejarán de estar disponibles sin conexión. Tus playlists no se tocan."), onClearDownloads) })
               SettingsPage.IMPORT -> SettingsCard {
+                  SettingAction(Ico.FolderOpen, tr("Música de este móvil"), tr("Las canciones que ya tienes en archivos, como los MP3")) { dismiss(onLocal) }
+                  RowLine()
                   SettingAction(Ico.Link, tr("Importar con un enlace"), tr("Una playlist o un disco de Spotify, Deezer, Apple Music o YouTube")) { dismiss(onImportLink) }
                   RowLine()
                   SettingAction(Ico.LibraryMusic, tr("Importar desde YouTube Music"), tr("Tus playlists y tus Me gusta, con tu cuenta de Google")) { dismiss(onYtAccount) }
@@ -187,6 +191,8 @@ fun SettingsSheet(
                       if (spotifyLinked) tr("Importar desde Spotify") else tr("Vincular tu cuenta de Spotify"),
                       if (spotifyLinked) tr("Elige qué listas y Me gusta traer de tu cuenta") else tr("Entra con tu cuenta e importa tus listas y tus Me gusta")
                   ) { dismiss(onSpotifyAccount) }
+                  RowLine()
+                  SettingAction(Ico.History, tr("Tu historial de Spotify"), tr("Lo que has escuchado allí cuenta en tu resumen y en lo que te recomendamos")) { dismiss(onSpotifyHistory) }
                   if (spotifyLinked) RowLine()
                   if (spotifyLinked) SettingAction(Ico.LinkOff, tr("Desvincular Spotify"), tr("AgommMusic olvida tu cuenta de Spotify; lo ya importado se queda"), danger = true) {
                       confirm = Triple(tr("¿Desvincular Spotify?"), tr("Lo que ya has importado se queda en tu biblioteca."), {

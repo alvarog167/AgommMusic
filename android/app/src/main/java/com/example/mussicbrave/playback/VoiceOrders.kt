@@ -10,6 +10,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.example.mussicbrave.Discs
 import com.example.mussicbrave.Ask
 import com.example.mussicbrave.Ask.Kind
 import com.example.mussicbrave.Best
@@ -222,6 +223,11 @@ class VoiceOrders(private val context: Context, private val db: PlaylistDatabase
         if (a.kind == Kind.LIKE && a.what == "station") {
             if (s == null) return nothing
             return if (Stations.isMine(s.id)) Reply(true, tr("Ya estaba en tus emisoras")) else { Stations.toggle(s.id); Reply(true, tr("Guardada en tus emisoras")) }
+        }
+        if (a.kind == Kind.LIKE && a.what == "album" && s == null) {
+            val on = song ?: return nothing
+            val d = withContext(Dispatchers.IO) { com.example.mussicbrave.recommend.YouTubeMusic.about(on) }?.let { Discs.Disc(it.albumId, it.album, on.artist, withContext(Dispatchers.IO) { com.example.mussicbrave.recommend.YouTubeMusic.albumTracks(it.albumId) }.firstOrNull()?.song?.thumbnailUrl ?: on.thumbnailUrl) } ?: return Reply(false, tr("No sé de qué disco es"))
+            return if (withContext(Dispatchers.Main) { Discs.has(d) }) Reply(true, tr("«{0}» ya estaba en Tu biblioteca", d.name)) else { withContext(Dispatchers.Main) { Discs.save(d) }; Reply(true, tr("Guardado: «{0}»", d.name)) }
         }
         if (s != null && (a.kind in LIVE || a.kind == Kind.TIMER && a.what in setOf("end", "songs", "chapter"))) return Reply(false, tr("La radio es en directo: eso no se puede"))
         val about = s != null && when (a.kind) {

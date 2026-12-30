@@ -423,7 +423,7 @@ object PcLink {
 
     /** Pone en el PC estas canciones empezando por [index]. */
     suspend fun playOnPc(context: Context, songs: List<Song>, index: Int, source: String, positionMs: Long = 0): Boolean =
-        remote(context, "play") {
+        if (songs.any { LocalMusic.isOne(it.id) }) false else remote(context, "play") {
             put("pos", positionMs)
             put("songs", JSONArray().also { a -> songs.take(300).forEach { a.put(songJson(it)) } })
             put("index", index.coerceIn(0, (songs.size - 1).coerceAtLeast(0)).coerceAtMost(299))

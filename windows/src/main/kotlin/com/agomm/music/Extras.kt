@@ -27,6 +27,8 @@ object Extras {
     const val CUT = "cut"
     const val NOTE = "note"
     const val STATION = "fm"
+    const val SMART = "auto"
+    const val DISC = "disc"
     private const val ALL = "*"
     /** Lo que entiende un servidor que no dice qué entiende: lo demás espera aquí hasta que lo diga. */
     private val FIRST = setOf(HIDE, SHOW, EPISODE, FOLDER, PLACED)

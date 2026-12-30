@@ -27,7 +27,7 @@ fun main(args: Array<String>) {
         val d = Folders.create("Carpeta"); Folders.put(LibraryStore.cloudId(inner)!!, d.id)
         Nav.go(Screen.PlaylistView(from))
     }
-    lateinit var scene: ImageComposeScene; val t0 = System.nanoTime(); val w = 1500; val h = 1000
+    lateinit var scene: ImageComposeScene; val t0 = System.nanoTime(); val w = 1500; val h = 1300
     invokeAndWait { scene = ImageComposeScene(w, h, Density(1f)) { AgommTheme(Green) { AmbientBackground { Column(Modifier.fillMaxSize()) { WindowTitleBar(true); Box(Modifier.weight(1f)) { App() } } } } } }
     fun run(ms: Long) { val end = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < end) { invokeAndWait { scene.render(System.nanoTime() - t0) }; Thread.sleep(16) } }
     fun shot(n: String) = invokeAndWait { File(args[0], "arrastre-$n.png").writeBytes(scene.render(System.nanoTime() - t0).encodeToData()!!.bytes) }
@@ -37,7 +37,7 @@ fun main(args: Array<String>) {
     fun release(p: Offset) { invokeAndWait { scene.sendPointerEvent(PointerEventType.Release, p, buttons = PointerButtons(), button = PointerButton.Primary) }; run(200) }
     fun carry(a: Offset, b: Offset) { press(a); for (i in 1..6) hover(a + (b - a) * (i / 6f)) }
     /** Busca en la barra de la izquierda dónde está el sitio [key], llevando algo cogido. */
-    fun find(key: String, x: Float = 150f): Offset? { var y = 130f; while (y < 900f) { invokeAndWait { scene.sendPointerEvent(PointerEventType.Move, Offset(x, y), buttons = held) }; if (SongDrag.over == key) return Offset(x, y + 20f).also { hover(it) }; y += 12f }; return null }
+    fun find(key: String, x: Float = 150f): Offset? { var y = 130f; while (y < 1150f) { invokeAndWait { scene.sendPointerEvent(PointerEventType.Move, Offset(x, y), buttons = held) }; if (SongDrag.over == key) return Offset(x, y + 20f).also { hover(it) }; y += 12f }; return null }
     run(1500)
     val top = args.getOrNull(1)?.toFloat() ?: 398f; val x = 800f
     fun row(i: Int) = Offset(x, top + 28 + 56 * i)
@@ -69,7 +69,7 @@ fun main(args: Array<String>) {
     invokeAndWait { Nav.undo?.invoke() }; run(300); ok("y con Deshacer sale", Folders.placed()[LibraryStore.cloudId(to)!!] == null)
     // Con muchas playlists, la barra se mueve sola hasta las de abajo
     var last = 0L; invokeAndWait { repeat(25) { val n = LibraryStore.createPlaylist("Lista $it"); if (it == 0) last = n } }; run(600)
-    carry(row(1), Offset(150f, 130f)); hover(Offset(150f, 800f)); run(2500); shot("3")
+    carry(row(1), Offset(150f, 130f)); hover(Offset(150f, 1100f)); run(2500); shot("3")
     ok("la barra baja sola", find("p$to") != null || find("p$from") != null || find("p$last") != null); release(Offset(800f, 60f))
     println(if (bad == 0) "TODO BIEN" else "$bad MAL")
     Runtime.getRuntime().halt(if (bad == 0) 0 else 1)

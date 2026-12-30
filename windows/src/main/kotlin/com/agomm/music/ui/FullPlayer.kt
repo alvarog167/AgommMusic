@@ -140,7 +140,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
         // Arriba: cerrar, canción o vídeo, y qué se ve a la derecha
         Box(Modifier.fillMaxWidth().padding(12.dp).alpha(controls)) {
             HoverIcon(Ico.KeyboardArrowDown, tr("Cerrar"), tint = Color.White, size = 26.dp, modifier = Modifier.align(Alignment.CenterStart)) { onClose() }
-            if (!fm) Choice(listOf(tr("Canción"), tr("Vídeo")), if (video) 1 else 0, Modifier.align(Alignment.Center)) { Nav.videoMode = it == 1; if (it == 0) Player.useSong() }
+            if (!fm && !com.agomm.music.LocalMusic.isOne(song.id)) Choice(listOf(tr("Canción"), tr("Vídeo")), if (video) 1 else 0, Modifier.align(Alignment.Center)) { Nav.videoMode = it == 1; if (it == 0) Player.useSong() }
             if (!fm) Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (Nav.nowPlayingTab == 0) SoundIcon(bigLyrics, Color.White)
                 if (Nav.nowPlayingTab == 0 && com.agomm.music.LyricsTranslator.offered) HoverIcon(Ico.Translate, if (com.agomm.music.LyricsTranslator.on) tr("Quitar la traducción") else tr("Traducir la letra"), tint = if (com.agomm.music.LyricsTranslator.on) Color.White else Color.White.copy(alpha = 0.55f), size = 20.dp) { com.agomm.music.LyricsTranslator.turn(!com.agomm.music.LyricsTranslator.on) }

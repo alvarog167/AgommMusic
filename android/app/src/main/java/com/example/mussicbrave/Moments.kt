@@ -25,6 +25,7 @@ object Moments {
 
     /** Guarda uno. null: ya había uno ahí. */
     fun add(song: Song, ms: Long): Moment? {
+        if (LocalMusic.isOne(song.id)) return null // se guardan en la cuenta, y ese archivo solo está aquí
         if (of(song.id).any { kotlin.math.abs(it.ms - ms) < NEAR }) return null
         val m = Moment("${song.id}@${ms / 1000}", song, ms)
         put(m)

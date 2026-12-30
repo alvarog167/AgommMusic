@@ -69,6 +69,7 @@ internal fun canPractice() = Player.current != null && !Podcasts.isEpisode(Playe
 
 /** Guarda por dónde va la canción. */
 internal fun keepMoment(song: Song, ms: Long) {
+    if (com.agomm.music.LocalMusic.isOne(song.id)) return localToast()
     val m = Moments.add(song, ms)
     if (m == null) Nav.toast(tr("Ese momento ya lo tenías")) else Nav.toast(tr("Momento guardado. Está en Tu biblioteca"), { Moments.remove(m) })
 }

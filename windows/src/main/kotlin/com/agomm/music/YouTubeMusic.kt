@@ -96,7 +96,7 @@ object YouTubeMusic {
     suspend fun about(s: Song): About? = cached("about_${s.id}", 30 * 24 * HOUR, { a: About -> JSONObject().put("n", a.album).put("id", a.albumId).put("y", a.year).toString() },
         { raw -> runCatching { JSONObject(raw).let { About(it.getString("n"), it.getString("id"), it.optInt("y").takeIf { y -> y > 0 }) } }.getOrNull() }) {
         // Los videoclips no dicen de qué disco son: el de la misma canción sin vídeo
-        (if (SoundCloud.isOne(s.id)) null else aboutId(s.id)) ?: searchSongs("${s.title} ${s.artist}").firstOrNull()?.let { aboutId(it.song.id) }
+        (if (SoundCloud.isOne(s.id) || LocalMusic.isOne(s.id)) null else aboutId(s.id)) ?: searchSongs("${s.title} ${s.artist}").firstOrNull()?.let { aboutId(it.song.id) }
     }
 
     private suspend fun aboutId(id: String): About? {
@@ -171,7 +171,7 @@ object YouTubeMusic {
                 val columns = row.optJSONArray("flexColumns").objects()
                     .mapNotNull { it.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text") }
                 val sub = columns.getOrNull(1)?.let(::text).orEmpty()
-                Release(id, columns.getOrNull(0)?.let(::text).orEmpty(), Regex("""(19|20)d{2}""").find(sub)?.value?.toIntOrNull(),
+                Release(id, columns.getOrNull(0)?.let(::text).orEmpty(), Regex("""\b(19|20)\d{2}\b""").find(sub)?.value?.toIntOrNull(),
                     sub.contains("Single", true) || sub.contains("Sencillo", true), lastThumbnail(row))
                     .also { albumArtists[id] = sub.split("•").map { p -> p.trim() }.getOrNull(1).orEmpty() }
             }.distinctBy { it.browseId }.take(12)
@@ -526,7 +526,7 @@ object YouTubeMusic {
     private suspend fun twin(id: String) = SoundCloud.twin(id) { q -> searchSongs(q).map { it.song } }
 
     suspend fun lyrics(videoId: String): String? {
-        if (SoundCloud.isOne(videoId)) return null
+        if (SoundCloud.isOne(videoId) || LocalMusic.isOne(videoId)) return null
         val next = post("next", JSONObject().put("videoId", videoId)) ?: return null
         val browseId = Regex(""""browseId":"(MPLY[^"]+)"""").find(next.toString())?.groupValues?.get(1) ?: return null
         val page = post("browse", JSONObject().put("browseId", browseId)) ?: return null
@@ -541,6 +541,7 @@ object YouTubeMusic {
 
     /** [visitor]: el que dio YouTube Music en una página, para pedirle lo que cuelga de ella. */
     internal suspend fun post(endpoint: String, body: JSONObject, hl: String = "es", visitor: String? = null): JSONObject? = limiter.withPermit {
+        if (LocalMusic.isOne(body.optString("videoId"))) return null // un archivo tuyo: YouTube no sabe nada de él
         withContext(Dispatchers.IO) {
             if (resting) return@withContext null
             try {

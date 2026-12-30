@@ -63,7 +63,7 @@ object StreamResolver {
     /** Empieza a obtener las URLs de estas canciones en segundo plano (si no las tenemos ya). */
     fun prefetch(videoIds: Collection<String>) {
         videoIds.forEach { id ->
-            if (cached(id) == null) startResolving(id)
+            if (cached(id) == null && !com.example.mussicbrave.LocalMusic.isOne(id)) startResolving(id)
         }
     }
 
@@ -80,6 +80,7 @@ object StreamResolver {
 
     /** Bloqueante: se llama desde el hilo de carga de ExoPlayer. */
     fun resolveAudioUrl(videoId: String): String {
+        if (com.example.mussicbrave.LocalMusic.isOne(videoId)) throw IOException(tr("Es un archivo de este móvil"))
         cached(videoId)?.let { return it }
         return try {
             startResolving(videoId).get(30, TimeUnit.SECONDS)

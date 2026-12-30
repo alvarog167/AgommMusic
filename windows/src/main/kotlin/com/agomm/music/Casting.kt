@@ -114,10 +114,13 @@ object Casting {
 
     private fun now() = System.nanoTime() / 1_000_000
 
+    /** Los tuyos pueden ser de otra clase; lo que baja la aplicación es siempre M4A. */
+    internal fun mimeOf(f: File) = when (f.extension.lowercase()) { "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"; "aif", "aiff" -> "audio/aiff"; else -> "audio/mp4" }
+
     private fun load(id: String, file: File, direct: String? = null) {
         val l = link ?: return; val s = server ?: return; val song = Player.current ?: return
         loaded = id; started = false; outside = direct != null; settle = now() + 1500
-        l.load(id, direct ?: (base + s.path(id, file)), com.agomm.music.Stations.known(id)?.let { if (it.hls) "application/x-mpegURL" else "audio/mpeg" } ?: "audio/mp4", song.title, song.artist, song.thumbnailUrl.orEmpty().replace("hqdefault", "sddefault"), Player.positionMs / 1000.0, Player.isPlaying)
+        l.load(id, direct ?: (base + s.path(id, file)), com.agomm.music.Stations.known(id)?.let { if (it.hls) "application/x-mpegURL" else "audio/mpeg" } ?: mimeOf(file), song.title, song.artist, song.thumbnailUrl.orEmpty().takeIf { it.startsWith("http") }.orEmpty().replace("hqdefault", "sddefault"), Player.positionMs / 1000.0, Player.isPlaying)
         // Si en unos segundos no ha venido a por ella, es que el cortafuegos no le deja: que la coja de internet
         if (direct == null) scope.launch { delay(6_000); if (link === l && loaded == id && !started && !s.asked(id)) fromOutside(id, file) }
     }
@@ -190,7 +193,7 @@ private class AudioFiles {
         if (from >= total) { out.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); return }
         val to = minOf(range?.groupValues?.get(2)?.toLongOrNull() ?: (total - 1), total - 1)
         out.write(((if (range != null) "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $from-$to/$total\r\n" else "HTTP/1.1 200 OK\r\n") +
-            "Content-Type: audio/mp4\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\nContent-Length: ${to - from + 1}\r\n\r\n").toByteArray())
+            "Content-Type: ${Casting.mimeOf(file)}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\nContent-Length: ${to - from + 1}\r\n\r\n").toByteArray())
         if (method == "HEAD") return
         RandomAccessFile(file, "r").use { f ->
             f.seek(from)

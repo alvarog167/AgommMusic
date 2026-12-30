@@ -47,7 +47,7 @@ object Loudness {
 
     /** Pregunta a YouTube el volumen de la canción (una vez; queda guardado). */
     suspend fun fetch(id: String) {
-        if (isKnown(id) || SoundCloud.isOne(id)) return
+        if (isKnown(id) || SoundCloud.isOne(id) || LocalMusic.isOne(id)) return
         withContext(Dispatchers.IO) {
             val v = runCatching { request(id) }.getOrNull()
             if (v == null) { failed += id; return@withContext }

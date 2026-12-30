@@ -259,7 +259,7 @@ object AudioCache {
      * esa canción suena al momento aunque la cobertura sea mala (túneles, coche…).
      */
     fun preload(context: Context, videoId: String) {
-        if (videoId == preloadId) return
+        if (videoId == preloadId || com.example.mussicbrave.LocalMusic.isOne(videoId)) return
         val app = context.applicationContext
         preloadWriter?.cancel() // la que se estaba precargando ya no es la siguiente
         preloadId = videoId
@@ -287,7 +287,7 @@ object AudioCache {
 
     /** Es casi seguro que [song] va a sonar: ir viendo ya de dónde sacarla. */
     fun ready(context: Context, song: com.example.mussicbrave.Song) {
-        if (DownloadFiles.has(context.applicationContext, song.id) || streaming(context).isCached(song.id, 0, PRELOAD_BYTES)) return
+        if (com.example.mussicbrave.LocalMusic.isOne(song.id) || DownloadFiles.has(context.applicationContext, song.id) || streaming(context).isCached(song.id, 0, PRELOAD_BYTES)) return
         StreamResolver.know(song); StreamResolver.prefetch(listOf(song.id))
     }
 

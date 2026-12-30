@@ -39,6 +39,7 @@ object Legal {
     /** Librerías que van dentro de la app y su licencia. */
     val libraries = listOf(
         "NewPipe Extractor" to "GNU GPL v3",
+        "whisper.cpp, Whisper (OpenAI)" to "MIT",
         "Mozilla Rhino" to "Mozilla Public License 2.0",
         "jsoup" to "MIT",
         "nanojson" to "MIT / Apache 2.0",

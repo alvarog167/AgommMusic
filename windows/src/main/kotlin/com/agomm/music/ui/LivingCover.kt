@@ -47,7 +47,8 @@ private class MovingArt(val image: Image, val relief: CoverRelief)
 
 private suspend fun movingArt(url: String): MovingArt? = withContext(Dispatchers.IO) {
     fun load(u: String) = runCatching {
-        http.newCall(okhttp3.Request.Builder().url(u).build()).execute().use { r -> if (r.isSuccessful) javax.imageio.ImageIO.read(r.body!!.byteStream()) else null }
+        if (u.startsWith("file:")) javax.imageio.ImageIO.read(coverBytes(u).inputStream())
+        else http.newCall(okhttp3.Request.Builder().url(u).build()).execute().use { r -> if (r.isSuccessful) javax.imageio.ImageIO.read(r.body!!.byteStream()) else null }
     }.getOrNull()
     // Más grande si la hay, y con el mismo recorte que la portada quieta: no se nota el cambio
     val art = (if ("hqdefault" in url) load(url.replace("hqdefault", "sddefault")) else null) ?: load(url) ?: return@withContext null

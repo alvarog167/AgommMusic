@@ -292,6 +292,9 @@ object YouTubeRepository {
         .firstNotNullOfOrNull { it.optString("token").takeIf { t -> t.isNotBlank() } }
 
     /** Canciones de una playlist o disco de YouTube (completa, siguiendo todas las páginas). */
+    /** Las canciones de un disco, venga con su nombre en YouTube Music o con el de su lista en YouTube. */
+    suspend fun discSongs(id: String): List<Song> = if (id.startsWith("MPRE")) com.example.mussicbrave.recommend.YouTubeMusic.albumTracks(id).map { it.song } else playlistSongs(id)
+
     suspend fun playlistSongs(playlistId: String): List<Song> {
         playlistCache[playlistId]?.let { return it }
         val result = importPlaylist("https://www.youtube.com/playlist?list=$playlistId") as? PlaylistImportResult.Success ?: return emptyList()

@@ -103,6 +103,8 @@ internal fun stepped(steps: List<Pair<SpotifyAccount.Entry, ImportStep>>, entry:
 fun SpotifyAccountSheet(
     /** La cuenta de YouTube Music en vez de la de Spotify. */
     yt: Boolean = false,
+    /** Se ofrece sin que lo hayas pedido: la web de entrada no se abre sola. */
+    offered: Boolean = false,
     importedNames: Set<String>,
     onDismiss: () -> Unit,
     /** Devuelve cuántas canciones se han añadido. */
@@ -247,7 +249,7 @@ fun SpotifyAccountSheet(
                 )
                 val acc = account
                 when {
-                    !signedIn -> { greeting(); if (yt) YtLogin(Modifier.weight(1f)) { signedIn = true } else SpotifyLoginWebView(Modifier.weight(1f)) { signedIn = true } }
+                    !signedIn -> { greeting(); if (yt) YtLogin(Modifier.weight(1f)) { signedIn = true } else SpotifyLoginWebView(Modifier.weight(1f), !offered) { signedIn = true } }
                     error != null -> Message(Modifier.weight(1f), error.orEmpty(), tr("Reintentar")) { reloadKey++ }
                     acc == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -657,7 +659,7 @@ private fun PillButton(text: String, enabled: Boolean, onClick: () -> Unit) {
 
 /** Abre el inicio de sesión de Spotify (pantalla propia) nada más entrar, y con un botón si se cierra. */
 @Composable
-private fun SpotifyLoginWebView(modifier: Modifier, onSignedIn: () -> Unit) {
+private fun SpotifyLoginWebView(modifier: Modifier, atOnce: Boolean, onSignedIn: () -> Unit) {
     val context = LocalContext.current
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
@@ -665,7 +667,7 @@ private fun SpotifyLoginWebView(modifier: Modifier, onSignedIn: () -> Unit) {
         if (SpotifyAccount.isSignedIn(context)) onSignedIn()
     }
     val open = { launcher.launch(android.content.Intent(context, SpotifyLoginActivity::class.java)) }
-    LaunchedEffect(Unit) { open() }
+    LaunchedEffect(Unit) { if (atOnce) open() }
     Message(
         modifier,
         tr("Inicia sesión en Spotify con tu correo para ver tus listas. Solo se leen para importarlas; la contraseña la escribes en la web de Spotify, no pasa por AgommMusic."),

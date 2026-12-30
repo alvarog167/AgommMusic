@@ -104,7 +104,7 @@ fun Thumb(url: String?, modifier: Modifier = Modifier, corner: Dp = 6.dp) {
         } else {
             val zoom = if (url.contains("i.ytimg.com/vi")) 1.34f else 1f // la de un pódcast ya es cuadrada
             AsyncImage(
-                model = url,
+                model = if (url.startsWith("file:")) java.io.File(java.net.URI(url)) else url,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }

@@ -47,7 +47,7 @@ object Quiz {
         return (listOfNotNull(near) + rest).distinct().take(OPTIONS - 1).plus(s).shuffled(random)
     }
 
-    private fun good(s: Song) = s.title.isNotBlank() && s.artist.isNotBlank() && !Podcasts.isEpisode(s.id) && !SoundCloud.isOne(s.id) && !long.containsMatchIn(s.title)
+    private fun good(s: Song) = s.title.isNotBlank() && s.artist.isNotBlank() && !Podcasts.isEpisode(s.id) && !SoundCloud.isOne(s.id) && !LocalMusic.isOne(s.id) && !long.containsMatchIn(s.title)
     /** Mezclas y sesiones: no son una canción. */
     private val long = Regex("""(?i)\b(mix|megamix|sesi[oó]n|session|dj set|full album|[aá]lbum completo|playlist|\d+ ?(hours?|horas?))\b""")
     private fun name(s: Song) = title(s).lowercase().filter(Char::isLetterOrDigit).ifEmpty { s.id }

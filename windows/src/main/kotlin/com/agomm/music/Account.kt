@@ -288,7 +288,7 @@ object AccountSync {
         if (left || said != OK) offline
         // El servidor contesta con la biblioteca que queda: tiene que estar vacía
         else if (LibraryStore.playlists.isNotEmpty() || LibraryStore.liked.isNotEmpty()) tr("No se ha podido borrar. Inténtalo más tarde")
-        else { Podcasts.clear(); Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED, Extras.PIN, Extras.COVER, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION); Trash.clear(); null }
+        else { Podcasts.clear(); Extras.wipe(Extras.SHOW, Extras.EPISODE, Extras.FOLDER, Extras.PLACED, Extras.PIN, Extras.COVER, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION, Extras.SMART, Extras.DISC); Trash.clear(); null }
     }
 
     private fun set(f: () -> Unit) = if (javax.swing.SwingUtilities.isEventDispatchThread()) f() else javax.swing.SwingUtilities.invokeLater(f)

@@ -170,6 +170,7 @@ object Ico {
     val DownloadDone by ico("M5.4 10.6l4.6 4.5L18.8 6.2M5 19.8h14")
     val SystemUpdate by ico("M12 3.6v9.2M8.6 9.5l3.4 3.4l3.4 -3.4", "M7.6 7H6.2a2.8 2.8 0 0 0 -2.8 2.8v7.4A2.8 2.8 0 0 0 6.2 20h11.6a2.8 2.8 0 0 0 2.8 -2.8V9.8A2.8 2.8 0 0 0 17.8 7h-1.4")
     val SystemUpdateAlt by SystemUpdate.let { lazyOf(it) }
+    val ContentCopy by ico(box(8.4, 8.4, 11.6, 11.6, 3.2), "M15.6 8.4V6.8a2.8 2.8 0 0 0 -2.8 -2.8H6.8A2.8 2.8 0 0 0 4 6.8v6a2.8 2.8 0 0 0 2.8 2.8h1.6")
     val LibraryAdd by ico(box(7.2, 3.6, 13.2, 13.2, 4.2), "M13.8 7.2v6M10.8 10.2h6M3.8 8.4v7.8a4 4 0 0 0 4 4h7.8")
     val LibraryAddCheck by ico(box(7.2, 3.6, 13.2, 13.2, 4.2), "M10.8 10.4l2.2 2.1l4 -4.3M3.8 8.4v7.8a4 4 0 0 0 4 4h7.8")
     val SwapVert by ico("M8 18.6v-14M4.4 8.1L8 4.5l3.6 3.6M16 5.4v14M12.4 15.9l3.6 3.6l3.6 -3.6")

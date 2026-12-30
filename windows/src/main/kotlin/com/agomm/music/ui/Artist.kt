@@ -320,10 +320,13 @@ private fun playAlbum(browseId: String, title: String) {
 }
 
 
+/** Un disco guardado en el móvil puede venir con el nombre de su lista en YouTube. */
+internal suspend fun discSongs(id: String): List<Song> = YouTubeMusic.albumTracks(if (id.startsWith("MPRE")) id else "VL$id").map { it.song }
+
 /** Disco o sencillo. */
 @Composable
 fun AlbumScreen(browseId: String, title: String, cover: String?, artist: String) {
-    val songs by produceState<List<Song>?>(null, browseId) { value = YouTubeMusic.albumTracks(browseId).map { it.song } }
+    val songs by produceState<List<Song>?>(null, browseId) { value = discSongs(browseId) }
     val list = songs
     if (list == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }

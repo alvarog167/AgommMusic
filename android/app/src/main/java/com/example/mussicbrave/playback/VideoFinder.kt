@@ -74,7 +74,7 @@ object VideoFinder {
     }
 
     /** Pide ya la dirección, para tenerla lista cuando se pulse «Ver videoclip». */
-    fun prepare(videoId: String) { if (!com.example.mussicbrave.Stations.isOne(videoId)) start(videoId) }
+    fun prepare(videoId: String) { if (!com.example.mussicbrave.Stations.isOne(videoId) && !com.example.mussicbrave.LocalMusic.isOne(videoId)) start(videoId) }
 
     fun forget(videoId: String) { found.remove(videoId) }
 
@@ -169,7 +169,7 @@ object VideoFinder {
 
     /** Pide [videoId] y, de lo que ofrece, se queda con lo que diga [pick]. Con [sure], comprueba que a este visitante no se le corta y, si no, prueba con otro. */
     private fun <T> ask(videoId: String, sure: Boolean, pick: (JSONArray) -> JSONObject?, take: (JSONObject, JSONArray, JSONObject) -> T): T {
-        if (com.example.mussicbrave.SoundCloud.isOne(videoId)) throw NoVideo(tr("sin vídeo"))
+        if (com.example.mussicbrave.SoundCloud.isOne(videoId) || com.example.mussicbrave.LocalMusic.isOne(videoId)) throw NoVideo(tr("sin vídeo"))
         var bad: String? = null
         var why = tr("sin vídeo")
         repeat(6) {

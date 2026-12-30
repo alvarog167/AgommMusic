@@ -103,7 +103,7 @@ fun RadioScreen(controller: PlayerController, library: LibraryState, actions: Ap
             if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Ico.Close, tr("Borrar"), tint = SpotifyTextSecondary, modifier = Modifier.size(20.dp)) }
         }
         val mine = Stations.mine; val recent = Stations.recent; val aired = Stations.aired; val all = list
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+        LazyColumn(Modifier.fillMaxSize(), com.example.mussicbrave.ui.rememberPlace(), contentPadding = PaddingValues(bottom = bottomPadding)) {
             if (query.isBlank()) {
                 if (mine.isNotEmpty()) {
                     item { Title(tr("Tus emisoras")) }

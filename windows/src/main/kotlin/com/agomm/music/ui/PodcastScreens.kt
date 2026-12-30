@@ -221,7 +221,7 @@ fun ShowScreen(podcast: Podcast) {
         if (p == null) failed = true else { episodes.clear(); episodes += p.episodes.distinctBy { it.song.id }; next = p.next; page = p }
     }
     LaunchedEffect(Unit) { Extras.refresh() }
-    val state = rememberLazyListState()
+    val state = rememberPlace()
     val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 8 } }
     var stuck by remember(podcast.id) { mutableStateOf(false) }
     // «Del primero al último»: hacen falta todos, así que se piden enteros, sin prisa

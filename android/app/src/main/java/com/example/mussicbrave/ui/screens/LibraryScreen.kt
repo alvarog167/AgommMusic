@@ -142,7 +142,12 @@ fun LibraryScreen(
     val deleted = com.example.mussicbrave.Trash.all.size
     val folders = Folders.all; val placed = Folders.placed(); val pins = Pins.all()
     val radios = com.example.mussicbrave.Stations.mine.size
-    val entries = remember(library.version, filter, downloadedCount, followed.artists, podcasts, radios, moments, deleted, folders, placed, pins, listOrder) {
+    val smart = remember(com.example.mussicbrave.Extras.version) { com.example.mussicbrave.Smart.all }
+    val discs = remember(com.example.mussicbrave.Extras.version) { com.example.mussicbrave.Discs.all }
+    val filesContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { if (com.example.mussicbrave.LocalMusic.allowed(filesContext)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.mussicbrave.LocalMusic.load(filesContext) } }
+    val files = com.example.mussicbrave.LocalMusic.songs?.size ?: 0
+    val entries = remember(library.version, smart, discs, files, filter, downloadedCount, followed.artists, podcasts, radios, moments, deleted, folders, placed, pins, listOrder) {
         buildList {
             if (filter == 2) {
                 followed.artists.forEach { a ->
@@ -150,10 +155,13 @@ fun LibraryScreen(
                 }
                 return@buildList
             }
+            fun disc(d: com.example.mussicbrave.Discs.Disc) = LibraryEntry("disc-${d.id}", d.name, d.about, false, MusicCollection.YtPlaylist(d.src, d.name, d.cover, "", d.artist), avatarUrl = d.cover)
+            if (filter == 3) { discs.filter { !it.isList }.forEach { add(disc(it)) }; return@buildList }
             add(LibraryEntry("liked", tr("Tus me gusta"), tr("Playlist · {0}", songsLabel(library.liked.size)), true, MusicCollection.Liked))
             if (downloadedCount > 0) {
                 add(LibraryEntry("downloads", tr("Descargas"), tr("Sin conexión · {0}", songsLabel(downloadedCount)), true, MusicCollection.Downloads))
             }
+            if (filter != 0 && filter != 1 && files > 0) add(LibraryEntry("local", tr("Música de este móvil"), tr("Sin conexión · {0}", songsLabel(files)), true, MusicCollection.Local))
             if (filter != 0 && filter != 1 && podcasts != null) add(LibraryEntry("podcasts", tr("Pódcasts"), podcasts, true, MusicCollection.Podcasts))
             if (filter != 0 && filter != 1 && radios > 0) add(LibraryEntry("radio", tr("Radio en directo"), if (radios == 1) tr("1 emisora guardada") else tr("{0} emisoras guardadas", radios), true, MusicCollection.Live))
             if (filter != 1 && moments > 0) add(LibraryEntry("moments", tr("Tus momentos"), if (moments == 1) tr("1 momento guardado") else tr("{0} momentos guardados", moments), true, MusicCollection.Moments))
@@ -174,6 +182,8 @@ fun LibraryScreen(
                 folders.forEach { f ->
                     add(LibraryEntry("dir-${f.id}", f.name, tr("Carpeta · {0}", listsLabel(kept.count { placed[library.uids[it.id]] == f.id })), false, MusicCollection.Folder(f.id, f.name)))
                 }
+                smart.forEach { add(LibraryEntry("smart-${it.id}", it.name, tr("Playlist inteligente"), false, MusicCollection.Smart(it.id, it.name))) }
+                discs.forEach { if (filter == -1 || it.isList) add(disc(it)) }
                 listOrder.sort(loose, { it.name }, { it.songsCount }).forEach { if (it !in top) add(entryOf(it)) }
                 if (deleted > 0) add(LibraryEntry("trash", tr("Eliminadas hace poco"), listsLabel(deleted), false, MusicCollection.Trash))
             }
@@ -250,6 +260,9 @@ fun LibraryScreen(
                     exit = fadeOut() + shrinkHorizontally()
                 ) {
                     SpotifyChip(tr("Artistas"), filter == 2, { filter = if (filter == 2) -1 else 2 })
+                }
+                AnimatedVisibility(visible = (discs.any { !it.isList } && filter == -1) || filter == 3, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                    SpotifyChip(tr("Álbumes"), filter == 3, { filter = if (filter == 3) -1 else 3 })
                 }
             }
         }
@@ -343,15 +356,25 @@ fun LibraryScreen(
 private fun LazyGridScope.entries(entries: List<LibraryEntry>, controller: PlayerController, library: LibraryState, actions: AppActions) {
     items(entries, key = { it.key }) { entry ->
         val onClick = { actions.openCollection(entry.collection) }
+        var menu by remember { mutableStateOf(false) }
+        val discMenu: @Composable () -> Unit = { (entry.collection as? MusicCollection.YtPlaylist)?.disc?.let { d ->
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = com.example.mussicbrave.ui.theme.DialogColor) {
+                androidx.compose.material3.DropdownMenuItem({ Text(tr("Quitar de Tu biblioteca"), color = Color.White) }, {
+                    menu = false; com.example.mussicbrave.Discs.remove(d); actions.notify(tr("Quitado de Tu biblioteca")) { com.example.mussicbrave.Discs.save(d) }
+                })
+            }
+        } }
         val onLong = entry.playlist?.let { p -> { actions.showPlaylistOptions(p) } }
             ?: (entry.collection as? MusicCollection.Folder)?.let { f -> { actions.showFolderOptions(Folders.Folder(f.id, f.name)) } }
+            ?: (entry.collection as? MusicCollection.Smart)?.let { s -> { com.example.mussicbrave.Smart.get(s.id)?.let { actions.editSmart(it) } ?: Unit } }
+            ?: (entry.collection as? MusicCollection.YtPlaylist)?.let { { menu = true } }
         if (gridMode) {
             Column(
                 Modifier
                     .animateItem()
                     .bounceCombinedClick(0.95f, onLongClick = onLong, onClick = onClick)
             ) {
-                EntryCover(entry, library, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
+                Box { EntryCover(entry, library, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp)); discMenu() }
                 Spacer(Modifier.height(6.dp))
                 Text(entry.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(entry.subtitle, color = SpotifyTextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -367,7 +390,7 @@ private fun LazyGridScope.entries(entries: List<LibraryEntry>, controller: Playe
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val isSource = controller.source == entry.collection.title && controller.currentSong != null
-                EntryCover(entry, library, Modifier.size(54.dp), RoundedCornerShape(12.dp))
+                Box { EntryCover(entry, library, Modifier.size(54.dp), RoundedCornerShape(12.dp)); discMenu() }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -443,9 +466,12 @@ private fun EntryCover(entry: LibraryEntry, library: LibraryState, modifier: Mod
         MusicCollection.Podcasts -> GradientCover(listOf(Color(0xFF6A3BA8), Color(0xFFB5479A)), Ico.Mic, modifier, shape)
         MusicCollection.Live -> GradientCover(listOf(Color(0xFF0F5C7A), Color(0xFF2BA6A0)), Ico.Radio, modifier, shape)
         is MusicCollection.Folder -> FolderCover(modifier, shape)
+        is MusicCollection.Smart -> com.example.mussicbrave.ui.SmartCover(modifier, shape)
+        MusicCollection.Local -> GradientCover(listOf(Color(0xFFB3541E), Color(0xFF6A3BA8)), Ico.MusicNote, modifier, shape)
         is MusicCollection.UserPlaylist -> MosaicCover(library.covers[entry.collection.id].orEmpty(), modifier, shape)
         is MusicCollection.Mix -> MixCover(entry.collection.category, modifier.clip(shape))
         is MusicCollection.Artist -> Artwork(entry.avatarUrl, modifier, CircleShape)
+        is MusicCollection.YtPlaylist -> Artwork(entry.avatarUrl, modifier, shape)
         else -> MosaicCover(emptyList(), modifier, shape)
     }
 }

@@ -30,6 +30,7 @@ object VoiceFinder {
         Ask.Kind.ANYTHING -> LibraryStore.liked.toList().ifEmpty { LibraryStore.history.toList() }.let { Found(Shuffle.songs(it), tr("Tus me gusta")) }
         Ask.Kind.LIKED -> Found(LibraryStore.liked.toList(), tr("Tus me gusta"))
         Ask.Kind.DOWNLOADS -> Found(Downloads.music.toList(), tr("Descargas"))
+        Ask.Kind.FILES -> Found(withContext(Dispatchers.IO) { LocalMusic.load() }, tr("Música de este PC"))
         Ask.Kind.RECENT -> Found(LibraryStore.history.toList(), tr("Recientes"))
         Ask.Kind.DISCOVER, Ask.Kind.RADAR -> Recommender.discovery?.let { Found(it.songs, it.title) }
         Ask.Kind.REPEAT -> Recommender.onRepeat?.let { Found(it.songs, it.title) }
@@ -56,6 +57,8 @@ object VoiceFinder {
     }
 
     private fun own(what: String, like: Float): Found? = playlist(what, like, LibraryStore.playlists.filter { it.songs.isNotEmpty() })?.let { Found(it.songs, it.name) }
+        // Y las que se llenan solas, que no están guardadas como las demás
+        ?: Smart.all.let { all -> playlist(what, like, all.mapIndexed { i, r -> Playlist(i.toLong(), r.name, emptyList()) })?.let { all[it.id.toInt()] } }?.let { r -> com.agomm.music.ui.smartSongs(r).takeIf { it.isNotEmpty() }?.let { Found(it, r.name) } }
 
     /** Una playlist tuya. [like]: lo que se tiene que parecer el nombre; con 1, el mismo. */
     fun playlist(what: String, like: Float = .6f, lists: List<Playlist> = LibraryStore.playlists.toList()): Playlist? {

@@ -90,7 +90,7 @@ object Backup {
         val inside = Folders.placed(); val where = JSONObject(); val pinned = JSONObject(); val faces = JSONObject(); val abouts = JSONObject()
         PlaylistDatabaseHelper(context).run { uids(getAllPlaylists().map { it.id }) }.forEach { (id, uid) -> inside[uid]?.let { where.put(id.toString(), it) }; if (Pins.has(uid)) pinned.put(id.toString(), true); Faces.of(uid)?.let { faces.put(id.toString(), it) }; Notes.ofList(uid)?.let { abouts.put(id.toString(), it) } }
         root.put("folders", JSONObject().apply { Folders.all.forEach { put(it.id, it.name) } }).put("placed", where).put("pinned", pinned).put("faces", faces).put("abouts", abouts)
-        root.put("marks", Extras.pack(Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION))
+        root.put("marks", Extras.pack(Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION, Extras.SMART, Extras.DISC))
 
         return root.toString() to Summary(counts["playlists"] ?: 0, counts["liked_songs"] ?: 0, counts["play_events"] ?: 0)
     }
@@ -264,7 +264,7 @@ object Backup {
                 root.optJSONObject("abouts")?.optString(id.toString())?.ifEmpty { null }?.let { Notes.set(Notes.key(uid), it) }
             }
         }
-        root.optJSONObject("marks")?.let { Extras.unpack(it, true, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION) }
+        root.optJSONObject("marks")?.let { Extras.unpack(it, true, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION, Extras.SMART, Extras.DISC) }
         // Las recomendaciones guardadas eran de la biblioteca anterior: se recalculan
         File(context.filesDir, "home_recs.json").delete()
         val t = root.optJSONObject("tables")

@@ -88,7 +88,7 @@ fun TastingStage(t: Tasting, online: () -> Boolean, pager: PagerState, sound: Ye
             if (t.loading) tr("Buscando música nueva para ti…") else tr("Ahora mismo no hay canciones nuevas. Mira si tienes internet o escucha un poco más de música."),
             color = Faint, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp)
         )
-        VerticalPager(pager, Modifier.fillMaxSize(), key = { t.songs.getOrNull(it)?.id ?: "p$it" }) { i ->
+        else VerticalPager(pager, Modifier.fillMaxSize(), key = { t.songs.getOrNull(it)?.id ?: "p$it" }) { i ->
             val s = t.songs.getOrNull(i) ?: return@VerticalPager
             BoxWithConstraints(Modifier.fillMaxSize().padding(top = 58.dp, bottom = 22.dp)) {
                 val side = minOf(maxWidth * 0.8f, maxHeight - 290.dp, 420.dp).coerceAtLeast(140.dp)

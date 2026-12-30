@@ -60,7 +60,24 @@ private sealed class Jump(val title: String, val subtitle: String, val image: St
     class ToPlaylist(val p: Playlist) : Jump(p.name, tr("Playlist · ") + songsLabel(p.songs.size), p.songs.firstOrNull()?.thumbnailUrl)
     class ToSong(val s: Song, val source: String) : Jump(s.title, tr("Canción · ") + s.artist, s.thumbnailUrl)
     class ToArtist(val a: RelatedArtist) : Jump(a.name, tr("Artista"), a.thumbnailUrl)
+    /** Un álbum, una emisora, un pódcast, una sección…: [icon] si no tiene portada. */
+    class To(title: String, subtitle: String, image: String?, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val go: () -> Unit) : Jump(title, subtitle, image)
     class Search(val q: String) : Jump(tr("Buscar «{0}»", q), tr("En YouTube Music"), null)
+}
+
+/** Lo demás a lo que se puede saltar: lo guardado que no son canciones y las secciones. */
+private fun others(t: String): List<Jump> {
+    fun <T> List<T>.fit(n: Int, name: (T) -> String) = filter { SongList.matches(t, name(it)) }.take(n)
+    val sections = listOf(
+        Triple(tr("Tus me gusta"), Ico.Favorite, Screen.Liked), Triple(tr("Descargas"), Ico.DownloadForOffline, Screen.Downloads), Triple(tr("Escuchado recientemente"), Ico.History, Screen.History),
+        Triple(tr("Pódcasts"), Ico.Mic, Screen.Podcasts), Triple(tr("Radio en directo"), Ico.Radio, Screen.Radio), Triple(tr("Amigos"), Ico.Person, Screen.Friends), Triple("Jam", Ico.Group, Screen.Jam),
+        Triple(tr("Tu resumen"), Ico.Insights, Screen.Stats), Triple(tr("Música de este PC"), Ico.MusicNote, Screen.Files), Triple(tr("Ajustes"), Ico.Settings, Screen.Settings)
+    )
+    return com.agomm.music.Discs.all.filter { SongList.matches(t, it.name, it.artist) }.take(3).map { d -> Jump.To(d.name, d.about, d.cover, Ico.Album) { Nav.go(Screen.AlbumView(d.src, d.name, d.cover, d.artist)) } } +
+        com.agomm.music.Smart.all.fit(3) { it.name }.map { r -> Jump.To(r.name, tr("Playlist inteligente"), null, Ico.AutoAwesome) { Nav.go(Screen.SmartView(r.id)) } } +
+        com.agomm.music.Stations.mine.fit(3) { it.song.title }.map { s -> Jump.To(s.song.title, tr("Radio en directo"), s.song.thumbnailUrl, Ico.Radio) { Player.playStation(com.agomm.music.Stations.mine, s) } } +
+        com.agomm.music.Podcasts.followed.fit(3) { it.name }.map { p -> Jump.To(p.name, tr("Pódcast"), p.cover, Ico.Mic) { Nav.go(Screen.Show(p)) } } +
+        sections.fit(3) { it.first }.map { (name, icon, to) -> Jump.To(name, tr("Ir a esta sección"), null, icon) { Nav.go(to) } }
 }
 
 /** Ctrl+K: saltar a cualquier cosa de tu biblioteca escribiendo unas letras. */
@@ -81,7 +98,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
                 .distinctBy { it.first.id }
             val matching = pool.filter { (s, _) -> SongList.matches(t, s.title, s.artist) }
             val songs = matching.take(6).map { (s, src) -> Jump.ToSong(s, src) }
-            pls + arts + songs + Jump.Search(q.trim())
+            pls + arts + others(t) + songs + Jump.Search(q.trim())
         }
     }
     fun open(j: Jump) {
@@ -90,6 +107,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
             is Jump.ToPlaylist -> Nav.go(Screen.PlaylistView(j.p.id))
             is Jump.ToSong -> Player.play(listOf(j.s), source = j.source) // solo la elegida; después sigue su radio
             is Jump.ToArtist -> Nav.go(Screen.ArtistView(j.a.channelId, j.a.name))
+            is Jump.To -> j.go()
             is Jump.Search -> { Nav.searchQuery = j.q; Nav.go(Screen.Search) }
         }
     }
@@ -114,7 +132,7 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
                 Icon(Ico.Search, null, tint = TextSub)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
-                    if (q.isEmpty()) Text(tr("Ir a una playlist, canción o artista…"), color = TextSub)
+                    if (q.isEmpty()) Text(tr("Ir a una playlist, álbum, artista, emisora…"), color = TextSub)
                     BasicTextField(
                         q, { q = it; sel = 0 }, singleLine = true,
                         textStyle = TextStyle(color = TextMain, fontSize = 16.sp),
@@ -136,6 +154,8 @@ fun QuickSwitcher(onDismiss: () -> Unit) {
                             Box(Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Green.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                                 Icon(Ico.Search, null, tint = Green)
                             }
+                        } else if (j is Jump.To && j.image.isNullOrEmpty()) {
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.09f)), contentAlignment = Alignment.Center) { j.icon?.let { Icon(it, null, tint = TextMain, modifier = Modifier.size(22.dp)) } }
                         } else Thumb(j.image, Modifier.size(44.dp), if (j is Jump.ToArtist) 22.dp else 6.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {

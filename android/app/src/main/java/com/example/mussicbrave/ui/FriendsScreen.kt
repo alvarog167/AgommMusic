@@ -95,9 +95,7 @@ fun FriendsNews(tell: (String) -> Unit) {
     LaunchedEffect(owner, email) {
         if (email == null) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            withContext(Dispatchers.IO) { Friends.refresh() }
-            // Sin amigos ni solicitudes no hace falta seguir preguntando
-            while (true) { delay(90_000); if (Friends.list.isNotEmpty() || Friends.sent.isNotEmpty()) withContext(Dispatchers.IO) { Friends.look() } }
+            Friends.watch(false)
         }
     }
     LaunchedEffect(Friends.news) { Friends.news?.let { Friends.news = null; tell(it) } }
@@ -122,9 +120,8 @@ fun FriendsScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(said) { if (said != null) { delay(4_000); said = null } }
-    LaunchedEffect(Unit) {
-        while (true) { error = withContext(Dispatchers.IO) { Friends.refresh() }.takeIf { !Friends.loaded || it == null }; delay(30_000) }
-    }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { Friends.watch(true) { error = it } } }
     LaunchedEffect(Friends.box) { delay(1_500); withContext(Dispatchers.IO) { Friends.saw() } }
     fun run(ok: String? = null, work: () -> String?) {
         busy = true; error = null
@@ -149,6 +146,7 @@ fun FriendsScreen(
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(if (inside) Ico.ArrowBack else Ico.KeyboardArrowDown, if (inside) tr("Atrás") else tr("Cerrar")) { if (inside) back() else onDismiss() }
                 Spacer(Modifier.weight(1f))
+                if (!inside && Names.user.isNotEmpty()) RoundIcon(Ico.Refresh, tr("Poner al día")) { if (!busy) run { Friends.again() } }
                 if (!inside && Names.user.isNotEmpty()) RoundIcon(Ico.GroupAdd, tr("Añadir a un amigo")) { error = null; adding = true }
             }
             when {

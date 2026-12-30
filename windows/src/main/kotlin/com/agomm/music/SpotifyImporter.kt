@@ -381,7 +381,10 @@ object SpotifyImporter {
     }
 
     /** Primero YouTube Music (rápido y fiable); si no encaja nada, YouTube normal. */
-    private suspend fun findSong(track: SpotifyTrack): Song? {
+    /** Solo si es esa seguro: para el historial, mejor ninguna que otra parecida. */
+    suspend fun findSure(title: String, artist: String): Song? = findSong(SpotifyTrack(title, artist, 0), sure = true)
+
+    private suspend fun findSong(track: SpotifyTrack, sure: Boolean = false): Song? {
         val primary = primaryArtist(track.artist)
         val query = "$primary ${track.title}".trim()
         val nTitle = normalize(track.title.substringBefore(" - ").substringBefore(" ("))
@@ -412,6 +415,7 @@ object SpotifyImporter {
             ?.takeIf { it.second >= 4.0 }
             ?.let { return it.first.song.copy(title = track.title, artist = track.artist.ifBlank { it.first.song.artist }) }
 
+        if (sure) return null
         // Plan B: YouTube normal (versiones que no están en YouTube Music)
         var candidates = YouTubeSearch.candidates(query)
         var attempt = 0

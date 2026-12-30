@@ -77,6 +77,10 @@ internal fun FolderMenu(open: Boolean, playlistId: Long, /** Desde fuera de la p
         com.agomm.music.Origins.of(uid)?.takeIf { LibraryStore.shareInfo(playlistId) == null }?.let { from ->
             MenuLine(Ico.Autorenew, tr("Traer lo nuevo de su enlace")) { onDismiss(); Nav.importLink = from; Nav.showImport = true }
         }
+        if (list != null) MenuLine(Ico.ContentCopy, tr("Hacer una copia")) {
+            onDismiss(); val name = tr("{0} (copia)", list.name); val id = LibraryStore.createPlaylist(name); LibraryStore.addManyToPlaylist(id, list.songs)
+            Nav.offer(tr("Hecha: «{0}»", name), tr("Abrir")) { Nav.go(Screen.PlaylistView(id)) }
+        }
         MenuLine(Ico.SaveAlt, tr("Guardar en un archivo")) { onDismiss(); LibraryStore.playlist(playlistId)?.let { saveList(it.name, it.songs) } }
         androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.08f))
         Text(tr("Mover a una carpeta"), color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
@@ -92,7 +96,7 @@ internal fun FolderMenu(open: Boolean, playlistId: Long, /** Desde fuera de la p
 
 /** Que lo que se añada a esa lista se descargue solo. */
 @Composable
-private fun KeepLine(list: String, songs: List<com.agomm.music.Song>, onDismiss: () -> Unit) {
+internal fun KeepLine(list: String, songs: List<com.agomm.music.Song>, onDismiss: () -> Unit) {
     val kept = list in com.agomm.music.KeepNew.on
     MenuLine(Ico.DownloadForOffline, if (kept) tr("Dejar de descargar lo que se añada") else tr("Tenerla siempre descargada"), if (kept) Green else TextMain) {
         onDismiss(); com.agomm.music.Downloads.keep(list, songs, !kept)

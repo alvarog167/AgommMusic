@@ -512,6 +512,20 @@ fun HomeScreen(
                 }
             }
 
+            val discs = com.example.mussicbrave.Discs.all.take(15)
+            if (discs.isNotEmpty() && HomeRows.shows("discs")) {
+                item(key = "discs-title") { SectionTitle(tr("Tus álbumes")) }
+                item(key = "discs") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(discs, key = { _, d -> d.id }) { _, d ->
+                            AlbumCard(title = d.name, subtitle = d.artist, size = 128.dp, onClick = { actions.openCollection(MusicCollection.YtPlaylist(d.src, d.name, d.cover, "", d.artist)) }) {
+                                Artwork(d.cover, Modifier.fillMaxSize(), RoundedCornerShape(6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
             if (history.isNotEmpty() && HomeRows.shows("recent")) {
                 item(key = "recent-title") { SectionTitle(tr("Escuchado recientemente")) }
                 item(key = "recent") {

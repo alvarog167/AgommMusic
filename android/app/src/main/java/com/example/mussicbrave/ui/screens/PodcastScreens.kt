@@ -110,13 +110,13 @@ fun PodcastsScreen(controller: PlayerController, actions: AppActions, bottomPadd
         if (query.isNotBlank()) when {
             list == null -> Waiting()
             list.isEmpty() -> Message(if (failed) tr("Sin conexión. Prueba otra vez.") else tr("No hemos encontrado nada para «{0}»", query.trim()), if (failed) ({ retry++ }) else null)
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) { items(list, { it.id }) { ShowRow(it) { open(it) } } }
+            else -> LazyColumn(Modifier.fillMaxSize(), com.example.mussicbrave.ui.rememberPlace(), contentPadding = PaddingValues(bottom = bottomPadding)) { items(list, { it.id }) { ShowRow(it) { open(it) } } }
         } else {
             val started = Podcasts.started; val followed = Podcasts.followed; val news = Podcasts.news
             val saved = LocalDownloadedIds.current
             val kept = Podcasts.kept.values.filter { it.song.id in saved }.sortedByDescending { it.on }
             val across = columns(2, 210)
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+            LazyColumn(Modifier.fillMaxSize(), com.example.mussicbrave.ui.rememberPlace(), contentPadding = PaddingValues(bottom = bottomPadding)) {
                 if (started.isNotEmpty()) {
                     item { Head(tr("Seguir escuchando")) }
                     item {
@@ -254,7 +254,7 @@ fun ShowScreen(podcast: Podcast, controller: PlayerController, actions: AppActio
         if (p == null) failed = true else { episodes.clear(); episodes += p.episodes.distinctBy { it.song.id }; next = p.next; page = p }
     }
     LaunchedEffect(Unit) { com.example.mussicbrave.Extras.refresh() }
-    val list = rememberLazyListState()
+    val list = com.example.mussicbrave.ui.rememberPlace()
     val nearEnd by remember { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 8 } }
     var stuck by remember(podcast.id) { mutableStateOf(false) }
     // «Desde el primero»: hacen falta todos, así que se piden enteros, sin prisa

@@ -142,7 +142,7 @@ class PlaybackService : MediaLibraryService() {
         live = player
         val shown = CarPlayer(player)
         scope.launch { androidx.compose.runtime.snapshotFlow { Stations.now?.text }.collect(shown::air) }
-        carNote = { title, below -> if (title == null || mediaSession?.connectedControllers?.any { it.packageName in CARS } == true) shown.note(title, below) }
+        carNote = { title, below -> if (title == null || mediaSession?.connectedControllers?.any { it.packageName in CARS } == true) shown.note(title, below, if (title == null) null else CarArt.bubble(when { Assistant.state == Assistant.State.LISTENING -> "listens"; Assistant.says.isEmpty() -> "thinks"; else -> "talks" })) }
 
         // Igualar volumen entre canciones (activado por defecto, como en Spotify)
         obey(KEY_LEVEL_VOLUME)
@@ -763,7 +763,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         private fun tellEpisode(id: String?, at: Long, length: Long, ended: Boolean = false) {
-            if (id == null) return
+            if (id == null || com.example.mussicbrave.LocalMusic.isOne(id)) return
             if (Podcasts.isEpisode(id)) Podcasts.tell(id, at, length.coerceAtLeast(0), ended)
             else if (com.example.mussicbrave.Jam.room == null) com.example.mussicbrave.LongMixes.tell(id, at, length, ended)
         }
@@ -795,7 +795,7 @@ class PlaybackService : MediaLibraryService() {
             trackedSong = null
             listenedMs = 0L
             if (listened < 3_000 && !completed) return // la pasaste sin llegar a oírla: no dice nada
-            if (Podcasts.isEpisode(song.id)) return // un pódcast no dice qué música te gusta
+            if (Podcasts.isEpisode(song.id) || com.example.mussicbrave.LocalMusic.isOne(song.id)) return // un pódcast no dice qué música te gusta
             if (privateSession) return // sesión privada: no aprendemos nada de esta escucha
             // Saltada = la cambiaste antes de 30 s y sin haber oído la mitad
             val skipped = !completed && listened < 30_000 && (duration <= 0 || listened < duration / 2)
@@ -843,7 +843,7 @@ class PlaybackService : MediaLibraryService() {
             listenedMs = 0L
             playingSince = 0L
             if (player.isPlaying) startClock()
-            com.example.mussicbrave.Friends.playing(mediaItem?.toSong()?.takeIf { player.playWhenReady && !privateSession && !Podcasts.isEpisode(it.id) })
+            com.example.mussicbrave.Friends.playing(mediaItem?.toSong()?.takeIf { !com.example.mussicbrave.LocalMusic.isOne(it.id) && player.playWhenReady && !privateSession && !Podcasts.isEpisode(it.id) })
             Practice.playing(mediaItem?.mediaId)
             // Un episodio sigue por donde lo dejaste, y a la velocidad de los pódcasts
             val episode = Podcasts.isEpisode(mediaItem?.mediaId)
@@ -855,7 +855,7 @@ class PlaybackService : MediaLibraryService() {
                 db.addToHistory(it)
                 PlaybackEvents.notifyCarLibraryChanged() // "Recientes" en el coche
             }
-            com.example.mussicbrave.Jam.playing(mediaItem?.toSong()?.takeIf { !Stations.isOne(it.id) }, player.playWhenReady)
+            com.example.mussicbrave.Jam.playing(mediaItem?.toSong()?.takeIf { !com.example.mussicbrave.LocalMusic.isOne(it.id) && !Stations.isOne(it.id) }, player.playWhenReady)
             updateLikeButton()
             carQueueChanged()
             WidgetUpdater.update(this@PlaybackService, mediaItem?.toSong(), player.playWhenReady)
@@ -866,7 +866,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) com.example.mussicbrave.Friends.playing(player.currentMediaItem?.toSong()?.takeIf { !privateSession && !Podcasts.isEpisode(it.id) })
+            if (isPlaying) com.example.mussicbrave.Friends.playing(player.currentMediaItem?.toSong()?.takeIf { !com.example.mussicbrave.LocalMusic.isOne(it.id) && !privateSession && !Podcasts.isEpisode(it.id) })
             // Con música sonando también llegan al momento los cambios hechos en el PC
             com.example.mussicbrave.PcLink.live(this@PlaybackService, "music", isPlaying)
             EarService.live?.played()
@@ -883,7 +883,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            com.example.mussicbrave.Jam.playing(player.currentMediaItem?.toSong()?.takeIf { !Stations.isOne(it.id) }, playWhenReady)
+            com.example.mussicbrave.Jam.playing(player.currentMediaItem?.toSong()?.takeIf { !com.example.mussicbrave.LocalMusic.isOne(it.id) && !Stations.isOne(it.id) }, playWhenReady)
             WidgetUpdater.update(this@PlaybackService, player.currentMediaItem?.toSong(), playWhenReady)
             // El temporizador "al acabar la canción" ya ha cumplido su función
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
@@ -961,6 +961,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlayerError(error: PlaybackException) {
             val currentId = player.currentMediaItem?.mediaId
             if (Stations.isOne(currentId)) return radioFailed(currentId!!)
+            // Un archivo que ya no está o no se entiende: no hay otro sitio de donde sacarlo
+            if (com.example.mussicbrave.LocalMusic.isOne(currentId)) { if (player.hasNextMediaItem() && player.playWhenReady) { player.seekToNextMediaItem(); player.prepare() } else NoSignal.notice.value = tr("Ese archivo ya no está o no se puede abrir"); return }
             player.currentMediaItem?.let { StreamResolver.know(it.toSong()) }
             // Ha fallado el audio del videoclip: sigue la canción con el suyo
             player.currentMediaItem?.clip?.let { clip ->
@@ -1011,7 +1013,7 @@ class PlaybackService : MediaLibraryService() {
         /** Al llegar a la última canción de la cola añadimos canciones parecidas, como el autoplay de Spotify. */
         private fun maybeAutoplay() {
             val current = player.currentMediaItem ?: return
-            if (!autoplayEnabled || player.repeatMode == Player.REPEAT_MODE_ALL || !isLastTurn() || Podcasts.isEpisode(current.mediaId)) return
+            if (!autoplayEnabled || player.repeatMode == Player.REPEAT_MODE_ALL || !isLastTurn() || Podcasts.isEpisode(current.mediaId) || com.example.mussicbrave.LocalMusic.isOne(current.mediaId)) return
             val seedId = current.mediaId
             val seed = current.toSong()
             scope.launch {
@@ -1403,7 +1405,7 @@ class PlaybackService : MediaLibraryService() {
 
 fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
     .setMediaId(id)
-    .apply { val s = if (Stations.isOne(id)) Stations.known(id) else null; if (s == null) setUri("${PlaybackService.YT_SCHEME}:$id") else { setUri(s.url); if (s.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) } }
+    .apply { val s = if (Stations.isOne(id)) Stations.known(id) else null; if (com.example.mussicbrave.LocalMusic.isOne(id)) setUri(com.example.mussicbrave.LocalMusic.uri(id)) else if (s == null) setUri("${PlaybackService.YT_SCHEME}:$id") else { setUri(s.url); if (s.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) } }
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)
@@ -1426,7 +1428,7 @@ fun MediaItem.onlyBest(): MediaItem = buildUpon().setMediaMetadata(mediaMetadata
 fun MediaItem.cut(total: Long): Cuts.Cut? = if (best) com.example.mussicbrave.Best.cut(mediaId, total) else Cuts.of(mediaId)
 
 /** La misma canción (mismo id, misma ficha), pero sonando con el audio de [clip]; null = el suyo. */
-fun MediaItem.withClip(clip: String?): MediaItem = if (Stations.isOne(mediaId)) this else buildUpon()
+fun MediaItem.withClip(clip: String?): MediaItem = if (Stations.isOne(mediaId) || com.example.mussicbrave.LocalMusic.isOne(mediaId)) this else buildUpon()
     .setUri("${PlaybackService.YT_SCHEME}:${clip ?: mediaId}")
     .setMediaMetadata(mediaMetadata.buildUpon().setExtras(Bundle().apply { if (clip != null) putString(PlaybackService.KEY_CLIP, clip) }).build())
     .build()
@@ -1445,18 +1447,19 @@ fun MediaItem.toSong(): Song = Song(
 @OptIn(UnstableApi::class)
 private class SquareArtworkLoader(private val delegate: BitmapLoader) : BitmapLoader {
     override fun supportsMimeType(mimeType: String) = delegate.supportsMimeType(mimeType)
-    override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = crop(delegate.decodeBitmap(data))
+    override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = square(delegate.decodeBitmap(data))
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
         // Las de ArtworkProvider ya vienen cuadradas y sin franjas
-        return delegate.loadBitmap(uri).let { if (uri.authority == ArtworkProvider.AUTHORITY) it else crop(it) }
+        return delegate.loadBitmap(uri).let { if (uri.authority == ArtworkProvider.AUTHORITY) it else square(it) }
     }
 
-    private fun crop(future: ListenableFuture<Bitmap>): ListenableFuture<Bitmap> =
+    private fun square(future: ListenableFuture<Bitmap>): ListenableFuture<Bitmap> =
         Futures.transform(future, { bitmap ->
-            val contentHeight = minOf(bitmap.height, bitmap.width * 9 / 16)
-            val side = minOf(bitmap.width, contentHeight)
-            val left = (bitmap.width - side) / 2
-            val top = (bitmap.height - side) / 2
-            Bitmap.createBitmap(bitmap, left, top, side, side)
+            val w = bitmap.width; val h = bitmap.height; val side = maxOf(w, h)
+            // Lo que no es de YouTube no lleva franjas: el logotipo de una emisora o la portada de un archivo tuyo, enteros
+            if (side - minOf(w, h) <= side / 20) bitmap
+            else Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { out ->
+                android.graphics.Canvas(out).run { drawColor(android.graphics.Color.WHITE); drawBitmap(bitmap, (side - w) / 2f, (side - h) / 2f, null) }
+            }
         }, MoreExecutors.directExecutor())
 }

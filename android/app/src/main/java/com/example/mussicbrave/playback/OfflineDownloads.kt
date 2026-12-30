@@ -250,7 +250,7 @@ object OfflineDownloads {
         val db = com.example.mussicbrave.PlaylistDatabaseHelper(c)
         val lists = db.uids(db.getAllPlaylists().map { it.id }).entries.associate { it.value to it.key }
         for (list in keep.on) {
-            val songs = if (list == com.example.mussicbrave.KeepNew.LIKED) db.getLikedSongs() else db.getSongsForPlaylist(lists[list] ?: continue)
+            val songs = if (list == com.example.mussicbrave.KeepNew.LIKED) db.getLikedSongs() else com.example.mussicbrave.Smart.kept(list)?.let { com.example.mussicbrave.ui.smartSongs(it, db) } ?: db.getSongsForPlaylist(lists[list] ?: continue)
             val fresh = keep.fresh(list, songs) { it.id }.ifEmpty { continue }
             enqueue(fresh.filter { !isDownloaded(it.id) })
             keep.done(list, fresh.map { it.id })
@@ -270,7 +270,7 @@ object OfflineDownloads {
     }
 
     private fun add(songs: List<Song>) {
-        val nuevas = songs.filter { it.id !in _downloaded.value && it.id !in _pending.value }
+        val nuevas = songs.filter { !com.example.mussicbrave.LocalMusic.isOne(it.id) && it.id !in _downloaded.value && it.id !in _pending.value }
         if (nuevas.isEmpty()) return
         nuevas.forEach { song ->
             attempts.remove(song.id)

@@ -52,6 +52,8 @@ class OrdenesVivoTest {
                     say("who wrote this song") { "Freddie Mercury" in it.say + it.show }
                     say("who produced it") { "Roy Thomas Baker" in it.say + it.show }
                     say("what album is this") { "Night At The Opera" in it.say + it.show }
+                    say("save this album") { it.ok && Discs.all.any { d -> "Night At The Opera" in d.name && "googleusercontent" in d.cover.orEmpty() } }; say("add the album to my library") { it.ok && ("already" in it.say || "ya estaba" in it.say) }
+                    Discs.all.filter { "Night At The Opera" in it.name }.forEach(Discs::remove)
                     fun quiet() = Practice.state.value?.quiet == true
                     val id = player.currentMediaItem!!.mediaId; fun key() = Practice.state.value?.tone ?: 0
                     say("raise the key") { it.ok && key() == 1 }; say("a higher key") { key() == 2 }; say("undo") { key() == 1 }; say("original key") { it.ok && key() == 0 }

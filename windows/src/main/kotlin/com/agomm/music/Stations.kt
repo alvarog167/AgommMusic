@@ -123,8 +123,17 @@ object Stations {
 
     private val adverts = Regex("(?i)\\b(publicidad|anuncio|advert|commercial|spot ?block|promo|jingle|cu[nñ]a|unknown|desconocid[oa]|www\\.|https?:)|\\.(com|es|net|fm)\\b")
 
+    /** Algunas emisoras escriben los signos como en una web: «Pa ti toa &lt;3», «Simon &amp; Garfunkel», «Don&#39;t». */
+    private fun plainMarks(s: String): String = if ('&' !in s) s else marks.replace(s.replace("&amp;", "&", true)) { m ->
+        when (val n = m.groupValues[1].lowercase()) {
+            "amp" -> "&"; "lt" -> "<"; "gt" -> ">"; "quot" -> "\""; "apos" -> "'"; "nbsp" -> " "
+            else -> (if (n.startsWith("#x")) n.drop(2).toIntOrNull(16) else n.drop(1).toIntOrNull())?.takeIf { it in 32..0xFFFF }?.toChar()?.toString() ?: m.value
+        }
+    }
+    private val marks = Regex("&(amp|lt|gt|quot|apos|nbsp|#\\d{2,5}|#x[0-9a-f]{2,4});", RegexOption.IGNORE_CASE)
+
     internal fun song(station: String, raw: String?, at: Long): Aired? {
-        val t = raw?.replace('_', ' ')?.replace(Regex("\\s+"), " ")?.trim(' ', '-', '–', '"', '\'')?.takeIf { it.length in 5..160 } ?: return null
+        val t = raw?.let(::plainMarks)?.replace('_', ' ')?.replace(Regex("\\s+"), " ")?.trim(' ', '-', '–', '"', '\'')?.takeIf { it.length in 5..160 } ?: return null
         if (adverts.containsMatchIn(t)) return null
         val at2 = Regex(" [-–—|] ").find(t) ?: return null // sin separar no se sabe si es una canción o el programa
         val artist = t.substring(0, at2.range.first).trim(); val title = t.substring(at2.range.last + 1).trim()

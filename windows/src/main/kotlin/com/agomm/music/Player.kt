@@ -642,7 +642,7 @@ object Player {
                     scope.launch { isLoading = false }
                 }
                 if (autoPlay) fx { p.play() }
-                file.setLastModified(System.currentTimeMillis())
+                if (!LocalMusic.owns(file)) file.setLastModified(System.currentTimeMillis())
                 if (!Settings.privateSession && !Podcasts.isEpisode(song.id)) LibraryStore.recordPlay(song)
                 if (autoPlay) notifySong(song)
                 heardIds += song.id
@@ -653,8 +653,9 @@ object Player {
                 throw e
             } catch (e: Exception) {
                 e.printStackTrace()
-                if (!withContext(Dispatchers.IO) { Online.check() }) return@launch waitForNet(song, autoPlay)
-                CrashReport.noSound(song.id, e)
+                val mine = LocalMusic.isOne(song.id)
+                if (!mine && !withContext(Dispatchers.IO) { Online.check() }) return@launch waitForNet(song, autoPlay)
+                if (!mine) CrashReport.noSound(song.id, e)
                 isLoading = false
                 Nav.toast("«" + song.title + tr("» no está disponible"))
                 delay(1200)
@@ -751,7 +752,7 @@ object Player {
     }
 
     /** El audio de una canción si ya está en el PC (descargada o en la caché). */
-    internal fun onDisk(id: String): File? = Downloads.fileFor(id) ?: File(AppDirs.audio, "$id.m4a").takeIf { it.exists() && it.length() > 10_000 }
+    internal fun onDisk(id: String): File? = if (LocalMusic.isOne(id)) LocalMusic.file(id) else Downloads.fileFor(id) ?: File(AppDirs.audio, "$id.m4a").takeIf { it.exists() && it.length() > 10_000 }
 
     private fun attach(p: MediaPlayer, file: File) {
         fx { configureEq(p) }
@@ -759,7 +760,7 @@ object Player {
         p.setOnError {
             scope.launch {
                 if (player !== p) return@launch
-                file.delete()
+                if (!LocalMusic.owns(file)) file.delete() // los tuyos no se tocan
                 if (clip != null) useSong() else { Nav.toast(tr("No se ha podido reproducir")); next() }
             }
         }
@@ -845,7 +846,7 @@ object Player {
             p.volume = 0.0
             var waited = 0
             while (p.status == MediaPlayer.Status.UNKNOWN && p.error == null && waited < 5000) { delay(20); waited += 20 }
-            if (p.error != null || p.status == MediaPlayer.Status.UNKNOWN) { file.delete(); return false }
+            if (p.error != null || p.status == MediaPlayer.Status.UNKNOWN) { if (!LocalMusic.owns(file)) file.delete(); return false }
             // Si el otro ya ha terminado a estas alturas, sus últimos segundos
             val total = p.totalDuration.toMillis().toLong()
             fun target() = positionMs.coerceAtMost((total - 10_000).coerceAtLeast(0))
@@ -1049,7 +1050,7 @@ object Player {
     /** Al acabar la cola, sigue con canciones parecidas (como en el móvil). */
     private fun autoplayRadio() {
         val seed = current ?: return
-        if (!Settings.autoplay || Podcasts.isEpisode(seed.id)) {
+        if (!Settings.autoplay || Podcasts.isEpisode(seed.id) || LocalMusic.isOne(seed.id)) {
             isPlaying = false
             player?.let { p -> fx { p.pause() } }
             return
@@ -1077,6 +1078,7 @@ object Player {
 
     private suspend fun audioFile(song: Song): File {
         onDisk(song.id)?.let { return it }
+        if (LocalMusic.isOne(song.id)) { withContext(Dispatchers.IO) { LocalMusic.load() }; return LocalMusic.file(song.id) ?: throw java.io.IOException(tr("Ese archivo ya no está")) }
         val file = File(AppDirs.audio, song.id + ".m4a")
         val job = resolving.getOrPut(song.id) {
             scope.async(Dispatchers.IO) {
@@ -1123,6 +1125,7 @@ object Player {
     fun streamUrlFor(videoId: String): String = streamUrl(videoId)
 
     private fun streamUrl(videoId: String): String {
+        if (LocalMusic.isOne(videoId)) throw java.io.IOException("es un archivo de este PC")
         if (SoundCloud.isOne(videoId)) throw java.io.IOException("de SoundCloud: no hay una dirección única")
         val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         ex.fetchPage()

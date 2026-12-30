@@ -1,5 +1,7 @@
 package com.agomm.music
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.agomm.music.Ask.Kind
 import com.agomm.music.ui.Nav
 import com.agomm.music.ui.Screen
@@ -65,6 +67,11 @@ object VoiceOrders {
         if (a.kind == Kind.LIKE && a.what == "station") {
             if (s == null) return nothing
             return if (Stations.isMine(s.id)) Reply(true, tr("Ya estaba en tus emisoras")) else { LibraryStore.toggleLike(s); Reply(true, tr("Guardada en tus emisoras")) }
+        }
+        if (a.kind == Kind.LIKE && a.what == "album" && s == null) {
+            val on = song ?: return nothing
+            val d = withContext(Dispatchers.IO) { runCatching { YouTubeMusic.about(on) }.getOrNull() }?.let { Discs.Disc(it.albumId, it.album, on.artist, withContext(Dispatchers.IO) { YouTubeMusic.albumTracks(it.albumId) }.firstOrNull()?.song?.thumbnailUrl ?: on.thumbnailUrl) } ?: return Reply(false, tr("No sé de qué disco es"))
+            return if (withContext(Dispatchers.Main) { Discs.has(d) }) Reply(true, tr("«{0}» ya estaba en Tu biblioteca", d.name)) else { withContext(Dispatchers.Main) { Discs.save(d) }; Reply(true, tr("Guardado: «{0}»", d.name)) }
         }
         if (s != null && (a.kind in LIVE || a.kind == Kind.TIMER && a.what in setOf("end", "songs", "chapter"))) return Reply(false, tr("La radio es en directo: eso no se puede"))
         val about = s != null && when (a.kind) {

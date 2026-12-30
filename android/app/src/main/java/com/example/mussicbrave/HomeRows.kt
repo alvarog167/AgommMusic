@@ -17,12 +17,12 @@ object HomeRows {
         "mixes" to tr("Hecho para ti"), "stats" to tr("Tu resumen"), "friends" to tr("Amigos"), "together" to tr("Jam y Blend"),
         "tasting" to tr("Música nueva, por el estribillo"), "quiz" to tr("Adivina la canción"), "started" to tr("Seguir escuchando"), "stations" to tr("Tus emisoras"),
         "recent" to tr("Escuchado recientemente"), "because" to tr("Porque escuchaste…"), "artists" to tr("Tus artistas favoritos"),
-        "recs" to tr("Recomendado para ti"), "similar" to tr("Lo que escuchan otros fans"), "playlists" to tr("Tus playlists"), "genres" to tr("Explora géneros")
+        "recs" to tr("Recomendado para ti"), "similar" to tr("Lo que escuchan otros fans"), "playlists" to tr("Tus playlists"), "genres" to tr("Explora géneros"), "discs" to tr("Tus álbumes")
     )
     val desktop: List<Pair<String, String>> get() = listOf(
         "mixes" to tr("Hecho para ti"), "tasting" to tr("Música nueva, por el estribillo"), "quiz" to tr("Adivina la canción"), "because" to tr("Porque escuchaste…"),
         "similar" to tr("Artistas que te pueden gustar"), "latest" to tr("Lo último de tus artistas"), "artists" to tr("Tus artistas"), "again" to tr("Volver a escuchar"),
-        "started" to tr("Seguir escuchando"), "stations" to tr("Tus emisoras"), "recent" to tr("Escuchado recientemente"), "playlists" to tr("Tus playlists"), "genres" to tr("Para escuchar ahora")
+        "started" to tr("Seguir escuchando"), "stations" to tr("Tus emisoras"), "recent" to tr("Escuchado recientemente"), "playlists" to tr("Tus playlists"), "genres" to tr("Para escuchar ahora"), "discs" to tr("Tus álbumes")
     )
 
     @Synchronized

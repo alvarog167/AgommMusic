@@ -27,6 +27,7 @@ fun main() {
     ok("suena", until(30) { Player.isPlaying && !Player.isLoading && Player.positionMs > 300 })
     ask("cuántas veces he escuchado esta canción", "3 veces"); ask("cuándo la escuché por primera vez", "por primera vez el"); ask("cuánto hace que no la escucho", "La última vez fue el")
     ask("está en mis me gusta", "No, no está"); ask("en qué playlist está", "«Ochenteras»"); ask("cuántas canciones quedan en la cola", "Queda una"); ask("cuánto dura la playlist Ochenteras", ", dura "); ask("de qué disco es", "disco «"); ask("de qué año es", "Es de 19")
+    ask("guarda este álbum", "Guardado: «"); ok("el álbum", Discs.all.singleOrNull().let { it != null && !it.isList && it.cover != null }, Discs.all); ask("guárdame el disco", "ya estaba")
     invokeAndWait { Player.seek(60_000) }; until(5) { Player.positionMs > 60_500 }
     ask("guarda este momento", "Momento guardado"); ok("queda guardado", Moments.of(rick.id).singleOrNull()?.ms in 60_000L..64_000L, Moments.all().map { it.ms })
     ask("qué nota tiene", "No has apuntado"); ask("apunta que me la enseñó Marcos y me encantó", "Apuntado"); ok("la nota", Notes.of(rick.id) == "Me la enseñó Marcos y me encantó", Notes.of(rick.id))

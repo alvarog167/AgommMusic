@@ -168,6 +168,10 @@ private fun SoundSettings() {
         SettingSwitch(Ico.VolumeUp, tr("Igualar volumen"), tr("Todas las canciones suenan a un volumen parecido, sin saltos de una a otra"), Settings.normalize) { Settings.changeNormalize(it) }
         RowLine()
         SettingSwitch(Ico.SkipNext, tr("Saltar silencios"), tr("Quita el silencio del principio y del final de las canciones"), Settings.skipSilence) { Settings.changeSkipSilence(it) }
+        RowLine()
+        SettingRow(Ico.Headphones, tr("Sonido en mono"), tr("Lo mismo por los dos lados, para oír con un solo auricular. Lo pone Windows, y vale para todo el PC")) {
+            SmallButton(tr("Abrir")) { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI("ms-settings:easeofaccess-audio")) } }
+        }
     }
     SettingsLabel(tr("Reproducción"))
     SettingsCard {
@@ -304,6 +308,14 @@ private fun ImportSettings() = SettingsCard {
         if (linked) SmallButton(tr("Desvincular")) { SpotifyAccount.signOut(); linked = false; Nav.toast(tr("Cuenta de Spotify desvinculada")) }
         SmallButton(if (linked) tr("Importar") else tr("Vincular"), filled = true) { Nav.showSpotifyAccount = true }
     }
+    RowLine()
+    val music = com.agomm.music.LocalMusic.folder
+    SettingRow(Ico.FolderOpen, tr("Música de este PC"), music?.path ?: tr("Las canciones que ya tienes en archivos, como los MP3")) {
+        if (music != null) SmallButton(tr("Quitar")) { forgetMusic() }
+        SmallButton(if (music != null) tr("Cambiar") else tr("Elegir carpeta"), filled = music == null) { chooseMusic() }
+    }
+    RowLine()
+    SettingRow(Ico.History, tr("Tu historial de Spotify"), tr("Lo que has escuchado allí cuenta en tu resumen y en lo que te recomendamos")) { SmallButton(tr("Traer"), filled = true) { Nav.spotifyHistory = true } }
 }
 
 @Composable

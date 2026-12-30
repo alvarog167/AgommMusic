@@ -96,4 +96,11 @@ class IntroTest {
         assertEquals("al repetirlo, también", 45_000L, Podcasts.resumeAt("introaaaaa1"))
         Podcasts.skipIntro("Con intro", 0); assertEquals(0L, Podcasts.resumeAt("introaaaaa1"))
     }
+
+    @Test fun signosDeWeb() {
+        fun t(raw: String) = Stations.song("x", raw, 0)!!.let { it.artist to it.title }
+        org.junit.Assert.assertEquals("Ana Mena, Lola Índigo" to "Pa ti toa <3", t("Ana Mena, Lola Índigo - Pa ti toa &lt;3"))
+        org.junit.Assert.assertEquals("Simon & Garfunkel" to "Mrs. Robinson", t("Simon &amp;amp; Garfunkel - Mrs. Robinson"))
+        org.junit.Assert.assertEquals("Ed Sheeran" to "Don't", t("Ed Sheeran - Don&#39;t")); org.junit.Assert.assertEquals("R&B" to "A & B", t("R&B - A & B"))
+    }
 }

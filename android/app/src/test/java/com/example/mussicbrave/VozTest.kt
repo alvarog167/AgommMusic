@@ -32,6 +32,8 @@ class VozTest {
 
     @Test fun lasTuyas() {
         es("pon mis descargas", Ask(DOWNLOADS)); es("pon lo que tengo descargado", Ask(DOWNLOADS)); es("pon la música sin conexión", Ask(DOWNLOADS))
+        es("pon la música del móvil", Ask(FILES)); es("pon la música de este móvil", Ask(FILES)); es("pon la música que tengo en el móvil", Ask(FILES)); es("reproduce mis mp3", Ask(FILES)); es("pon mis archivos", Ask(FILES))
+        en("play the music on my phone", Ask(FILES)); en("play my files", Ask(FILES))
         es("pon el descubrimiento semanal", Ask(DISCOVER)); es("pon el radar de novedades", Ask(RADAR)); es("pon la cápsula del tiempo", Ask(REWIND))
         es("pon lo que más escucho", Ask(REPEAT)); es("pon el historial", Ask(RECENT))
         es("Pon el Daily Mix 2", Ask(MIX, "2")); es("pon mi mix diario tres", Ask(MIX, "3")); en("play daily mix one", Ask(MIX, "1"))

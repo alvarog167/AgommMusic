@@ -89,6 +89,7 @@ object LibraryStore {
 
     fun toggleLike(song: Song): Boolean {
         if (Stations.isOne(song.id)) return Stations.toggle(song.id)
+        if (LocalMusic.isOne(song.id)) return false // no existe en tus otros aparatos
         val nowLiked = !isLiked(song.id)
         addOp(if (nowLiked) JSONObject().put("type", "like").put("song", song.toJson()) else JSONObject().put("type", "unlike").put("songId", song.id))
         return nowLiked
@@ -99,7 +100,7 @@ object LibraryStore {
      * nuevas. Van en orden inverso para que la primera de la lista quede como la más reciente.
      */
     fun likeAll(songs: List<Song>): Int {
-        val new = songs.distinctBy { it.id }.filter { !isLiked(it.id) }
+        val new = songs.distinctBy { it.id }.filter { !isLiked(it.id) && !LocalMusic.isOne(it.id) }
         // De una vez: guardar la biblioteca entera por cada una tardaba mucho con cientos
         val ops = new.asReversed().map { JSONObject().put("type", "like").put("song", it.toJson()).put("oid", LanSync.newOid()) }.ifEmpty { return 0 }
         synchronized(lock) { pending += ops }
@@ -109,7 +110,7 @@ object LibraryStore {
     }
 
     fun addToPlaylist(playlistId: Long, song: Song): Boolean {
-        if (playlist(playlistId)?.songs?.any { it.id == song.id } == true) return false
+        if (LocalMusic.isOne(song.id) || playlist(playlistId)?.songs?.any { it.id == song.id } == true) return false
         val uid = uidOf(playlistId) ?: return false
         addOp(JSONObject().put("type", "add").put("pl", uid).put("songs", JSONArray().put(song.toJson())))
         return true
@@ -119,7 +120,7 @@ object LibraryStore {
     fun addManyToPlaylist(playlistId: Long, songs: List<Song>): Int {
         val uid = uidOf(playlistId) ?: return 0
         val existing = playlist(playlistId)?.songs?.map { it.id }?.toHashSet() ?: hashSetOf()
-        val toAdd = songs.distinctBy { it.id }.filter { it.id !in existing }
+        val toAdd = songs.distinctBy { it.id }.filter { it.id !in existing && !LocalMusic.isOne(it.id) }
         if (toAdd.isEmpty()) return 0
         val ops = toAdd.chunked(1000).map { c -> JSONObject().put("type", "add").put("pl", uid).put("songs", c.toJsonArray()).put("oid", LanSync.newOid()) }
         synchronized(lock) { pending += ops }
@@ -211,6 +212,7 @@ object LibraryStore {
 
     /** Las escuchas del día van juntas en un solo cambio (las 100 últimas, sin repetir). */
     fun recordPlay(song: Song) {
+        if (LocalMusic.isOne(song.id)) return
         val oid = synchronized(lock) {
             val last = pending.lastOrNull()
             // Las que vienen del móvil se dejan tal cual (el móvil espera saber cuándo se han subido)

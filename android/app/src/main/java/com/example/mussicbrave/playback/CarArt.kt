@@ -54,10 +54,14 @@ internal object CarArt {
     fun queue(cover: String?) = of("queue", listOf(cover))
     fun liked() = of("liked")
     fun downloads() = of("downloads")
+    fun smart() = of("smart")
+    fun files() = of("files")
     /** La portada de un pódcast; las que YouTube ya no tiene se quedan en el micrófono. */
     fun podcast(cover: String?) = of("podcast", listOf(cover))
     /** Una emisora: su nombre en grande, que es lo que se lee conduciendo. Sin nombre, solo la radio. */
     fun station(name: String = "") = of("station", emptyList(), "t" to name)
+    /** La burbuja del asistente, como en el móvil. [mood]: «listens», «thinks» o «talks». */
+    fun bubble(mood: String) = of("bubble", emptyList(), "m" to mood, "c" to hex(Accent.current))
     /** Los iconos de las pestañas, en blanco: el coche los tiñe. */
     fun icon(context: Context, id: Int): Uri = context.resources.run { Uri.parse("android.resource://${context.packageName}/${getResourceTypeName(id)}/${getResourceEntryName(id)}") }
 
@@ -109,7 +113,10 @@ internal object CarArt {
                     val name = block(text, letters(context, R.font.figtree_800, 74f, listOf(text)), 3); c.write(name, SIDE - 32f - name.height)
                 }
             }
+            "bubble" -> c.bubble(context, color, uri.getQueryParameter("m").orEmpty())
             "liked" -> { c.slope(LikedGradientStart.toArgb(), LikedGradientEnd.toArgb()); c.icon(context, R.drawable.ic_car_heart, .46f) }
+            "files" -> { c.slope(0xFFB3541E.toInt(), 0xFF6A3BA8.toInt()); c.icon(context, R.drawable.ic_widget_note, .48f) }
+            "smart" -> { c.slope(0xFF5B3FD6.toInt(), 0xFF2BA6A0.toInt()); c.icon(context, R.drawable.ic_car_smart, .48f) }
             "downloads" -> { c.slope(0xFF148A08.toInt(), 0xFF1ED760.toInt()); c.icon(context, R.drawable.ic_car_download, .5f) }
             else -> covers.firstOrNull()?.let(load)?.let { c.photo(it, all) } ?: run { c.slope(0xFF6A3BA8.toInt(), 0xFFB5479A.toInt()); c.icon(context, R.drawable.ic_car_mic, .46f) }
         }
@@ -134,6 +141,29 @@ internal object CarArt {
         val d = ContextCompat.getDrawable(context, id)?.mutate() ?: return
         val side = (SIDE * size).toInt(); val at = (SIDE - side) / 2
         d.setTint(tint); d.setBounds(at, at, at + side, at + side); d.draw(this)
+    }
+
+    /** Quieta, en el mejor momento de su movimiento: el coche no anima portadas. Las medidas son las de la del móvil ([com.example.mussicbrave.ui.Bubble]). */
+    private fun Canvas.bubble(context: Context, color: Int, mood: String) {
+        val m = SIDE / 2f; val dp = SIDE / 178f; val r = 39 * dp; val loud = when (mood) { "listens" -> .8f; "talks" -> .45f; else -> .08f }
+        drawColor(0xFF0B0B0B.toInt())
+        drawCircle(m, m, m, ink(-1).apply { shader = android.graphics.RadialGradient(m, m, m, alpha(color, .34f + .3f * loud), alpha(color, 0f), Shader.TileMode.CLAMP) })
+        fun line(c: Int, w: Float) = ink(c).apply { style = Paint.Style.STROKE; strokeWidth = w * dp; strokeCap = Paint.Cap.ROUND }
+        if (mood == "listens") for (p in floatArrayOf(.42f, .68f, .9f)) drawCircle(m, m, r + p * 50 * dp, line(alpha(color, .75f * (1 - p * .8f)), 1.8f))
+        for (k in 2 downTo 0) {
+            val base = r + (4 + 5 * k) * dp + loud * (5 + 10 * k) * dp; val swing = (1.1f + k * .5f + loud * (2.2f + 1.7f * k)) * dp; val at = 1.3f + k * 2.1f
+            val path = android.graphics.Path()
+            for (i in 0..120) {
+                val a = 2 * Math.PI.toFloat() * i / 120; val d = base + swing * (.62f * kotlin.math.sin((if (k == 1) 3 else 2) * a + at) + .38f * kotlin.math.sin((if (k == 1) 2 else 3 + k / 2) * a - at))
+                val x = m + d * kotlin.math.cos(a); val y = m + d * kotlin.math.sin(a); if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close(); drawPath(path, ink(alpha(ColorUtils.blendARGB(color, -1, .12f * (2 - k)), .5f - .14f * k)))
+        }
+        drawCircle(m, m, r, ink(-1).apply { shader = LinearGradient(0f, m - r, 0f, m + r, 0xFF2B2B2B.toInt(), 0xFF050505.toInt(), Shader.TileMode.CLAMP) })
+        drawCircle(m, m, r - .5f * dp, line(alpha(-1, .16f), 1f))
+        val side = r * 1.7f; val x = m - side * .55f; val y = m - side * .548f
+        android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.agomm_logo)?.let { drawBitmap(it, null, RectF(x, y, x + side, y + side), ink(-1).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN) }) }
+        if (mood == "thinks") drawArc(RectF(m - r, m - r, m + r, m + r), -60f, 110f, false, line(color, 3.4f))
     }
 
     private const val WIDTH = SIDE - 70

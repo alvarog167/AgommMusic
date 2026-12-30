@@ -116,15 +116,28 @@ fun CollectionScreen(
         MusicCollection.Liked -> library.liked
         MusicCollection.Downloads -> LocalDownloadedSongs.current
         MusicCollection.History -> library.history
+        MusicCollection.Local -> {
+            val list = com.example.mussicbrave.LocalMusic.songs
+            LaunchedEffect(Unit) { withContext(Dispatchers.IO) { com.example.mussicbrave.LocalMusic.load(context) } }
+            if (list == null && !com.example.mussicbrave.LocalMusic.allowed(context)) emptyList() else list
+        }
         is MusicCollection.UserPlaylist -> remember(library.version, collection.id) { library.songsOf(collection.id) }
         is MusicCollection.Curated -> collection.songs
+        is MusicCollection.Smart -> {
+            val rule = remember(com.example.mussicbrave.Extras.version, collection.id) { com.example.mussicbrave.Smart.get(collection.id) }
+            if (rule == null) LaunchedEffect(Unit) { actions.back() } // la acabas de borrar, aquí o en otro aparato
+            // No cambia mientras se mira, aunque suene algo de ella: al volver a entrar, al día
+            val found by produceState<List<Song>?>(null, rule, library.liked, library.playlists) { if (rule != null) value = withContext(Dispatchers.IO) { com.example.mussicbrave.ui.smartSongs(rule, library.db) } }
+            found
+        }
         is MusicCollection.Mix, is MusicCollection.YtPlaylist, is MusicCollection.Radio, is MusicCollection.Artist,
         is MusicCollection.ArtistAllSongs -> {
             val loaded by produceState(RemoteSongsCache.songs[collection.key], collection.key) {
                 if (value == null) {
                     val result = when (collection) {
                         is MusicCollection.Mix -> com.example.mussicbrave.recommend.YouTubeMusic.genre(collection.category)
-                        is MusicCollection.YtPlaylist -> YouTubeRepository.playlistSongs(collection.playlistId)
+                        // En un álbum, todas con la portada del álbum: YouTube da un fotograma de cada vídeo
+                        is MusicCollection.YtPlaylist -> YouTubeRepository.discSongs(collection.playlistId).let { l -> collection.thumbnailUrl?.takeIf { !collection.disc.isList && "googleusercontent" in it }?.let { c -> l.map { it.copy(thumbnailUrl = c) } } ?: l }
                         is MusicCollection.Radio -> com.example.mussicbrave.recommend.TasteEngine.radioFor(context, library.db, collection.seed)
                             .ifEmpty { listOf(collection.seed) + com.example.mussicbrave.Hidden.filter(YouTubeRepository.radio(collection.seed.id)) }
                         is MusicCollection.ArtistAllSongs -> YouTubeRepository.artistAllSongs(collection.channelId)
@@ -143,7 +156,9 @@ fun CollectionScreen(
         MusicCollection.Liked -> LikedGradientStart
         MusicCollection.Downloads -> Color(0xFF0F7A3F)
         MusicCollection.History -> Color(0xFF1E5A7A)
+        MusicCollection.Local -> Color(0xFF7A4A1E)
         is MusicCollection.Mix -> collection.category.color
+        is MusicCollection.Smart -> Color(0xFF4B3FA8)
         is MusicCollection.Curated -> collection.style?.color ?: Color(0xFF8D67AB)
         else -> Color(0xFF535353)
     }
@@ -160,6 +175,7 @@ fun CollectionScreen(
         MusicCollection.Liked -> tr("Tus canciones favoritas, todas en un sitio.")
         MusicCollection.Downloads -> tr("Disponibles sin conexión.")
         MusicCollection.History -> tr("Lo último que has escuchado.")
+        MusicCollection.Local -> tr("Archivos que solo están aquí. Suenan sin internet.")
         is MusicCollection.UserPlaylist -> {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val sh = remember(library.version, collection.id) { com.example.mussicbrave.AccountSync.shareInfo(ctx, collection.id) }
@@ -170,15 +186,16 @@ fun CollectionScreen(
             }
         }
         is MusicCollection.Mix -> tr("Lo mejor de {0}, seleccionado para ti.", collection.category.title.lowercase())
-        is MusicCollection.YtPlaylist -> listOf(collection.artistName, collection.subtitle).filter { it.isNotBlank() }.joinToString(" · ")
+        is MusicCollection.YtPlaylist -> listOf(collection.artistName, collection.subtitle.takeUnless { Regex("""^\d+ """).containsMatchIn(it) || it == "Playlist" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
         is MusicCollection.Radio -> tr("Canciones parecidas a {0} de {1}.", collection.seed.title, collection.seed.artist)
         is MusicCollection.Curated -> collection.subtitle
+        is MusicCollection.Smart -> com.example.mussicbrave.Smart.get(collection.id)?.let { r -> com.example.mussicbrave.Smart.about(r) { uid -> library.playlists.firstOrNull { library.uids[it.id] == uid }?.name } }.orEmpty()
         is MusicCollection.Artist -> collection.name
         is MusicCollection.ArtistAllSongs -> tr("Todas las canciones de {0}, de la más nueva a la más antigua.", collection.name)
         MusicCollection.Moments, MusicCollection.Trash, MusicCollection.Podcasts, MusicCollection.Live, is MusicCollection.Show, is MusicCollection.Folder -> ""
     }
 
-    val listState = rememberLazyListState()
+    val listState = com.example.mussicbrave.ui.rememberPlace()
     val density = LocalDensity.current
     val headerPx = with(density) { 320.dp.toPx() }
     val collapse by remember {
@@ -207,7 +224,7 @@ fun CollectionScreen(
     // ---- Editar el orden de tus playlists arrastrando (como "Editar playlist" en Spotify)
     var editOrder by remember(collection.key) { mutableStateOf(false) }
     // Con qué nombre se apunta si está siempre descargada
-    val keepId = when (collection) { is MusicCollection.Liked -> com.example.mussicbrave.KeepNew.LIKED; is MusicCollection.UserPlaylist -> library.uids[collection.id]; else -> null }
+    val keepId = when (collection) { is MusicCollection.Liked -> com.example.mussicbrave.KeepNew.LIKED; is MusicCollection.UserPlaylist -> library.uids[collection.id]; is MusicCollection.Smart -> com.example.mussicbrave.Smart.keep(collection.id); else -> null }
     var orderList by remember(collection.key, editOrder) { mutableStateOf(songs.orEmpty().distinctBy { it.id }) }
     val reorderState = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
         val fromId = (from.key as? String)?.removePrefix("ed-") ?: return@rememberReorderableLazyListState
@@ -222,7 +239,7 @@ fun CollectionScreen(
     var filterText by rememberSaveable(collection.key) { mutableStateOf("") }
     // En tus listas el orden elegido se recuerda
     val sortPrefs = remember { context.getSharedPreferences("list_sort", android.content.Context.MODE_PRIVATE) }
-    val mine = collection is MusicCollection.UserPlaylist || collection is MusicCollection.Liked || collection is MusicCollection.Downloads
+    val mine = collection is MusicCollection.UserPlaylist || collection is MusicCollection.Liked || collection is MusicCollection.Downloads || collection is MusicCollection.Local
     var chosenSort by rememberSaveable(collection.key) { mutableIntStateOf(if (mine) sortPrefs.getInt(collection.key, 0) else 0) }
     val sortMode = if ((songs?.size ?: 0) >= 6) chosenSort else 0
     /** Lo que se ha escuchado cada una: solo se cuenta si se ordena por eso. */
@@ -295,7 +312,9 @@ fun CollectionScreen(
                             MusicCollection.History -> GradientCover(
                                 listOf(Color(0xFF1E3264), Color(0xFF477D95)), Ico.History, coverModifier, coverShape, iconSize = 52.dp
                             )
+                            MusicCollection.Local -> GradientCover(listOf(Color(0xFFB3541E), Color(0xFF6A3BA8)), Ico.MusicNote, coverModifier, coverShape, iconSize = 52.dp)
                             is MusicCollection.Mix -> MixCover(collection.category, coverModifier)
+                            is MusicCollection.Smart -> com.example.mussicbrave.ui.SmartCover(coverModifier, coverShape, 52.dp)
                             is MusicCollection.Curated if collection.style != null -> MadeForYouCover(collection.style, coverModifier.clip(coverShape), animated = true)
                             is MusicCollection.UserPlaylist, is MusicCollection.Curated, is MusicCollection.Artist -> MosaicCover(
                                 (collection as? MusicCollection.UserPlaylist)?.let { com.example.mussicbrave.Faces.of(library.uids[it.id]) }?.let(::listOf)
@@ -314,8 +333,11 @@ fun CollectionScreen(
                                 when (collection) {
                                     MusicCollection.Downloads -> tr("Sin conexión")
                                     MusicCollection.History -> tr("Historial")
+                                    MusicCollection.Local -> tr("Sin conexión")
                                     is MusicCollection.Mix, is MusicCollection.Curated -> if (collection.key.startsWith("mine-")) tr("De tu biblioteca") else if (collection.key.startsWith("vers-")) tr("Otras versiones") else if (collection.key.startsWith("album-")) tr("Álbum") else tr("Hecho para ti")
                                     is MusicCollection.Radio -> "Radio"
+                                    is MusicCollection.Smart -> tr("Playlist inteligente")
+                                    is MusicCollection.YtPlaylist -> if (collection.disc.isList) "Playlist" else tr("Álbum")
                                     is MusicCollection.Artist, is MusicCollection.ArtistAllSongs -> tr("Artista")
                                     else -> "Playlist"
                                 },
@@ -360,7 +382,7 @@ fun CollectionScreen(
                             IconButton(onClick = { controller.cycleShuffle() }) {
                                 com.example.mussicbrave.ui.components.ShuffleGlyph(controller.shuffle, controller.smartShuffle, SpotifyTextSecondary, 28.dp)
                             }
-                            if (!songs.isNullOrEmpty()) {
+                            if (!songs.isNullOrEmpty() && collection !is MusicCollection.Local) {
                                 // Guardar en playlist (si hay filtro, solo las canciones filtradas)
                                 val toSave = shownSongs.orEmpty().ifEmpty { songs }
                                 val saveTitle = if (filterText.isBlank()) collection.title else "${collection.title} · ${filterText.trim()}"
@@ -373,14 +395,23 @@ fun CollectionScreen(
                                     )
                                 }
                             }
-                            if (!songs.isNullOrEmpty() && collection !is MusicCollection.Downloads) {
+                            if (collection is MusicCollection.YtPlaylist) {
+                                val disc = collection.disc; val kept = remember(com.example.mussicbrave.Extras.version, disc) { com.example.mussicbrave.Discs.has(disc) }
+                                IconButton(onClick = {
+                                    if (kept) { com.example.mussicbrave.Discs.remove(disc); actions.notify(tr("Quitado de Tu biblioteca")) { com.example.mussicbrave.Discs.save(disc) } }
+                                    else { com.example.mussicbrave.Discs.save(disc); actions.notify(tr("Guardado en Tu biblioteca"), null) }
+                                }) {
+                                    Icon(if (kept) Ico.Favorite else Ico.FavoriteBorder, if (kept) tr("Quitar de Tu biblioteca") else tr("Guardar en Tu biblioteca"), tint = if (kept) com.example.mussicbrave.ui.theme.SpotifyGreen else SpotifyTextSecondary, modifier = Modifier.size(26.dp))
+                                }
+                            }
+                            if (!songs.isNullOrEmpty() && collection !is MusicCollection.Downloads && collection !is MusicCollection.Local) {
                                 DownloadButton(
                                     songs = songs,
                                     onDownload = { actions.download(songs) },
                                     onRemove = { keepId?.let(com.example.mussicbrave.KeepNew::stop); actions.removeDownload(songs) }
                                 )
                             }
-                            if ((songs?.size ?: 0) > 1 && collection !is MusicCollection.Downloads && collection !is MusicCollection.UserPlaylist && collection !is MusicCollection.Liked) {
+                            if ((songs?.size ?: 0) > 1 && collection !is MusicCollection.Downloads && collection !is MusicCollection.Local && collection !is MusicCollection.UserPlaylist && collection !is MusicCollection.Liked) {
                                 IconButton(onClick = { actions.playBest(shownSongs.orEmpty().ifEmpty { songs.orEmpty() }, collection.title) }) {
                                     Icon(Ico.Chorus, tr("Escuchar solo los estribillos"), tint = SpotifyTextSecondary, modifier = Modifier.size(26.dp))
                                 }
@@ -398,7 +429,7 @@ fun CollectionScreen(
                                 }
                             }
                             // Escuchar esta lista en el PC vinculado
-                            if (!songs.isNullOrEmpty() && com.example.mussicbrave.PcLink.linkedName != null) {
+                            if (!songs.isNullOrEmpty() && collection !is MusicCollection.Local && com.example.mussicbrave.PcLink.linkedName != null) {
                                 val ctx = androidx.compose.ui.platform.LocalContext.current
                                 val pcScope = androidx.compose.runtime.rememberCoroutineScope()
                                 IconButton(onClick = {
@@ -417,6 +448,9 @@ fun CollectionScreen(
                                 if (more) com.example.mussicbrave.ui.LikedOptionsSheet(keepId in com.example.mussicbrave.KeepNew.on, { on ->
                                     com.example.mussicbrave.ui.keepList(com.example.mussicbrave.KeepNew.LIKED, library.liked, on) { actions.notify(it, null) }
                                 }, { actions.playBest(library.liked, collection.title) }, { actions.openQuiz(com.example.mussicbrave.Quiz.From(collection.title, library.liked)) }.takeIf { com.example.mussicbrave.Quiz.enough(library.liked) }, { if (library.liked.isNotEmpty()) actions.openNumbers(collection.title, library.liked) }) { more = false }
+                            }
+                            if (collection is MusicCollection.Smart) {
+                                IconButton(onClick = { com.example.mussicbrave.Smart.get(collection.id)?.let { actions.editSmart(it) } }) { Icon(Ico.Tune, tr("Cambiar las reglas"), tint = SpotifyTextSecondary, modifier = Modifier.size(26.dp)) }
                             }
                             if (collection is MusicCollection.UserPlaylist) {
                                 IconButton(onClick = {
@@ -682,11 +716,13 @@ private fun EmptyCollection(collection: MusicCollection, actions: AppActions) {
         val (title, text) = when (collection) {
             MusicCollection.Liked -> tr("Las canciones que te gusten aparecerán aquí") to tr("Pulsa el corazón para guardar canciones.")
             MusicCollection.Downloads -> tr("Aún no has descargado nada") to tr("Pulsa el botón de descarga en una playlist o disco para escucharlo sin conexión.")
+            MusicCollection.Local -> tr("No hay música en este móvil") to tr("Aquí salen los archivos de audio que copies al teléfono, como los MP3.")
             MusicCollection.History -> tr("Aún no has escuchado nada") to tr("Empieza a reproducir música para verla aquí.")
             is MusicCollection.UserPlaylist -> tr("Vamos a empezar con tu playlist") to tr("Busca canciones y añádelas desde su menú de opciones.")
             is MusicCollection.Mix, is MusicCollection.YtPlaylist, is MusicCollection.Radio, is MusicCollection.Artist,
             is MusicCollection.ArtistAllSongs ->
                 tr("No se ha podido cargar") to tr("Comprueba tu conexión e inténtalo de nuevo.")
+            is MusicCollection.Smart -> tr("Ahora mismo no hay ninguna") to tr("Ninguna canción tuya cumple todas las reglas. Prueba a quitar alguna.")
             is MusicCollection.Curated -> tr("Aún no hay recomendaciones") to tr("Escucha algo de música y vuelve en un rato.")
             MusicCollection.Moments, MusicCollection.Trash, MusicCollection.Podcasts, MusicCollection.Live, is MusicCollection.Show, is MusicCollection.Folder -> "" to ""
         }

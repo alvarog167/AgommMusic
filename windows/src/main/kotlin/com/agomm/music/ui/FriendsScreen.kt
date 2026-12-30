@@ -86,12 +86,8 @@ fun FriendFace(p: Friends.Person, side: Dp, modifier: Modifier = Modifier, live:
 /** Trae lo nuevo de tus amigos mientras la app está abierta, y lo avisa. */
 @Composable
 fun FriendsHost() {
-    LaunchedEffect(Account.email) {
-        if (Account.email == null) return@LaunchedEffect
-        withContext(Dispatchers.IO) { Friends.refresh() }
-        // Sin amigos ni solicitudes no hace falta seguir preguntando
-        while (true) { delay(90_000); if (Friends.list.isNotEmpty() || Friends.sent.isNotEmpty()) withContext(Dispatchers.IO) { Friends.look() } }
-    }
+    val looking = com.agomm.music.windowShown && com.agomm.music.windowFocused
+    LaunchedEffect(Account.email, looking) { if (Account.email != null && looking) Friends.watch(false) }
     LaunchedEffect(Friends.news) { Friends.news?.let { Friends.news = null; if (Nav.screen != Screen.Friends) Nav.offer(it, tr("Ver")) { Nav.go(Screen.Friends) } } }
 }
 
@@ -124,7 +120,8 @@ fun FriendsScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var addError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Nav.friendLink) { Nav.friendLink?.let { typed = it; open = null; Nav.friendLink = null } }
-    LaunchedEffect(Unit) { while (true) { error = withContext(Dispatchers.IO) { Friends.refresh() }.takeIf { !Friends.loaded || it == null }; delay(30_000) } }
+    val looking = com.agomm.music.windowShown && com.agomm.music.windowFocused
+    LaunchedEffect(looking) { if (looking) Friends.watch(true) { error = it } }
     LaunchedEffect(Friends.box) { delay(1_500); withContext(Dispatchers.IO) { Friends.saw() } }
     fun run(ok: String? = null, job: () -> String?) {
         busy = true; error = null
@@ -149,7 +146,10 @@ fun FriendsScreen() {
             val wide = maxWidth > 760.dp
             Row(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                 if (wide || friend == null) Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 28.dp)) {
-                    Text(tr("Tus amigos"), color = Color.White, fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 18.dp))
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Tus amigos"), color = Color.White, fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        HoverIcon(Ico.Autorenew, tr("Poner al día"), tint = Color.White.copy(alpha = if (busy) 0.4f else 0.85f), size = 22.dp) { if (!busy) run { Friends.again() } }
+                    }
                     error?.let { Text(it, color = Bad, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)) }
                     Friends.asks.forEach { p -> AskCard(p, busy) { yes, block -> run(if (yes) tr("Ya sois amigos") else null) { Friends.answer(p, yes, block) } } }
                     if (Friends.box.isNotEmpty()) {

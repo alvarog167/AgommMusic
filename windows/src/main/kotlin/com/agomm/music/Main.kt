@@ -67,6 +67,7 @@ fun main(args: Array<String>) {
     YouTubeMusic.init(AppDirs.base)
     Lang.init(AppDirs.data)
     LyricsTranslator.init(AppDirs.data); LyricsSound.init(AppDirs.data); Lengths.init(AppDirs.data)
+    States.create()
     Trash.init(java.io.File(AppDirs.data, "trash.json"))
     Player.init()
     // Para que el aleatorio deje para más tarde lo de estos días

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -90,24 +91,53 @@ object Friends {
     }
 
     /** Otra cuenta, o ninguna. */
-    fun forget() { take(JSONObject()); loaded = false; seen = 0; told = 0; toldAsks = emptySet(); news = null; last = null; file?.delete() }
+    fun forget() { take(JSONObject()); loaded = false; seen = 0; told = 0; toldAsks = emptySet(); news = null; last = null; asked = 0; full = 0; said = 0; file?.delete() }
 
     private fun ask(path: String, o: JSONObject = JSONObject()): Pair<Int, JSONObject?> = runCatching { call("/acc/friends$path", o) }.getOrElse { 0 to null }
 
     /** Trae todo. Fuera de la pantalla. Devuelve qué ha fallado, o null. */
     fun refresh(): String? {
         if (!signed()) return null
+        asked = System.currentTimeMillis(); full = asked
         val (code, o) = ask("")
         if (code != 200 || o == null) return if (code == 404) null else problem(code, o)
         if (signed()) { take(o); tell(); keep() }
         return null
     }
 
+    /** El botón de ponerlo al día: pulsarlo muchas veces seguidas no pregunta cada vez. */
+    fun again(): String? = if (loaded && System.currentTimeMillis() - full < 10_000) null else refresh()
+
     /** ¿Hay algo nuevo? Barato: solo trae todo si lo hay. */
     fun look() {
         if (!signed()) return
+        asked = System.currentTimeMillis()
         val (code, o) = ask("/new")
         if (code == 200 && o != null && (!loaded || o.optLong("box") > (box.maxOfOrNull { it.id } ?: 0) || o.optInt("asks") != asks.size)) refresh()
+    }
+
+    // Cada pregunta le cuesta al servidor: se hacen pocas, y ninguna si no se está mirando la app
+    /** Con la app a la vista, cada cuánto se mira si hay algo nuevo. */
+    internal var calm = 10 * 60_000L
+    /** Y en la pantalla de Amigos, cada cuánto se trae todo. */
+    internal var close = 2 * 60_000L
+    /** Lo que suena se dice, como mucho, cada tanto: tus amigos ven «escuchando ahora» diez minutos. */
+    internal var speak = 5 * 60_000L
+    private var asked = 0L; private var full = 0L
+
+    /** Se llama solo mientras la app está a la vista; al dejar de estarlo se corta, y al volver no pregunta si hace poco que lo hizo. */
+    suspend fun watch(screen: Boolean, failed: (String?) -> Unit = {}) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val left = if (screen) full + (if (loaded) close else close / 4) - now else asked + calm - now
+            if (left in 1..maxOf(calm, close)) { delay(left); continue }
+            withContext(Dispatchers.IO) {
+                if (screen || !loaded) { val e = refresh(); failed(e.takeIf { !loaded || it == null }) }
+                // Sin amigos ni solicitudes no hace falta preguntar
+                else if (list.isNotEmpty() || sent.isNotEmpty()) look() else asked = System.currentTimeMillis()
+            }
+            if (!signed()) delay(calm)
+        }
     }
 
     private fun tell() {
@@ -191,12 +221,14 @@ object Friends {
 
     private var current: Song? = null
     private var telling: Job? = null
+    private var said = 0L
     /** Suena [s] (null = nada, o sesión privada). Se dice a los quince segundos, para no contar las que se pasan. */
     fun playing(s: Song?, wait: Long = 15_000) {
         if (s?.id == current?.id && wait > 0) return
         current = s; telling?.cancel()
         if (s == null || !share || !signed()) return
-        telling = scope.launch { delay(wait); if (share) ask("/now", JSONObject().put("song", json(s))) }
+        val rest = if (wait > 0) (said + speak - System.currentTimeMillis()).coerceIn(0, speak) else 0
+        telling = scope.launch { delay(maxOf(wait, rest)); if (share) { said = System.currentTimeMillis(); ask("/now", JSONObject().put("song", json(s))) } }
     }
 
     // ------------------------------------------------------------------ Tu enlace

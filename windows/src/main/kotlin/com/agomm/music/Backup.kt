@@ -47,7 +47,7 @@ object Backup {
         return JSONObject().put("format", FORMAT).put("version", 1).put("createdAt", now).put("tables", tables)
             .put("prefs", JSONObject().put("followed_artists", JSONObject().put("artists", JSONObject().put("s", followed.toString()))))
             .put("folders", JSONObject().apply { Folders.all.forEach { put(it.id, it.name) } }).put("placed", placed).put("pinned", pinned).put("faces", faces).put("abouts", abouts)
-            .put("marks", Extras.pack(Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION)).toString()
+            .put("marks", Extras.pack(Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION, Extras.SMART, Extras.DISC)).toString()
     }
 
     // ------------------------------------------------------------------ Leer
@@ -100,7 +100,7 @@ object Backup {
         return Missing(
             all.count { it.second == null },
             all.sumOf { (p, mine) -> if (mine == null) 0 else mine.songs.mapTo(HashSet()) { it.id }.let { have -> p.songs.count { it.id !in have } } },
-            c.newLiked().size, c.newFollowed().size, PlayLog.unknown(c.plays).size, c.newHidden().size, Extras.unpack(c.marks, false, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION)
+            c.newLiked().size, c.newFollowed().size, PlayLog.unknown(c.plays).size, c.newHidden().size, Extras.unpack(c.marks, false, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION, Extras.SMART, Extras.DISC)
         )
     }
 
@@ -123,6 +123,6 @@ object Backup {
         c.newFollowed().asReversed().forEach { LibraryStore.follow(it, true) }
         c.newHidden().asReversed().forEach { Hidden.put(it.isArtist, it.key, it.label) }
         PlayLog.keep(c.plays)
-        Extras.unpack(c.marks, true, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION)
+        Extras.unpack(c.marks, true, Extras.MOMENT, Extras.CUT, Extras.NOTE, Extras.STATION, Extras.SMART, Extras.DISC)
     }
 }

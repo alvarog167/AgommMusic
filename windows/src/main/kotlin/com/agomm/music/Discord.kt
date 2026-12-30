@@ -75,7 +75,7 @@ object Discord {
         return JSONObject().put("type", 2).put("details", fit(s.title)).put("state", fit(s.artist))
             .put("timestamps", JSONObject().put("start", start).put("end", end))
             .put("assets", JSONObject().apply { if (cover.startsWith("https://")) put("large_image", cover) }.put("large_text", "AgommMusic"))
-            .put("buttons", JSONArray().put(JSONObject().put("label", tr("Escuchar en AgommMusic")).put("url", SongLink.of(s))))
+            .apply { if (!LocalMusic.isOne(s.id)) put("buttons", JSONArray().put(JSONObject().put("label", tr("Escuchar en AgommMusic")).put("url", SongLink.of(s)))) }
     }
 
     /** El canal con el programa de Discord. Se pregunta y se espera la respuesta, siempre por turnos. */

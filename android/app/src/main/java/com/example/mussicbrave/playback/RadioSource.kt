@@ -15,14 +15,16 @@ import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import com.example.mussicbrave.Stations
 
-/** Las canciones, por la caché de siempre; las emisoras, directas de internet: no se acaban nunca y llenarían el móvil. */
+/** Las canciones, por la caché de siempre; los archivos del móvil, de donde están; las emisoras, directas de internet: no se acaban nunca y llenarían el móvil. */
 @OptIn(UnstableApi::class)
 class SongsAndRadio(context: Context, private val songs: DefaultMediaSourceFactory) : MediaSource.Factory {
     private val radio = DefaultMediaSourceFactory(context).setDataSourceFactory(
         DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(false).setConnectTimeoutMs(8_000).setReadTimeoutMs(10_000)
     ).setLoadErrorHandlingPolicy(NoSignal.Policy(context))
 
-    override fun createMediaSource(item: MediaItem): MediaSource = (if (Stations.isOne(item.mediaId)) radio else songs).createMediaSource(item)
+    private val files = DefaultMediaSourceFactory(context).setDataSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context))
+
+    override fun createMediaSource(item: MediaItem): MediaSource = (if (Stations.isOne(item.mediaId)) radio else if (com.example.mussicbrave.LocalMusic.isOne(item.mediaId)) files else songs).createMediaSource(item)
     override fun getSupportedTypes(): IntArray = songs.supportedTypes
     override fun setDrmSessionManagerProvider(p: DrmSessionManagerProvider): MediaSource.Factory = apply { songs.setDrmSessionManagerProvider(p) }
     override fun setLoadErrorHandlingPolicy(p: LoadErrorHandlingPolicy): MediaSource.Factory = apply { songs.setLoadErrorHandlingPolicy(p) }

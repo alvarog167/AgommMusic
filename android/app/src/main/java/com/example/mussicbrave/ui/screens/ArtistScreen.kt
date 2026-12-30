@@ -155,10 +155,14 @@ fun ArtistScreen(
     // "A los fans también les gusta" (artistas parecidos, de YouTube Music)
     val context = androidx.compose.ui.platform.LocalContext.current
     var bio by remember(artist.key) { mutableStateOf<com.example.mussicbrave.Bio?>(null) }
+    // YouTube da un fotograma del vídeo como portada del disco; YouTube Music, la de verdad
+    var covers by remember(artist.key) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val similar by produceState(emptyList<com.example.mussicbrave.recommend.RelatedArtist>(), channelId) {
         if (channelId != null) {
             com.example.mussicbrave.recommend.YouTubeMusic.init(context)
-            value = com.example.mussicbrave.recommend.YouTubeMusic.artistReleases(channelId)?.similar.orEmpty()
+            val music = com.example.mussicbrave.recommend.YouTubeMusic.artistReleases(channelId)
+            value = music?.similar.orEmpty()
+            covers = music?.let { m -> (m.singles + m.albums).mapNotNull { r -> r.thumbnailUrl?.let { com.example.mussicbrave.SongList.plain(r.title) to it } }.toMap() }.orEmpty()
             bio = com.example.mussicbrave.recommend.YouTubeMusic.bio(channelId)?.takeIf { it.text.isNotEmpty() }
         }
     }
@@ -175,7 +179,7 @@ fun ArtistScreen(
     }
     val source = name
 
-    val listState = rememberLazyListState()
+    val listState = com.example.mussicbrave.ui.rememberPlace()
     val headerPx = with(LocalDensity.current) { 300.dp.toPx() }
     val collapse by remember {
         derivedStateOf {
@@ -452,7 +456,7 @@ fun ArtistScreen(
                         }
                     }
 
-                    val discography = releases.ifEmpty { page.albums }
+                    val discography = releases.ifEmpty { page.albums }.map { a -> covers[com.example.mussicbrave.SongList.plain(a.title)]?.let { a.copy(thumbnailUrl = it) } ?: a }
                     if (discography.isNotEmpty()) {
                         item(key = "albums-title") { SectionTitle(tr("Discografía · {0}", discography.size)) }
                         item(key = "albums") {
@@ -623,8 +627,8 @@ private fun FanCard(fan: com.example.mussicbrave.Fan.With, modifier: Modifier, o
         Artwork(fan.songs.first().thumbnailUrl, Modifier.size(56.dp), RoundedCornerShape(8.dp))
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
             Text(tr("Tú y {0}", fan.name), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(fan.line(), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            fan.more()?.let { Text(it, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text(fan.line(), color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            fan.more()?.let { Text(it, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

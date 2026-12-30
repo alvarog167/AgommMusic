@@ -56,6 +56,12 @@ fun VoicePanel(modifier: Modifier = Modifier) {
                 Text(title, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 val under = Assistant.heard.ifEmpty { tr("Prueba con «pon mis me gusta» o «quién canta esto»").takeIf { state == Assistant.State.LISTENING }.orEmpty() }
                 if (under.isNotEmpty()) Text(under, color = TextSub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val ear = com.agomm.music.BetterEar
+                if (state == Assistant.State.ANSWER && Assistant.missed && !ear.ready) {
+                    Spacer(Modifier.height(10.dp))
+                    if (ear.progress != null) Text(tr("Descargando… {0} %", (ear.progress!! * 100).toInt()), color = TextSub, fontSize = 13.sp)
+                    else SmallButton(tr("Oír mejor los nombres ({0} MB)", ear.MEGAS), filled = true) { ear.get() }
+                }
             }
             HoverIcon(Ico.Close, tr("Cerrar"), tint = TextSub, size = 18.dp) { Assistant.stop() }
         }
@@ -114,6 +120,16 @@ internal fun VoiceSettings() {
             RowLine()
             SettingSwitch(Ico.VolumeUp, tr("Contestar hablando"), tr("Si no, la respuesta solo se ve escrita"), Settings.voiceTalks) { Settings.changeVoiceTalks(it) }
             RowLine()
+            val ear = com.agomm.music.BetterEar
+            SettingRow(Ico.AutoAwesome, tr("Oído mejorado"), when {
+                ear.progress != null -> tr("Descargando… {0} %", (ear.progress!! * 100).toInt())
+                ear.failed -> tr("No se ha podido descargar. Mira si tienes internet y prueba otra vez")
+                ear.ready -> tr("Activado. Entiende tu voz dentro de este PC, sin mandarla a nadie")
+                else -> tr("Entiende mucho mejor los nombres. Se descarga una vez ({0} MB) y tu voz no sale de este PC", ear.MEGAS)
+            }) {
+                if (ear.progress != null) SmallButton(tr("Cancelar")) { ear.cancel() } else if (ear.ready) SmallButton(tr("Quitar")) { ear.remove() } else SmallButton(tr("Descargar"), filled = true) { ear.get() }
+            }
+            RowLine()
             SettingSwitch(Ico.Radio, tr("Que empiece al decir «Oye Melodía»"), tr("Sin tocar nada, con la app abierta y aunque suene música. Si está muy alta puede no oírte: usa el micrófono o Ctrl + J"), Settings.voiceCall) { Settings.changeVoiceCall(it); if (it && !Assistant.knows) Assistant.learn() }
             if (Settings.voiceCall) {
                 RowLine()
@@ -129,8 +145,8 @@ internal fun VoiceSettings() {
         }
     }
     if (LocalFind.current == null) Text(
-        if (Settings.voice && Settings.voiceCall) tr("Te entiende el propio Windows, sin internet: tu voz no sale de este PC y no se guarda. Para oír «Oye Melodía» el micrófono está abierto mientras la app lo esté, y Windows lo enseña junto al reloj.")
-        else tr("Te entiende el propio Windows, sin internet: tu voz no sale de este PC y no se guarda. El micrófono solo se abre cuando lo pulsas y se cierra al terminar la frase."),
+        if (Settings.voice && Settings.voiceCall) tr("Te entiende este PC, sin internet: tu voz no sale de aquí y no se guarda. Para oír «Oye Melodía» el micrófono está abierto mientras la app lo esté, y Windows lo enseña junto al reloj.")
+        else tr("Te entiende este PC, sin internet: tu voz no sale de aquí y no se guarda. El micrófono solo se abre cuando lo pulsas y se cierra al terminar la frase."),
         color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 12.dp, end = 4.dp)
     )
 }

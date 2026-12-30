@@ -464,6 +464,8 @@ object Downloads {
     private fun ownFile(id: String): File? =
         (names[id]?.let { File(dir, it) }?.takeIf { it.exists() } ?: File(oldDir, "$id.m4a")).takeIf { it.exists() && it.length() > 10_000 }
     fun isDownloaded(id: String) = id in ids
+    /** Un archivo que ha bajado la aplicación, no uno tuyo. */
+    fun made(f: File) = f.parentFile == dir && f.name in names.values
 
     /** De una en una, para no agobiar a quien da las letras. */
     private val lyricsTurn = kotlinx.coroutines.sync.Mutex()
@@ -489,7 +491,7 @@ object Downloads {
     }
 
     fun download(list: List<Song>) {
-        val todo = list.distinctBy { it.id }.filter { it.id !in ids && it.id !in working }
+        val todo = list.distinctBy { it.id }.filter { !LocalMusic.isOne(it.id) && it.id !in ids && it.id !in working }
         if (todo.isEmpty()) return
         todo.forEach { if (Podcasts.isEpisode(it.id)) Podcasts.keep(it) }
         working = working + todo.map { it.id }
@@ -523,7 +525,7 @@ object Downloads {
     /** Baja lo nuevo de las listas que se quieren siempre descargadas. Lo que falle se vuelve a intentar la próxima vez. */
     fun keepNew() {
         for (list in KeepNew.on) {
-            val songs = if (list == KeepNew.LIKED) LibraryStore.liked else LibraryStore.localIdOf(list)?.let(LibraryStore::playlist)?.songs ?: continue
+            val songs = if (list == KeepNew.LIKED) LibraryStore.liked else Smart.kept(list)?.let { com.agomm.music.ui.smartSongs(it) } ?: LibraryStore.localIdOf(list)?.let(LibraryStore::playlist)?.songs ?: continue
             val fresh = KeepNew.fresh(list, songs) { it.id }.ifEmpty { continue }
             KeepNew.done(list, fresh.filter { it.id in ids }.map { it.id })
             download(fresh)
@@ -632,7 +634,7 @@ object PlayLog {
     fun skips(sinceMs: Long): List<Entry> = read(skipFile).filter { it.at >= sinceMs }
 
     fun record(song: Song, listenedMs: Long, durationMs: Long = 0) {
-        if (listenedMs < 3_000 || Settings.privateSession) return
+        if (listenedMs < 3_000 || Settings.privateSession || LocalMusic.isOne(song.id)) return
         val line = song.toJson().put("at", System.currentTimeMillis()).put("ms", listenedMs).put("dur", durationMs).toString()
         val skipped = listenedMs < 10_000
         synchronized(lock) { runCatching { (if (skipped) skipFile else file).appendText(line + "\n") } }

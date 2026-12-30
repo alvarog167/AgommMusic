@@ -193,6 +193,8 @@ fun Artwork(
             Icon(Ico.MusicNote, contentDescription = null, tint = SpotifyTextSubdued)
         } else {
             val zoom = if (isLetterboxed(url)) 1.34f else 1f
+            // Muchos archivos del móvil no llevan portada: debajo, una nota
+            if (url.startsWith("content:")) Icon(Ico.MusicNote, contentDescription = null, tint = SpotifyTextSubdued, modifier = Modifier.fillMaxSize(0.42f))
             // La grande no existe para todas: sin otra que poner, la de siempre
             val fallbackPainter = (fallbackUrl ?: url.takeIf { "sddefault" in it }?.replace("sddefault", "hqdefault"))?.let { rememberAsyncImagePainter(it) }
             AsyncImage(

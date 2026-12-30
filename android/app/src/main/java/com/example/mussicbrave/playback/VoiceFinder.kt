@@ -88,6 +88,7 @@ class VoiceFinder(private val context: Context, private val db: PlaylistDatabase
         Ask.Kind.ANYTHING -> list(AutoLibrary.LIKED, tr("Tus me gusta"))?.let { Found(com.example.mussicbrave.Shuffle.songs(it.songs), it.name) } ?: list(AutoLibrary.RECENT, tr("Recientes"))
         Ask.Kind.LIKED -> list(AutoLibrary.LIKED, tr("Tus me gusta"))
         Ask.Kind.DOWNLOADS -> list(AutoLibrary.DOWNLOADS, tr("Descargas"))
+        Ask.Kind.FILES -> list(AutoLibrary.FILES, tr("Música de este móvil"))
         Ask.Kind.RECENT -> list(AutoLibrary.RECENT, tr("Recientes"))
         Ask.Kind.DISCOVER -> list(AutoLibrary.DISCOVER, tr("Descubrimiento semanal"))
         Ask.Kind.RADAR -> list(AutoLibrary.RADAR, tr("Radar de novedades"))
@@ -138,6 +139,8 @@ class VoiceFinder(private val context: Context, private val db: PlaylistDatabase
     suspend fun playlist(what: String, exact: Boolean = false): Playlist? = withContext(Dispatchers.IO) { named(what, if (exact) 1f else .6f, db.getAllPlaylists()) }
 
     private fun own(what: String, like: Float): Found? = named(what, like, db.getAllPlaylists().filter { it.songsCount > 0 })?.let { Found(db.getSongsForPlaylist(it.id), it.name, list = it.id) }
+        // Y las que se llenan solas, que no están guardadas como las demás
+        ?: com.example.mussicbrave.Smart.all.let { all -> named(what, like, all.mapIndexed { i, r -> Playlist(i.toLong(), r.name, 1) })?.let { all[it.id.toInt()] } }?.let { r -> com.example.mussicbrave.ui.smartSongs(r, db).takeIf { it.isNotEmpty() }?.let { Found(it, r.name) } }
 
     /** [like]: lo que se tiene que parecer el nombre; con 1, el mismo. */
     private fun named(what: String, like: Float, lists: List<Playlist>): Playlist? {

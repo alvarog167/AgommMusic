@@ -457,6 +457,7 @@ internal object Commands {
         ),
         rule(Kind.SAME, "(?:(?:pon|reproduce|oir|escuchar)(?:me)? )?(?:(?:el|su|todo el|este|ese|el resto del) )(?:disco|album)(?: (?:enter[oa]|complet[oa]))?(?: (?:de $THIS|en el que (?:sale|esta)(?: $THIS)?|donde (?:sale|esta)(?: $THIS)?|al que pertenece))?", "(?:play |put on )(?:the |this )?(?:whole |full |entire |rest of the )*album(?: (?:of|from|(?:that )?this song is (?:on|from)|it s on))?(?: $THIS)?", what = "album"),
         // La radio de verdad. «La radio de Quevedo» y «la radio de esta canción» son otra cosa: música parecida
+        rule(Kind.LIKE, "(?:guarda|anade|apunta)(?:me)? (?:est[ae] |el |su )(?:disco|album)(?: (?:enter[oa]|complet[oa]))?(?: (?:en|a) (?:mi|la) biblioteca)?", "(?:save|add|keep) (?:this |the |its )(?:whole )?(?:album|record)(?: (?:to|in) (?:my )?library)?", what = "album"),
         rule(Kind.LIKE, "(?:guarda|anade|apunta)(?:me)? (?:est[ae] |la )?(?:emisora|cadena|radio)", "(?:save|add|keep) (?:this |the )?(?:radio )?station", what = "station"),
         rule(Kind.STATION, "(?:$TUNE )(?:(?:la|una|the|a|mi|my|mis|las|alguna) )?(?:live )?(?:radio|emisoras?|(?:radio )?stations?)(?: (?:en directo|en vivo|live|favoritas?|guardadas?))?"),
         rule("(?:sintoniza|sintonizame|tune (?:in )?to|tune in)(?: (?:la|el|the))?(?: (?:radio|emisora|cadena|station)(?= (?!100|dial|ser|cope)))? (.+)") { g -> Ask(Kind.STATION, g.said(), first = true) },

@@ -31,7 +31,7 @@ object EdgeSilence {
 
     /** Escucha el archivo (menos de un segundo) y lo recuerda. */
     suspend fun learn(id: String, file: File) {
-        if (known(id) != null || file.length() > MAX_BYTES) return
+        if (known(id) != null || file.length() > MAX_BYTES || !file.name.endsWith(".m4a", true)) return
         lock.withLock { // de uno en uno: descodificar ocupa memoria
             if (known(id) != null) return
             withContext(Dispatchers.IO) { listen(file) }?.let { synchronized(known) { known[id] = it } }

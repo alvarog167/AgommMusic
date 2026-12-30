@@ -154,7 +154,7 @@ fun SearchScreen(
         if ("http" in q) {
             val song = if (LinkImport.maybeSong(q)) { state.isLoading = true; LinkImport.song(q) { SongLink.fetch(context, it) } } else null
             if (song != null) {
-                state.results = listOf(song); state.artist = null; state.playlists = emptyList(); state.lastQuery = q; state.isLoading = false
+                state.results = listOf(song); state.artist = null; state.playlists = emptyList(); state.albums = emptyList(); state.lastQuery = q; state.isLoading = false
                 return@LaunchedEffect
             }
             state.isLoading = false
@@ -164,12 +164,13 @@ fun SearchScreen(
         suspend fun look() {
             // A la vez: YouTube (artista, playlists, vídeos) y YouTube Music (canciones oficiales,
             // con título limpio y portada cuadrada). Estas van primero, como en Spotify.
-            val (result, music) = coroutineScope {
+            val (result, music, discs) = coroutineScope {
                 val web = async { YouTubeRepository.search(q) }
                 val ytm = async {
                     runCatching { com.example.mussicbrave.recommend.YouTubeMusic.searchSongs(q) }.getOrDefault(emptyList())
                 }
-                web.await() to ytm.await()
+                val lps = async { kotlinx.coroutines.withTimeoutOrNull(4000) { runCatching { com.example.mussicbrave.recommend.YouTubeMusic.searchAlbums(q) }.getOrNull() }.orEmpty() }
+                Triple(web.await(), ytm.await(), lps.await())
             }
             val clean = music.map { it.song }
             val norm = { t: String -> t.lowercase().filter(Char::isLetterOrDigit) }
@@ -180,6 +181,7 @@ fun SearchScreen(
             state.results = clean + rest
             state.artist = result.artist
             state.playlists = result.playlists
+            state.albums = discs.distinctBy { it.first.browseId }.take(12).map { (r, about) -> com.example.mussicbrave.AlbumInfo(r.browseId, r.title, r.thumbnailUrl, about.split("•").map { it.trim() }.getOrNull(1).orEmpty()) }
             state.lastQuery = q
             state.isLoading = false
         }
@@ -266,6 +268,7 @@ fun SearchScreen(
                     val shown = remember { state.results }
                     val artist = remember { state.artist }
                     val playlists = remember { state.playlists }
+                    val albums = remember { state.albums }
                     // Al usar un resultado, guardamos la búsqueda en "recientes"
                     val recordingActions = remember(actions) {
                         actions.copy(
@@ -283,7 +286,7 @@ fun SearchScreen(
                             }
                         )
                     }
-                    SearchResults(shown, state.cloud, artist, playlists, own, controller, library, recordingActions, bottomPadding)
+                    SearchResults(shown, state.cloud, artist, playlists, albums, own, controller, library, recordingActions, bottomPadding)
                 }
             }
         }
@@ -458,16 +461,6 @@ private fun CategoryTile(category: MusicCategory, onClick: () -> Unit, modifier:
             .clip(RoundedCornerShape(8.dp))
             .background(Brush.linearGradient(listOf(category.color, category.color.copy(alpha = 0.6f))))
     ) {
-        Text(
-            category.title,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            maxLines = 2,
-            modifier = Modifier
-                .padding(12.dp)
-                .width(140.dp)
-        )
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
@@ -496,6 +489,9 @@ private fun CategoryTile(category: MusicCategory, onClick: () -> Unit, modifier:
                 )
             }
         }
+        // Encima de la portada, y sin crecer tanto con la letra grande: «Entrenamiento» se partía por la mitad
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        Text(category.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (18f * minOf(scale, 1.1f) / scale).sp, maxLines = 2, modifier = Modifier.fillMaxWidth().padding(12.dp))
     }
 }
 
@@ -537,6 +533,7 @@ private fun SearchResults(
     cloud: List<Song>,
     artist: ArtistSummary?,
     playlists: List<com.example.mussicbrave.AlbumInfo>,
+    albums: List<com.example.mussicbrave.AlbumInfo>,
     own: OwnMatches,
     controller: PlayerController,
     library: LibraryState,
@@ -545,7 +542,7 @@ private fun SearchResults(
 ) {
     val source = tr("Búsqueda")
     var allCloud by remember { androidx.compose.runtime.mutableStateOf(false) }
-    LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding), modifier = Modifier.fillMaxSize()) {
+    LazyColumn(state = com.example.mussicbrave.ui.rememberPlace(), contentPadding = PaddingValues(bottom = bottomPadding), modifier = Modifier.fillMaxSize()) {
         if (artist == null && results.isEmpty()) restNote()
         if (artist != null) {
             item(key = "top-title") { ResultHeader(tr("Resultado principal")) }
@@ -559,6 +556,35 @@ private fun SearchResults(
             item(key = "top-${top.id}") { TopSongCard(top, results, controller, actions, source) }
         }
         if (!own.isEmpty) ownResults(own, controller, library, actions, top = 24.dp)
+        // Primero unas canciones; después, los álbumes y las playlists, y el resto debajo
+        val first = if (albums.isEmpty() && playlists.isEmpty()) results.size else minOf(4, results.size)
+        fun songs(from: Int, to: Int) = items(to - from, key = { "r-${from + it}-${results[from + it].id}" }) { n ->
+            val index = from + n; val song = results[index]
+            SongRow(
+                song = song,
+                isCurrent = controller.currentSong?.id == song.id,
+                isPlaying = controller.isPlaying,
+                isLiked = library.isLiked(song.id),
+                onClick = { actions.play(results, index, source) },
+                onMore = { actions.showSongOptions(song, null) },
+                modifier = Modifier.enterAnimation("res-${song.id}-$index", index),
+                number = index + 1
+            )
+        }
+        if (first > 0) item(key = "songs-title") { ResultHeader(tr("Canciones"), top = 24.dp) }
+        songs(0, first)
+        if (albums.isNotEmpty()) {
+            item(key = "disc-title") { ResultHeader(tr("Álbumes"), top = 24.dp) }
+            item(key = "disc-row") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(albums, key = { it.playlistId }) { a ->
+                        AlbumCard(title = a.title, subtitle = a.subtitle, size = 132.dp, onClick = { actions.openCollection(MusicCollection.YtPlaylist(a.playlistId, a.title, a.thumbnailUrl, "", a.subtitle)) }) {
+                            Artwork(a.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(6.dp))
+                        }
+                    }
+                }
+            }
+        }
         if (playlists.isNotEmpty()) {
             item(key = "pl-title") { ResultHeader("Playlists", top = 24.dp) }
             item(key = "pl-row") {
@@ -583,19 +609,8 @@ private fun SearchResults(
                 }
             }
         }
-        if (results.isNotEmpty()) item(key = "songs-title") { ResultHeader(tr("Canciones"), top = 24.dp) }
-        itemsIndexed(results, key = { i, s -> "r-$i-${s.id}" }) { index, song ->
-            SongRow(
-                song = song,
-                isCurrent = controller.currentSong?.id == song.id,
-                isPlaying = controller.isPlaying,
-                isLiked = library.isLiked(song.id),
-                onClick = { actions.play(results, index, source) },
-                onMore = { actions.showSongOptions(song, null) },
-                modifier = Modifier.enterAnimation("res-${song.id}-$index", index),
-                number = index + 1
-            )
-        }
+        if (first < results.size) item(key = "more-title") { ResultHeader(tr("Más canciones"), top = 24.dp) }
+        songs(first, results.size)
         if (cloud.isNotEmpty()) {
             item(key = "cloud-title") { ResultHeader(tr("En SoundCloud"), top = 24.dp) }
             itemsIndexed(if (allCloud) cloud else cloud.take(5), key = { _, s -> "c-${s.id}" }) { index, song ->
@@ -620,16 +635,17 @@ private fun SearchResults(
 }
 
 /** Lo que ya tienes y coincide con lo que buscas: sale aunque no haya conexión. */
-private class OwnMatches(val lists: List<com.example.mussicbrave.Playlist>, val songs: List<Song>, /** Por un trozo de su letra. */ val sung: List<LyricFind.Hit> = emptyList(), val stations: List<com.example.mussicbrave.Station> = emptyList()) {
-    val isEmpty get() = stations.isEmpty() && lists.isEmpty() && songs.isEmpty() && sung.isEmpty()
+private class OwnMatches(val lists: List<com.example.mussicbrave.Playlist>, val songs: List<Song>, /** Por un trozo de su letra. */ val sung: List<LyricFind.Hit> = emptyList(), val stations: List<com.example.mussicbrave.Station> = emptyList(), val smart: List<com.example.mussicbrave.Smart.Rule> = emptyList(), val discs: List<com.example.mussicbrave.Discs.Disc> = emptyList()) {
+    val isEmpty get() = stations.isEmpty() && smart.isEmpty() && discs.isEmpty() && lists.isEmpty() && songs.isEmpty() && sung.isEmpty()
 }
 
 @Composable
 private fun rememberOwnMatches(query: String, library: LibraryState): OwnMatches {
     val downloaded = com.example.mussicbrave.ui.components.LocalDownloadedSongs.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val all by androidx.compose.runtime.produceState(emptyList<Song>(), library.version, downloaded) {
         val liked = library.liked
-        value = withContext(Dispatchers.IO) { (liked + library.db.getAllPlaylistSongs() + downloaded).distinctBy { it.id } }
+        value = withContext(Dispatchers.IO) { (liked + library.db.getAllPlaylistSongs() + downloaded + (com.example.mussicbrave.LocalMusic.songs ?: com.example.mussicbrave.LocalMusic.load(context))).distinctBy { it.id } }
     }
     val sung by androidx.compose.runtime.produceState(emptyList<LyricFind.Hit>(), query, all) {
         if (!LyricFind.enough(query)) { value = emptyList(); return@produceState }
@@ -640,10 +656,12 @@ private fun rememberOwnMatches(query: String, library: LibraryState): OwnMatches
         kotlinx.coroutines.delay(400)
         value = com.example.mussicbrave.Stations.matching(query)
     }
-    return remember(query, all, library.playlists, sung, stations) {
+    val smart = com.example.mussicbrave.Smart.all
+    val discs = com.example.mussicbrave.Discs.all
+    return remember(query, all, library.playlists, sung, stations, smart, discs) {
         if (query.trim().length < 2) return@remember OwnMatches(emptyList(), emptyList())
         val songs = SongList.search(all, query).sortedBy { !SongList.matches(query, it.title) }.take(4) // antes las que lo llevan en el título
-        OwnMatches(library.playlists.filter { SongList.matches(query, it.name) }.take(3), songs, sung.filter { h -> songs.none { it.id == h.song.id } }, stations)
+        OwnMatches(library.playlists.filter { SongList.matches(query, it.name) }.take(3), songs, sung.filter { h -> songs.none { it.id == h.song.id } }, stations, smart.filter { SongList.matches(query, it.name) }.take(3), discs.filter { SongList.matches(query, it.name) }.take(3))
     }
 }
 
@@ -656,7 +674,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.ownResults(own: OwnMa
             else if (!controller.playStation(own.stations, s)) android.widget.Toast.makeText(context, tr("En un Jam no se puede poner la radio"), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-    if (own.lists.isNotEmpty() || own.songs.isNotEmpty()) item(key = "own-title") { ResultHeader(tr("En tu biblioteca"), if (own.stations.isEmpty()) top else 20.dp) }
+    if (own.lists.isNotEmpty() || own.songs.isNotEmpty() || own.smart.isNotEmpty() || own.discs.isNotEmpty()) item(key = "own-title") { ResultHeader(tr("En tu biblioteca"), if (own.stations.isEmpty()) top else 20.dp) }
     items(own.lists, key = { "own-pl-${it.id}" }) { p ->
         Row(
             Modifier.fillMaxWidth().bounceClick(0.98f) { actions.openCollection(MusicCollection.UserPlaylist(p.id, p.name)) }.padding(horizontal = 16.dp, vertical = 7.dp),
@@ -667,6 +685,32 @@ private fun androidx.compose.foundation.lazy.LazyListScope.ownResults(own: OwnMa
             Column {
                 Text(p.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(tr("Playlist · {0}", com.example.mussicbrave.songsLabel(p.songsCount)), color = SpotifyTextSecondary, fontSize = 13.sp)
+            }
+        }
+    }
+    items(own.smart, key = { "own-smart-${it.id}" }) { r ->
+        Row(
+            Modifier.fillMaxWidth().bounceClick(0.98f) { actions.openCollection(MusicCollection.Smart(r.id, r.name)) }.padding(horizontal = 16.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            com.example.mussicbrave.ui.SmartCover(Modifier.size(46.dp), RoundedCornerShape(6.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(r.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tr("Playlist inteligente"), color = SpotifyTextSecondary, fontSize = 13.sp)
+            }
+        }
+    }
+    items(own.discs, key = { "own-disc-${it.id}" }) { d ->
+        Row(
+            Modifier.fillMaxWidth().bounceClick(0.98f) { actions.openCollection(MusicCollection.YtPlaylist(d.src, d.name, d.cover, "", d.artist)) }.padding(horizontal = 16.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Artwork(d.cover, Modifier.size(46.dp), RoundedCornerShape(6.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(d.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(d.about, color = SpotifyTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -681,7 +725,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.ownResults(own: OwnMa
         )
     }
     if (own.sung.isEmpty()) return
-    item(key = "sung-title") { ResultHeader(tr("Por la letra, entre lo tuyo"), if (own.lists.isEmpty() && own.songs.isEmpty()) top else 20.dp) }
+    item(key = "sung-title") { ResultHeader(tr("Por la letra, entre lo tuyo"), if (own.lists.isEmpty() && own.songs.isEmpty() && own.smart.isEmpty() && own.discs.isEmpty()) top else 20.dp) }
     items(own.sung, key = { "sung-${it.song.id}" }) { h ->
         SongRow(
             song = h.song, isCurrent = controller.currentSong?.id == h.song.id, isPlaying = controller.isPlaying, isLiked = library.isLiked(h.song.id), subtitle = "«${h.line}» · ${h.song.artist}",

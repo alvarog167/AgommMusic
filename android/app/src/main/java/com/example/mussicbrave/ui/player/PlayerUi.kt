@@ -361,6 +361,7 @@ private fun Wide(p: Pieces, lyrics: LyricsState, video: Boolean, controls: Float
 private fun TopBar(p: Pieces, video: Boolean, setVideo: (Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier) = Box(modifier.fillMaxWidth()) {
     GlassIcon(Ico.KeyboardArrowDown, tr("Cerrar"), Modifier.align(Alignment.CenterStart), 25.dp, onClick = onClose)
     if (com.example.mussicbrave.Stations.isOne(p.song.id)) Text(tr("Radio en directo"), color = Bright, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+    else if (com.example.mussicbrave.LocalMusic.isOne(p.song.id)) Text(tr("Música de este móvil"), color = Bright, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
     else Choice(listOf(tr("Canción"), tr("Vídeo")), if (video) 1 else 0, Modifier.align(Alignment.Center)) { setVideo(it == 1) }
     GlassIcon(Ico.MoreHoriz, tr("Opciones"), Modifier.align(Alignment.CenterEnd)) { p.onMore(p.song) }
 }
@@ -549,7 +550,7 @@ private fun Actions(p: Pieces, lyricsOpen: Boolean, toggleLyrics: (() -> Unit)?)
         if (!fm && com.example.mussicbrave.Podcasts.isEpisode(p.song.id)) SpeedButton(p.controller)
         PracticeButton(p.song, p.onPractice)
         SleepButton(timer, p.onOpenSleepTimer)
-        if (!fm) GlassIcon(Ico.Share, tr("Compartir")) { p.onShare(p.song) }
+        if (!fm && !com.example.mussicbrave.LocalMusic.isOne(p.song.id)) GlassIcon(Ico.Share, tr("Compartir")) { p.onShare(p.song) }
         GlassIcon(Ico.QueueMusic, tr("Cola"), onClick = p.onOpenQueue)
     }
 }
